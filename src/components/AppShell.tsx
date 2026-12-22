@@ -7,7 +7,6 @@ import { BRAND, socialLabel } from "@/lib/brand";
 import type { AnalyticsPayload, PlayerRow, Sport } from "@/lib/types";
 
 const LINKS = [
-  { href: "/", label: "Leaderboards" },
   { href: "/players", label: "Players" },
   { href: "/compare", label: "Compare" },
   { href: "/chart-lab", label: "Chart Lab" },
@@ -160,13 +159,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <nav className="mast-nav" aria-label="Primary">
-          {LINKS.slice(0, 4).map((link) => (
+          <Link href="/" className={pathname === "/" ? "active" : ""}>{sport === "nba" ? "NBA Dashboard" : "Leaderboards"}</Link>
+          {LINKS.slice(0, 3).map((link) => (
             <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : ""}>
               {link.label}
             </Link>
           ))}
           <Link href={queryHref} className={onQuery ? "active" : ""}>Query Lab</Link>
-          {LINKS.slice(4).map((link) => (
+          {sport === "nba" && (
+            <Link href="/nba/lineups" className={pathname === "/nba/lineups" ? "active" : ""}>Lineups</Link>
+          )}
+          {LINKS.slice(3).map((link) => (
             <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : ""}>
               {link.label}
             </Link>
@@ -183,6 +186,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <nav className="footer-links" aria-label="Site">
             <Link href="/teams">Clubs</Link>
+            <Link href="/">NBA Dashboard</Link>
+            <Link href="/nba/lineups">NBA Lineup Data</Link>
             <Link href="/nba/query">NBA Query Lab</Link>
             <Link href="/mlb/query">MLB Query Lab</Link>
             <Link href="/glossary">Glossary</Link>

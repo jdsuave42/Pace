@@ -179,7 +179,7 @@ function applyPositionalPercentiles(rows: PlayerRow[], metrics: MetricDef[]): vo
   for (const group of groups.values()) applyPercentiles(group, metrics, "positionalPercentiles");
 }
 
-export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Record<string, number> } {
+export function buildNbaRows(raw: NbaRaw[], salt = ""): { players: PlayerRow[]; league: Record<string, number> } {
   const totals = raw.reduce(
     (acc, p) => {
       acc.pts += p.pts * p.gp;
@@ -234,7 +234,7 @@ export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Rec
       ftPct: div(p.ftm, p.fta),
       fga36: (p.fga / min) * 36,
     };
-    Object.assign(values, sampleTracking(p, values));
+    Object.assign(values, sampleTracking(salt ? { ...p, id: `${p.id}:${salt}` } : p, values));
     return {
       id: p.id,
       name: p.name,

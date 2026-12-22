@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import MetricHint from "@/components/MetricHint";
+import ProfileFilters, { EmptySplit } from "@/components/ProfileFilters";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { showMetric } from "@/lib/display";
 import { initials } from "@/lib/format";
+import type { SeasonSplit } from "@/lib/season";
 import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
 
 const IMPACT = ["boxOff", "boxDef", "boxNet"];
@@ -35,7 +37,21 @@ function pctOf(player: PlayerRow, key: string, scope: "league" | "position"): nu
   return scope === "league" ? player.percentiles[key] ?? 0 : player.positionalPercentiles?.[key] ?? 0;
 }
 
-export default function NbaScoutCard({ data, player }: { data: AnalyticsPayload; player: PlayerRow }) {
+export default function NbaScoutCard({
+  data,
+  player,
+  season,
+  split,
+  onSeason,
+  onSplit,
+}: {
+  data: AnalyticsPayload;
+  player: PlayerRow;
+  season: number;
+  split: SeasonSplit;
+  onSeason: (season: number) => void;
+  onSplit: (split: SeasonSplit) => void;
+}) {
   const [scope, setScope] = useState<"league" | "position">("league");
   const [share, setShare] = useState(false);
   const metrics = useMemo(() => {
@@ -53,8 +69,9 @@ export default function NbaScoutCard({ data, player }: { data: AnalyticsPayload;
     return () => window.removeEventListener("keydown", onKey);
   }, [share]);
 
-  const seasonPill = data.mode === "live" ? data.seasonLabel.replace(" NBA season", "") : "Sample";
-  const peers = data.players.filter((row) => row.pos === player.pos).length;
+  const peers = data.players.filter((row) => row.pos === player.pos && row.appeared !== false).length;
+  const appeared = player.appeared !== false;
+  const field = data.players.filter((row) => row.appeared !== false);
 
   function metric(key: string): MetricDef {
     return metrics.get(key) ?? { key, label: key, digits: 1, kind: "num", higherBetter: true };
@@ -68,7 +85,11 @@ export default function NbaScoutCard({ data, player }: { data: AnalyticsPayload;
           <div>
             <p className="kicker">{player.pos} · {player.team}</p>
             <h1 className="profile-name">{player.name}</h1>
-            <p className="muted">{player.teamName} · {player.values.gp ?? 0} GP · {(player.values.min ?? 0).toFixed(1)} MIN</p>
+            <p className="muted">
+              {player.teamName}
+              {appeared ? ` · ${player.values.gp ?? 0} GP · ${(player.values.min ?? 0).toFixed(1)} MIN` : ""}
+              {` · ${data.seasonLabel.replace("Sample ", "")}`}
+            </p>
           </div>
         </div>
         <div className="scout-actions">
@@ -78,19 +99,32 @@ export default function NbaScoutCard({ data, player }: { data: AnalyticsPayload;
       </section>
 
       <div className="scout-controls" role="toolbar" aria-label="Profile filters">
-        <span className="scout-pill">{seasonPill}</span>
-        <span className="scout-pill">RS</span>
+        <ProfileFilters
+          sport="nba"
+          seasons={player.seasons ?? [season]}
+          season={season}
+          split={split}
+          onSeason={onSeason}
+          onSplit={onSplit}
+        />
         <span className="scout-pill">Rate</span>
-        <div className="desk" role="group" aria-label="Percentile comparison group">
-          <button type="button" className={scope === "league" ? "on" : ""} aria-pressed={scope === "league"} onClick={() => setScope("league")}>League %ile</button>
-          <button type="button" className={scope === "position" ? "on" : ""} aria-pressed={scope === "position"} onClick={() => setScope("position")}>Positional %ile</button>
-        </div>
+        <span className="scout-pill">Sample</span>
+        {appeared && (
+          <div className="desk" role="group" aria-label="Percentile comparison group">
+            <button type="button" className={scope === "league" ? "on" : ""} aria-pressed={scope === "league"} onClick={() => setScope("league")}>League %ile</button>
+            <button type="button" className={scope === "position" ? "on" : ""} aria-pressed={scope === "position"} onClick={() => setScope("position")}>Positional %ile</button>
+          </div>
+        )}
         <Link className="scout-pill scout-help" href="/glossary" aria-label="Open the NBA glossary">?</Link>
       </div>
+      {!appeared ? (
+        <EmptySplit name={player.name} season={season} split={split} sport="nba" />
+      ) : (
+        <>
       <p className="muted scout-scope">
         {scope === "league"
-          ? `League percentiles compare this player with all ${data.players.length} names on the current NBA desk.`
-          : `Positional percentiles compare this player with the ${peers} listed ${player.pos} names.`}
+          ? `League percentiles compare this player with all ${field.length} names who appeared in this split.`
+          : `Positional percentiles compare this player with the ${peers} listed ${player.pos} names who appeared in this split.`}
         {" "}A higher percentile is the better result, including where a lower raw rate is preferred.
       </p>
 
@@ -155,6 +189,8 @@ export default function NbaScoutCard({ data, player }: { data: AnalyticsPayload;
         Computed rates such as FGA/36, rTS%, 3PR, 3P%, FTR, STL/36, and BLK/36 come from the player box line.
         Panels marked Sample Tracking & Impact Dataset are illustrative Pace & Pitch figures, not official tracking or lineup data.
       </p>
+        </>
+      )}
 
       {share && (
         <div className="modalback" onClick={() => setShare(false)}>
@@ -164,17 +200,21 @@ export default function NbaScoutCard({ data, player }: { data: AnalyticsPayload;
               <div className="kicker">Hardwood desk</div>
               <h2 id="share-title">{player.name}</h2>
               <div className="muted">{player.team} · {player.pos} · {data.seasonLabel}</div>
-              <div className="sharegrid">
-                {["boxNet", "rts", "fga36", "potAst36", "rimDiff", "stl36"].map((key) => {
-                  const item = metric(key);
-                  return (
-                    <div key={key}>
-                      <div className="muted">{item.label}{item.sample ? " · Sample" : ""}</div>
-                      <strong className="num">{showMetric(item, player.values[key] ?? 0)}</strong>
-                    </div>
-                  );
-                })}
-              </div>
+              {!appeared ? (
+                <p>No {split === "ps" ? "postseason" : "regular-season"} line for this season.</p>
+              ) : (
+                <div className="sharegrid">
+                  {["boxNet", "rts", "fga36", "potAst36", "rimDiff", "stl36"].map((key) => {
+                    const item = metric(key);
+                    return (
+                      <div key={key}>
+                        <div className="muted">{item.label}{item.sample ? " · Sample" : ""}</div>
+                        <strong className="num">{showMetric(item, player.values[key] ?? 0)}</strong>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="stamp">{BRAND.watermark}</div>
               <div className="muted" style={{ marginTop: 8 }}>{socialLabel()}</div>
             </div>

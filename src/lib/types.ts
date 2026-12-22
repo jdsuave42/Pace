@@ -46,6 +46,8 @@ export type PlayerRow = {
   values: Record<string, number>;
   percentiles: Record<string, number>;
   positionalPercentiles?: Record<string, number>;
+  appeared?: boolean;
+  seasons?: number[];
 };
 
 export type AnalyticsPayload = {
@@ -55,6 +57,8 @@ export type AnalyticsPayload = {
   modeLabel: string;
   note: string;
   seasonLabel: string;
+  season?: number;
+  split?: "rs" | "ps";
   metrics: MetricDef[];
   rateMetrics: MetricDef[];
   queryMetrics: MetricDef[];

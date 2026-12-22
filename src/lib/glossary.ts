@@ -899,7 +899,7 @@ export const NBA_GLOSSARY: GlossaryTerm[] = [
     aliases: ["triple-guard lineup"],
     category: "roles",
     scored: false,
-    definition: "A small-ball lineup uses fewer traditional bigs, often one center or none, in exchange for shooting and switching. A triple-guard lineup puts three guards around the remaining big. Lineup data is not part of this desk.",
+    definition: "A small-ball lineup uses fewer traditional bigs, often one center or none, in exchange for shooting and switching. A triple-guard lineup puts three guards around the remaining big. NBA Lineup Data reads sample on/off stints for this desk.",
   },
   {
     id: "draft-value",

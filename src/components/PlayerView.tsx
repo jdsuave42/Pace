@@ -1,28 +1,51 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import MetricHint from "@/components/MetricHint";
 import NbaScoutCard from "@/components/NbaScoutCard";
+import ProfileFilters, { EmptySplit } from "@/components/ProfileFilters";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { leagueSpan, showMetric } from "@/lib/display";
 import { initials } from "@/lib/format";
+import { MLB_DESK_SEASON, NBA_DESK_SEASON, parseSeason, parseSplit, type SeasonSplit } from "@/lib/season";
 import type { AnalyticsPayload, MetricDef, PlayerRow, Sport } from "@/lib/types";
 
 export default function PlayerView({ sport, id }: { sport: Sport; id: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const fallbackSeason = sport === "mlb" ? MLB_DESK_SEASON : NBA_DESK_SEASON;
+  const season = parseSeason(search.get("season"), fallbackSeason);
+  const split = parseSplit(search.get("split"));
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [player, setPlayer] = useState<PlayerRow | null>(null);
   const [share, setShare] = useState(false);
 
+  function writeFilters(nextSeason: number, nextSplit: SeasonSplit) {
+    const params = new URLSearchParams();
+    params.set("season", sport === "nba" ? `${nextSeason}-${String(nextSeason + 1).slice(2)}` : String(nextSeason));
+    params.set("split", nextSplit);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }
+
   useEffect(() => {
     const roles = sport === "mlb" ? ["hitters", "pitchers"] : [""];
+    setData(null);
+    setPlayer(null);
     (async () => {
       for (const role of roles) {
-        const params = new URLSearchParams({ sport });
+        const params = new URLSearchParams({ sport, player: id, season: String(season), split });
         if (role) params.set("role", role);
         const payload = (await fetch(`/api/analytics?${params}`).then((r) => r.json())) as AnalyticsPayload;
         const found = payload.players.find((p) => p.id === id);
         if (found) {
+          const seasons = found.seasons ?? [fallbackSeason];
+          if (!seasons.includes(season)) {
+            writeFilters(seasons[seasons.length - 1] ?? fallbackSeason, split);
+            return;
+          }
           setData(payload);
           setPlayer(found);
           return;
@@ -30,7 +53,7 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
       }
       setPlayer(null);
     })().catch(() => setPlayer(null));
-  }, [sport, id]);
+  }, [sport, id, season, split]);
 
   useEffect(() => {
     if (!share) return;
@@ -52,12 +75,26 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
     return <main><p className="muted">Opening the scouting ledger…</p></main>;
   }
 
-  if (sport === "nba") return <NbaScoutCard data={data} player={player} />;
+  if (sport === "nba") {
+    return (
+      <NbaScoutCard
+        data={data}
+        player={player}
+        season={season}
+        split={split}
+        onSeason={(next) => writeFilters(next, split)}
+        onSplit={(next) => writeFilters(season, next)}
+      />
+    );
+  }
 
+  const appeared = player.appeared !== false;
   const profileMetrics = data.profileMetrics ?? data.rateMetrics ?? data.metrics;
-  const playingTime = data.role === "pitchers"
-    ? `${(player.values.ip ?? 0).toFixed(1)} IP`
-    : `${player.values.pa ?? 0} PA`;
+  const playingTime = !appeared
+    ? data.seasonLabel
+    : data.role === "pitchers"
+      ? `${(player.values.ip ?? 0).toFixed(1)} IP`
+      : `${player.values.pa ?? 0} PA`;
 
   return (
     <main>
@@ -67,7 +104,7 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
           <div>
             <p className="kicker">Scouting ledger</p>
             <h1 className="profile-name">{player.name}</h1>
-            <p className="muted">{player.teamName} · {player.team} · {player.pos} · {playingTime} · {data.seasonLabel}</p>
+            <p className="muted">{player.teamName} · {player.team} · {player.pos} · {playingTime}</p>
             <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>
           </div>
         </div>
@@ -77,6 +114,20 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
         <Link className="btn" href={`/compare?sport=${sport}&a=${player.id}`}>Compare</Link>
         <Link className="btn" href="/mlb/query">MLB Query Lab</Link>
       </div>
+      <div className="scout-controls" role="toolbar" aria-label="Profile filters">
+        <ProfileFilters
+          sport="mlb"
+          seasons={player.seasons ?? [season]}
+          season={season}
+          split={split}
+          onSeason={(next) => writeFilters(next, split)}
+          onSplit={(next) => writeFilters(season, next)}
+        />
+      </div>
+      {!appeared ? (
+        <EmptySplit name={player.name} season={season} split={split} sport="mlb" />
+      ) : (
+        <>
       <div className="headlines">
         {headlines.map((m) => (
           <div className="headline" key={m.key}>
@@ -118,6 +169,8 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
           <ProfileRadar player={player} players={data.players} metrics={profileMetrics} />
         </section>
       </div>
+        </>
+      )}
       {share && (
         <div className="modalback" onClick={() => setShare(false)}>
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={(e) => e.stopPropagation()}>

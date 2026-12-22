@@ -19,12 +19,16 @@ export default function StatsBoard() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    document.title = sport === "nba" ? "NBA Dashboard · Pace & Pitch" : "MLB leaderboards · Pace & Pitch";
+  }, [sport]);
+
+  useEffect(() => {
     setData(null);
     const params = new URLSearchParams({ sport });
     if (sport === "mlb") params.set("role", role);
     fetch(`/api/analytics?${params}`)
       .then(async (r) => {
-        if (!r.ok) throw new Error("Could not load the leaderboard");
+        if (!r.ok) throw new Error(sport === "nba" ? "Could not load the NBA Dashboard" : "Could not load the leaderboard");
         return r.json();
       })
       .then((payload: AnalyticsPayload) => {
@@ -71,7 +75,7 @@ export default function StatsBoard() {
       <div className="hero">
         <div>
           <p className="kicker">{sport === "nba" ? "Hardwood desk" : "Ballpark desk"}</p>
-          <h1>{sport === "nba" ? "NBA leaderboards" : "MLB leaderboards"}</h1>
+          <h1>{sport === "nba" ? "NBA Dashboard" : "MLB leaderboards"}</h1>
           <p>{data?.seasonLabel ?? "Loading"} · sort any column and read the league-average strip above the table</p>
         </div>
         {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
