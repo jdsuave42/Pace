@@ -1,0 +1,58 @@
+import mlb from "@/data/mlb.json";
+import { buildHitterRows, buildNbaRows, buildPitcherRows, HITTER_METRICS, NBA_METRICS, PITCHER_METRICS } from "./metrics";
+import { currentNbaSeason, getSeasonAverages, keyConfigured, samplePlayers } from "./balldontlie";
+import type { AnalyticsPayload, MlbRole, Sport } from "./types";
+
+export async function loadAnalytics(sport: Sport, role: MlbRole = "hitters"): Promise<AnalyticsPayload> {
+  if (sport === "mlb") {
+    if (role === "pitchers") {
+      const built = buildPitcherRows(mlb.pitchers);
+      return {
+        sport,
+        role,
+        mode: "lahman",
+        modeLabel: "Lahman 2025",
+        note: mlb.attribution,
+        seasonLabel: "2025 MLB season",
+        metrics: PITCHER_METRICS,
+        players: built.players,
+        league: built.league,
+      };
+    }
+    const built = buildHitterRows(mlb.hitters);
+    return {
+      sport,
+      role: "hitters",
+      mode: "lahman",
+      modeLabel: "Lahman 2025",
+      note: mlb.attribution,
+      seasonLabel: "2025 MLB season",
+      metrics: HITTER_METRICS,
+      players: built.players,
+      league: built.league,
+    };
+  }
+
+  const season = currentNbaSeason();
+  const live = await getSeasonAverages(season);
+  const raw = live.live ? live.players : samplePlayers();
+  const built = buildNbaRows(raw);
+  return {
+    sport: "nba",
+    mode: live.live ? "live" : "sample",
+    modeLabel: live.live ? "Live season averages" : "Sample Analytics Dataset",
+    note: live.live
+      ? "Season averages loaded from the BALLDONTLIE API. Rate stats are computed by Pace & Pitch."
+      : "Sample Analytics Dataset: illustrative figures so every tool works before a paid season-averages key is available. Not official league statistics.",
+    seasonLabel: live.live ? `${season}–${String(season + 1).slice(2)} NBA season` : "Sample NBA board",
+    metrics: NBA_METRICS,
+    players: built.players,
+    league: built.league,
+  };
+}
+
+export function dataStatus() {
+  return {
+    keyConfigured: keyConfigured(),
+  };
+}
