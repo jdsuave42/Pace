@@ -2,9 +2,14 @@ import { fmt, fmtAvg, fmtPct } from "./format";
 import type { MetricDef, PlayerRow } from "./types";
 
 export function showMetric(metric: MetricDef, value: number | null | undefined): string {
-  if (metric.kind === "pct") return fmtPct(value, metric.digits);
+  if (value == null || Number.isNaN(value)) return "—";
+  if (metric.kind === "pct") {
+    const text = fmtPct(value, metric.digits);
+    return metric.signed && value > 0 ? `+${text}` : text;
+  }
   if (metric.kind === "avg") return fmtAvg(value);
-  return fmt(value, metric.digits);
+  const text = fmt(value, metric.digits);
+  return metric.signed && value > 0 ? `+${text}` : text;
 }
 
 export function leagueSpan(players: PlayerRow[], key: string): { min: number; avg: number; max: number } {

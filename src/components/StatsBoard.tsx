@@ -14,7 +14,7 @@ export default function StatsBoard() {
   const [q, setQ] = useState("");
   const [team, setTeam] = useState("ALL");
   const [pos, setPos] = useState("ALL");
-  const [sortKey, setSortKey] = useState("pts");
+  const [sortKey, setSortKey] = useState("pts36");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [error, setError] = useState("");
 
@@ -30,7 +30,7 @@ export default function StatsBoard() {
       .then((payload: AnalyticsPayload) => {
         setData(payload);
         const keys = payload.metrics.map((m) => m.key);
-        const preferred = sport === "nba" ? "pts" : role === "pitchers" ? "eraPlus" : "ops";
+        const preferred = sport === "nba" ? "pts36" : role === "pitchers" ? "eraPlus" : "ops";
         setSortKey(keys.includes(preferred) ? preferred : keys[0]);
         setError("");
       })

@@ -1,3 +1,4 @@
+import { sampleTracking } from "./nba-tracking";
 import type { MetricDef, NbaRaw, PlayerRow } from "./types";
 
 export const NBA_METRICS: MetricDef[] = [
@@ -5,7 +6,7 @@ export const NBA_METRICS: MetricDef[] = [
   { key: "reb", label: "REB", digits: 1, kind: "num", higherBetter: true, glossaryId: "rebounds" },
   { key: "ast", label: "AST", digits: 1, kind: "num", higherBetter: true, glossaryId: "assists" },
   { key: "ts", label: "TS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "ts" },
-  { key: "rts", label: "rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "rts" },
+  { key: "rts", label: "rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "rts", signed: true },
   { key: "efg", label: "eFG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "efg" },
   { key: "astTo", label: "AST/TO", digits: 2, kind: "num", higherBetter: true, glossaryId: "ast-to" },
   { key: "pts36", label: "PTS/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
@@ -17,7 +18,7 @@ export const NBA_METRICS: MetricDef[] = [
 
 export const NBA_RATE_METRICS: MetricDef[] = [
   { key: "ts", label: "TS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "ts" },
-  { key: "rts", label: "rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "rts" },
+  { key: "rts", label: "rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "rts", signed: true },
   { key: "efg", label: "eFG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "efg" },
   { key: "fgPct", label: "FG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "field-goal-pct" },
   { key: "fg3Pct", label: "3P%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "three-point-pct" },
@@ -32,6 +33,47 @@ export const NBA_RATE_METRICS: MetricDef[] = [
   { key: "stl36", label: "STL/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
   { key: "blk36", label: "BLK/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
   { key: "stocks36", label: "STL+BLK/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
+  { key: "fga36", label: "FGA/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "shot-volume" },
+  { key: "boxOff", label: "OFF", digits: 1, kind: "num", higherBetter: true, glossaryId: "box-impact", sample: true, signed: true },
+  { key: "boxDef", label: "DEF", digits: 1, kind: "num", higherBetter: true, glossaryId: "box-impact", sample: true, signed: true },
+  { key: "boxNet", label: "NET", digits: 1, kind: "num", higherBetter: true, glossaryId: "box-impact", sample: true, signed: true },
+  { key: "oSwing", label: "O-SWING", digits: 1, kind: "num", higherBetter: true, glossaryId: "lineup-impact", sample: true, signed: true },
+  { key: "dSwing", label: "D-SWING", digits: 1, kind: "num", higherBetter: true, glossaryId: "lineup-impact", sample: true, signed: true },
+  { key: "netSwing", label: "NET SWING", digits: 1, kind: "num", higherBetter: true, glossaryId: "lineup-impact", sample: true, signed: true },
+  { key: "oTs", label: "oTS", digits: 1, kind: "num", higherBetter: true, glossaryId: "channel-ots", sample: true, signed: true },
+  { key: "oTov", label: "oTOV", digits: 1, kind: "num", higherBetter: true, glossaryId: "channel-otov", sample: true, signed: true },
+  { key: "oReb", label: "oREB", digits: 1, kind: "num", higherBetter: true, glossaryId: "channel-oreb", sample: true, signed: true },
+  { key: "dTs", label: "dTS", digits: 1, kind: "num", higherBetter: true, glossaryId: "channel-dts", sample: true, signed: true },
+  { key: "dTov", label: "dTOV", digits: 1, kind: "num", higherBetter: true, glossaryId: "channel-dtov", sample: true, signed: true },
+  { key: "dReb", label: "dREB", digits: 1, kind: "num", higherBetter: true, glossaryId: "channel-dreb", sample: true, signed: true },
+  { key: "stovPct", label: "sTOV%", digits: 1, kind: "pct", higherBetter: false, glossaryId: "stov", sample: true },
+  { key: "ownMiss", label: "OwnMiss%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "own-miss", sample: true },
+  { key: "teamMiss", label: "TeamMiss%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "team-miss", sample: true },
+  { key: "potAst36", label: "POTAST/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "potential-assists", sample: true },
+  { key: "astEfg", label: "AST eFG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "ast-efg", sample: true },
+  { key: "passTov", label: "PASSTOV%", digits: 1, kind: "pct", higherBetter: false, glossaryId: "pass-tov", sample: true },
+  { key: "onBall", label: "ON-BALL%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "on-ball-share", sample: true },
+  { key: "pa1m", label: "PA/1M", digits: 2, kind: "num", higherBetter: true, glossaryId: "potential-assists", sample: true },
+  { key: "rimAst36", label: "RimAST/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "rim-assists-relative", sample: true },
+  { key: "creationFreq", label: "CREATION FREQ", digits: 1, kind: "pct", higherBetter: true, glossaryId: "creation-playtypes", sample: true },
+  { key: "spacingFreq", label: "SPACING FREQ", digits: 1, kind: "pct", higherBetter: true, glossaryId: "spacer", sample: true },
+  { key: "transitionFreq", label: "TRANSITION FREQ", digits: 1, kind: "pct", higherBetter: true, glossaryId: "transition", sample: true },
+  { key: "finishingFreq", label: "FINISHING FREQ", digits: 1, kind: "pct", higherBetter: true, glossaryId: "play-finishing", sample: true },
+  { key: "creationRts", label: "CREATION rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "creation-playtypes", sample: true, signed: true },
+  { key: "spacingRts", label: "SPACING rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "spacer", sample: true, signed: true },
+  { key: "transitionRts", label: "TRANSITION rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "transition", sample: true, signed: true },
+  { key: "finishingRts", label: "FINISHING rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "play-finishing", sample: true, signed: true },
+  { key: "dfga36", label: "DFGA/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "contesting", sample: true },
+  { key: "dfgDiff", label: "DFG DIFF", digits: 1, kind: "pct", higherBetter: false, glossaryId: "dfg-diff", sample: true, signed: true },
+  { key: "foulPct", label: "FOUL%", digits: 1, kind: "pct", higherBetter: false, glossaryId: "foul-rate", sample: true },
+  { key: "rimDfga36", label: "RIM DFGA/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "contesting", sample: true },
+  { key: "rimDiff", label: "RIM DIFF", digits: 1, kind: "pct", higherBetter: false, glossaryId: "rim-fg-diff", sample: true, signed: true },
+  { key: "drbPct", label: "DRB%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "dreb-pct", sample: true },
+  { key: "lballs36", label: "LBALLS/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "loose-balls", sample: true },
+  { key: "offFouls36", label: "OFF. FOULS/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "offensive-fouls-drawn", sample: true },
+  { key: "stopPct", label: "STOP%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "stop-rate", sample: true },
+  { key: "rFtov", label: "rFTOV", digits: 1, kind: "num", higherBetter: true, glossaryId: "relative-forced-tov", sample: true, signed: true },
+  { key: "defl36", label: "DEFL/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "deflections", sample: true },
 ];
 
 export const NBA_PROFILE_METRICS: MetricDef[] = NBA_RATE_METRICS;
@@ -41,7 +83,7 @@ export const NBA_HELD_METRICS = [
   { label: "AST%", glossaryId: "ast-pct", reason: "Needs club minutes and teammate field goals." },
   { label: "rAST%", glossaryId: "rast", reason: "Needs assist rate, which this desk cannot compute yet." },
   { label: "OREB%", glossaryId: "oreb-pct", reason: "Needs club minutes and opponent rebound totals." },
-  { label: "DREB%", glossaryId: "dreb-pct", reason: "Needs club minutes and opponent rebound totals." },
+  { label: "DREB%", glossaryId: "dreb-pct", reason: "The official formula needs club minutes and opponent rebound totals. The card shows a sample DRB% instead." },
   { label: "STL%", glossaryId: "stl-pct", reason: "Needs minutes share and opponent possessions." },
   { label: "BLK%", glossaryId: "blk-pct", reason: "Needs minutes share and opponent two-point attempts." },
   { label: "STK%", glossaryId: "stk-pct", reason: "Needs the on-floor steal and block rates above." },
@@ -190,7 +232,9 @@ export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Rec
       fgPct: div(p.fgm, p.fga),
       fg3Pct: div(p.fg3m, p.fg3a),
       ftPct: div(p.ftm, p.fta),
+      fga36: (p.fga / min) * 36,
     };
+    Object.assign(values, sampleTracking(p, values));
     return {
       id: p.id,
       name: p.name,

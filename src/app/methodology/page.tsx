@@ -14,7 +14,8 @@ export default function MethodologyPage() {
       <section className="card prose">
         <h2>NBA</h2>
         <p>TS% = PTS / (2 × (FGA + 0.44 × FTA)). eFG% = (FGM + 0.5 × 3PM) / FGA. rTS% = player TS% minus the board’s combined TS%. AST/TO = AST / TOV. Per-36 rates scale a per-game stat by 36 / minutes. 3PR = 3PA / FGA. FTR = FTA / FGA. TOV% = TOV / (FGA + 0.44 × FTA + TOV). STL+BLK/36 scales steals plus blocks to 36 minutes.</p>
-        <p>League and positional percentiles rank each scored rate from 0 to 99. A higher percentile is better, including for TOV%, where the raw rate is inverted. Rates that need club totals, opponent totals, or possession tracking are defined in the glossary and are not printed as player numbers.</p>
+        <p>FGA/36 scales field-goal attempts to 36 minutes. League and positional percentiles rank each scored rate from 0 to 99. A higher percentile is better, including for TOV%, sTOV%, PASSTOV%, FOUL%, DFG DIFF, and RIM DIFF, where the raw rate is inverted.</p>
+        <p>Box impact, lineup swings, channel splits, play-type frequencies, contesting rates, and other tracking figures on the NBA player card come from the Sample Tracking & Impact Dataset. They are original Pace & Pitch illustrations so the scouting card can be read before official tracking feeds are available. They are labeled Sample and are not official league tracking, lineup, or play-by-play statistics. Computed box rates stay unmarked.</p>
         <h2>MLB hitters</h2>
         <p>AVG = H / AB. OBP = (H + BB + HBP) / (AB + BB + HBP + SF). SLG = total bases / AB. OPS = OBP + SLG. ISO = SLG − AVG. BABIP = (H − HR) / (AB − SO − HR + SF). BB% = BB / PA. K% = SO / PA.</p>
         <p>

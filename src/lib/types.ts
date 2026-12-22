@@ -8,6 +8,8 @@ export type MetricDef = {
   kind: "num" | "pct" | "avg";
   higherBetter: boolean;
   glossaryId?: string;
+  sample?: boolean;
+  signed?: boolean;
 };
 
 export type NbaRaw = {

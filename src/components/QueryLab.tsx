@@ -66,6 +66,35 @@ const NBA_PRESETS: Preset[] = [
       ],
     },
   },
+  {
+    id: "hubs",
+    label: "Playmaking hubs",
+    blurb: "Sample potential assists, rim assists, and defensive rebound rate for hub creators.",
+    state: {
+      ...NBA_DEFAULT,
+      sort: "potAst36",
+      rules: [
+        { id: "h1", metric: "potAst36", op: "gte", value: "9" },
+        { id: "h2", metric: "rimAst36", op: "gte", value: "2" },
+        { id: "h3", metric: "drbPct", op: "gte", value: "22" },
+      ],
+    },
+  },
+  {
+    id: "rims",
+    label: "Rim protectors",
+    blurb: "Sample rim difference and stop rate, with blocks per 36 from the box line.",
+    state: {
+      ...NBA_DEFAULT,
+      sort: "rimDiff",
+      dir: "asc",
+      rules: [
+        { id: "r1", metric: "rimDiff", op: "lte", value: "-4" },
+        { id: "r2", metric: "stopPct", op: "gte", value: "15" },
+        { id: "r3", metric: "blk36", op: "gte", value: "1.6" },
+      ],
+    },
+  },
 ];
 
 const HITTER_DEFAULT: QueryState = {
@@ -217,6 +246,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   }
 
   const presets = sport === "nba" ? NBA_PRESETS : MLB_PRESETS;
+  const sampleInView = sport === "nba" && resultMetrics.some((metric) => metric.sample);
   const otherHref = sport === "nba" ? "/mlb/query" : "/nba/query";
   const otherLabel = sport === "nba" ? "Open the MLB Query Lab" : "Open the NBA Query Lab";
 
@@ -274,7 +304,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
             <input value={state.minFloor} onChange={(e) => update({ minFloor: e.target.value })} inputMode="decimal" aria-label="Minimum playing time" />
           </label>
           <select value={state.sort} onChange={(e) => update({ sort: e.target.value })} aria-label="Sort column">
-            {metrics.map((metric) => <option key={metric.key} value={metric.key}>Sort: {metric.label}</option>)}
+            {metrics.map((metric) => <option key={metric.key} value={metric.key}>Sort: {metric.label}{metric.sample ? " · Sample" : ""}</option>)}
           </select>
           <select value={state.dir} onChange={(e) => update({ dir: e.target.value === "asc" ? "asc" : "desc" })} aria-label="Sort direction">
             <option value="desc">High to low</option>
@@ -293,7 +323,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
             <div className="rule" key={rule.id}>
               <span className="rule-index">{index + 1}</span>
               <select value={rule.metric} onChange={(e) => updateRule(rule.id, { metric: e.target.value })} aria-label={`Rule ${index + 1} metric`}>
-                {metrics.map((metric) => <option key={metric.key} value={metric.key}>{metric.label}</option>)}
+                {metrics.map((metric) => <option key={metric.key} value={metric.key}>{metric.label}{metric.sample ? " · Sample" : ""}</option>)}
               </select>
               <select value={rule.op} onChange={(e) => updateRule(rule.id, { op: e.target.value as QueryRule["op"] })} aria-label={`Rule ${index + 1} operator`}>
                 {QUERY_OPS.map((op) => <option key={op.id} value={op.id}>{op.label}</option>)}
@@ -322,6 +352,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
           <span>{rows.length} names match</span>
           <span>{sport === "nba" ? "Hardwood query ledger" : "Ballpark query ledger"}</span>
         </div>
+        {sampleInView && <p className="sample-badge">Sample Tracking & Impact Dataset · tracking columns are illustrative, not official play-by-play</p>}
         <div className="tablewrap">
           <table>
             <caption>{sport === "nba" ? "NBA" : "MLB"} query results. Player names open the scouting ledger.</caption>
@@ -330,7 +361,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                 <th className="left" scope="col">Player</th>
                 <th scope="col">Club</th>
                 <th scope="col">Pos</th>
-                {resultMetrics.map((metric) => <th key={metric.key} scope="col">{metric.label}</th>)}
+                {resultMetrics.map((metric) => <th key={metric.key} scope="col">{metric.label}{metric.sample ? " · Sample" : ""}</th>)}
               </tr>
             </thead>
             <tbody>

@@ -32,6 +32,7 @@ export default function ChartLabPage() {
     [data, team],
   );
   const chartMetrics = data?.rateMetrics ?? data?.metrics ?? [];
+  const sampleAxis = chartMetrics.some((metric) => metric.sample && (metric.key === xKey || metric.key === yKey));
 
   return (
     <main>
@@ -43,6 +44,7 @@ export default function ChartLabPage() {
         </div>
         {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
       </div>
+      {sampleAxis && <p className="sample-badge">Sample Tracking & Impact Dataset · a selected axis is an illustrative tracking or impact figure</p>}
       <div className="toolbar">
         {sport === "mlb" && (
           <>
@@ -57,10 +59,10 @@ export default function ChartLabPage() {
         {data && (
           <>
             <select value={xKey} onChange={(e) => setXKey(e.target.value)} aria-label="Horizontal axis">
-              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Across: {m.label}</option>)}
+              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Across: {m.label}{m.sample ? " · Sample" : ""}</option>)}
             </select>
             <select value={yKey} onChange={(e) => setYKey(e.target.value)} aria-label="Vertical axis">
-              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Up: {m.label}</option>)}
+              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Up: {m.label}{m.sample ? " · Sample" : ""}</option>)}
             </select>
           </>
         )}
