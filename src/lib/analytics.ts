@@ -1,5 +1,16 @@
 import mlb from "@/data/mlb.json";
-import { buildHitterRows, buildNbaRows, buildPitcherRows, HITTER_METRICS, NBA_METRICS, PITCHER_METRICS } from "./metrics";
+import {
+  buildHitterRows,
+  buildNbaRows,
+  buildPitcherRows,
+  HITTER_METRICS,
+  HITTER_QUERY_METRICS,
+  NBA_METRICS,
+  NBA_PROFILE_METRICS,
+  NBA_QUERY_METRICS,
+  PITCHER_METRICS,
+  PITCHER_QUERY_METRICS,
+} from "./metrics";
 import { currentNbaSeason, getSeasonAverages, keyConfigured, samplePlayers } from "./balldontlie";
 import type { AnalyticsPayload, MlbRole, Sport } from "./types";
 
@@ -15,6 +26,7 @@ export async function loadAnalytics(sport: Sport, role: MlbRole = "hitters"): Pr
         note: mlb.attribution,
         seasonLabel: "2025 MLB season",
         metrics: PITCHER_METRICS,
+        queryMetrics: PITCHER_QUERY_METRICS,
         players: built.players,
         league: built.league,
       };
@@ -28,6 +40,7 @@ export async function loadAnalytics(sport: Sport, role: MlbRole = "hitters"): Pr
       note: mlb.attribution,
       seasonLabel: "2025 MLB season",
       metrics: HITTER_METRICS,
+      queryMetrics: HITTER_QUERY_METRICS,
       players: built.players,
       league: built.league,
     };
@@ -46,6 +59,8 @@ export async function loadAnalytics(sport: Sport, role: MlbRole = "hitters"): Pr
       : "Sample Analytics Dataset: illustrative figures so every tool works before a paid season-averages key is available. Not official league statistics.",
     seasonLabel: live.live ? `${season}–${String(season + 1).slice(2)} NBA season` : "Sample NBA statistics",
     metrics: NBA_METRICS,
+    queryMetrics: NBA_QUERY_METRICS,
+    profileMetrics: NBA_PROFILE_METRICS,
     players: built.players,
     league: built.league,
   };

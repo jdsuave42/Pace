@@ -14,7 +14,7 @@ export default function StatsBoard() {
   const [q, setQ] = useState("");
   const [team, setTeam] = useState("ALL");
   const [pos, setPos] = useState("ALL");
-  const [sortKey, setSortKey] = useState("pp");
+  const [sortKey, setSortKey] = useState("pts");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [error, setError] = useState("");
 
@@ -30,7 +30,8 @@ export default function StatsBoard() {
       .then((payload: AnalyticsPayload) => {
         setData(payload);
         const keys = payload.metrics.map((m) => m.key);
-        setSortKey(keys.includes("pp") ? "pp" : keys[0]);
+        const preferred = sport === "nba" ? "pts" : role === "pitchers" ? "eraPlus" : "ops";
+        setSortKey(keys.includes(preferred) ? preferred : keys[0]);
         setError("");
       })
       .catch((err: Error) => setError(err.message));
@@ -50,8 +51,7 @@ export default function StatsBoard() {
 
   const callouts = useMemo(() => {
     if (!data) return [];
-    const keys = data.metrics.filter((m) => m.key !== "pp").slice(0, 3).map((m) => m.key);
-    const chosen = [...keys, "pp"].filter((key, i, arr) => arr.indexOf(key) === i).slice(0, 4);
+    const chosen = data.metrics.slice(0, 4).map((m) => m.key);
     return chosen.map((key) => {
       const metric = data.metrics.find((m) => m.key === key) ?? data.metrics[0];
       return { metric, avg: leagueSpan(rows.length ? rows : data.players, metric.key).avg };

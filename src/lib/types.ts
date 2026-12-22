@@ -7,6 +7,7 @@ export type MetricDef = {
   digits: number;
   kind: "num" | "pct" | "avg";
   higherBetter: boolean;
+  glossaryId?: string;
 };
 
 export type NbaRaw = {
@@ -42,6 +43,7 @@ export type PlayerRow = {
   pos: string;
   values: Record<string, number>;
   percentiles: Record<string, number>;
+  positionalPercentiles?: Record<string, number>;
 };
 
 export type AnalyticsPayload = {
@@ -52,6 +54,8 @@ export type AnalyticsPayload = {
   note: string;
   seasonLabel: string;
   metrics: MetricDef[];
+  queryMetrics: MetricDef[];
+  profileMetrics?: MetricDef[];
   players: PlayerRow[];
   league: Record<string, number>;
 };

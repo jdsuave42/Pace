@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/players", label: "Players" },
   { href: "/compare", label: "Compare" },
   { href: "/chart-lab", label: "Chart Lab" },
+  { href: "/glossary", label: "Glossary" },
   { href: "/scores", label: "Scoreboard" },
 ];
 
@@ -40,6 +41,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [sport, setSport] = useSport();
+  const queryHref = sport === "mlb" ? "/mlb/query" : "/nba/query";
+  const onQuery = pathname === "/nba/query" || pathname === "/mlb/query";
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [pool, setPool] = useState<PlayerRow[]>([]);
@@ -72,6 +75,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener("mousedown", onPointer);
     };
   }, []);
+
+  useEffect(() => {
+    if ((pathname.startsWith("/nba/") || pathname.startsWith("/player/nba/")) && sport !== "nba") setSport("nba");
+    if ((pathname.startsWith("/mlb/") || pathname.startsWith("/player/mlb/")) && sport !== "mlb") setSport("mlb");
+  }, [pathname, sport, setSport]);
 
   useEffect(() => {
     const load = async () => {
@@ -108,8 +116,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
           <div className="desk" role="group" aria-label="Sport desk">
-            <button type="button" className={sport === "nba" ? "on" : ""} aria-pressed={sport === "nba"} onClick={() => setSport("nba")}>NBA</button>
-            <button type="button" className={sport === "mlb" ? "on" : ""} aria-pressed={sport === "mlb"} onClick={() => setSport("mlb")}>MLB</button>
+            <button type="button" className={sport === "nba" ? "on" : ""} aria-pressed={sport === "nba"} onClick={() => {
+              setSport("nba");
+              if (onQuery) router.push("/nba/query");
+            }}>NBA</button>
+            <button type="button" className={sport === "mlb" ? "on" : ""} aria-pressed={sport === "mlb"} onClick={() => {
+              setSport("mlb");
+              if (onQuery) router.push("/mlb/query");
+            }}>MLB</button>
           </div>
           <div className="searchwrap" ref={searchWrapRef}>
             <input
@@ -146,7 +160,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <nav className="mast-nav" aria-label="Primary">
-          {LINKS.map((link) => (
+          {LINKS.slice(0, 4).map((link) => (
+            <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : ""}>
+              {link.label}
+            </Link>
+          ))}
+          <Link href={queryHref} className={onQuery ? "active" : ""}>Query Lab</Link>
+          {LINKS.slice(4).map((link) => (
             <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : ""}>
               {link.label}
             </Link>
@@ -163,6 +183,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <nav className="footer-links" aria-label="Site">
             <Link href="/teams">Clubs</Link>
+            <Link href="/nba/query">NBA Query Lab</Link>
+            <Link href="/mlb/query">MLB Query Lab</Link>
+            <Link href="/glossary">Glossary</Link>
             <Link href="/methodology">Formulas</Link>
             <Link href="/terms">Terms of Service</Link>
             <Link href="/privacy">Privacy Policy</Link>

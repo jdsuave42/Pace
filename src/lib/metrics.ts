@@ -1,20 +1,59 @@
 import type { MetricDef, NbaRaw, PlayerRow } from "./types";
 
 export const NBA_METRICS: MetricDef[] = [
-  { key: "pts", label: "PTS", digits: 1, kind: "num", higherBetter: true },
-  { key: "reb", label: "REB", digits: 1, kind: "num", higherBetter: true },
-  { key: "ast", label: "AST", digits: 1, kind: "num", higherBetter: true },
-  { key: "ts", label: "TS%", digits: 1, kind: "pct", higherBetter: true },
-  { key: "rts", label: "rTS%", digits: 1, kind: "pct", higherBetter: true },
-  { key: "efg", label: "eFG%", digits: 1, kind: "pct", higherBetter: true },
-  { key: "astTo", label: "AST/TO", digits: 2, kind: "num", higherBetter: true },
-  { key: "pts36", label: "PTS/36", digits: 1, kind: "num", higherBetter: true },
-  { key: "reb36", label: "REB/36", digits: 1, kind: "num", higherBetter: true },
-  { key: "ast36", label: "AST/36", digits: 1, kind: "num", higherBetter: true },
-  { key: "tpar", label: "3PAr", digits: 1, kind: "pct", higherBetter: true },
-  { key: "ftr", label: "FTr", digits: 1, kind: "pct", higherBetter: true },
-  { key: "pp", label: "P&P Index", digits: 1, kind: "num", higherBetter: true },
+  { key: "pts", label: "PTS", digits: 1, kind: "num", higherBetter: true, glossaryId: "points" },
+  { key: "reb", label: "REB", digits: 1, kind: "num", higherBetter: true, glossaryId: "rebounds" },
+  { key: "ast", label: "AST", digits: 1, kind: "num", higherBetter: true, glossaryId: "assists" },
+  { key: "ts", label: "TS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "ts" },
+  { key: "rts", label: "rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "rts" },
+  { key: "efg", label: "eFG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "efg" },
+  { key: "astTo", label: "AST/TO", digits: 2, kind: "num", higherBetter: true, glossaryId: "ast-to" },
+  { key: "pts36", label: "PTS/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
+  { key: "reb36", label: "REB/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
+  { key: "ast36", label: "AST/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
+  { key: "tpar", label: "3PR", digits: 1, kind: "pct", higherBetter: true, glossaryId: "three-point-rate" },
+  { key: "ftr", label: "FTR", digits: 1, kind: "pct", higherBetter: true, glossaryId: "free-throw-rate" },
 ];
+
+export const NBA_PROFILE_METRICS: MetricDef[] = [
+  { key: "ts", label: "TS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "ts" },
+  { key: "rts", label: "rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "rts" },
+  { key: "efg", label: "eFG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "efg" },
+  { key: "tpar", label: "3PR", digits: 1, kind: "pct", higherBetter: true, glossaryId: "three-point-rate" },
+  { key: "ftr", label: "FTR", digits: 1, kind: "pct", higherBetter: true, glossaryId: "free-throw-rate" },
+  { key: "tovPct", label: "TOV%", digits: 1, kind: "pct", higherBetter: false, glossaryId: "tov-pct" },
+  { key: "astTo", label: "A/TO", digits: 2, kind: "num", higherBetter: true, glossaryId: "ast-to" },
+  { key: "fgPct", label: "FG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "field-goal-pct" },
+  { key: "fg3Pct", label: "3P%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "three-point-pct" },
+  { key: "ftPct", label: "FT%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "free-throw-pct" },
+  { key: "pts36", label: "PTS/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
+  { key: "reb36", label: "REB/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
+  { key: "ast36", label: "AST/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
+  { key: "stocks36", label: "STL+BLK/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
+  { key: "pts", label: "PTS", digits: 1, kind: "num", higherBetter: true, glossaryId: "points" },
+  { key: "reb", label: "REB", digits: 1, kind: "num", higherBetter: true, glossaryId: "rebounds" },
+  { key: "ast", label: "AST", digits: 1, kind: "num", higherBetter: true, glossaryId: "assists" },
+  { key: "stl", label: "STL", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
+  { key: "blk", label: "BLK", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
+  { key: "tov", label: "TOV", digits: 1, kind: "num", higherBetter: false, glossaryId: "tov-pct" },
+  { key: "min", label: "MIN", digits: 1, kind: "num", higherBetter: true, glossaryId: "minutes" },
+  { key: "gp", label: "GP", digits: 0, kind: "num", higherBetter: true, glossaryId: "games" },
+];
+
+export const NBA_HELD_METRICS = [
+  { label: "USG%", glossaryId: "usage-rate", reason: "Needs club minutes and club shot totals." },
+  { label: "AST%", glossaryId: "ast-pct", reason: "Needs club minutes and teammate field goals." },
+  { label: "rAST%", glossaryId: "rast", reason: "Needs assist rate, which this desk cannot compute yet." },
+  { label: "OREB%", glossaryId: "oreb-pct", reason: "Needs club minutes and opponent rebound totals." },
+  { label: "DREB%", glossaryId: "dreb-pct", reason: "Needs club minutes and opponent rebound totals." },
+  { label: "STL%", glossaryId: "stl-pct", reason: "Needs minutes share and opponent possessions." },
+  { label: "BLK%", glossaryId: "blk-pct", reason: "Needs minutes share and opponent two-point attempts." },
+  { label: "STK%", glossaryId: "stk-pct", reason: "Needs the on-floor steal and block rates above." },
+  { label: "PTS/100", glossaryId: "per-100", reason: "Needs possessions played, not only a player box line." },
+  { label: "AST/100", glossaryId: "per-100", reason: "Needs possessions played, not only a player box line." },
+  { label: "REB/100", glossaryId: "per-100", reason: "Needs possessions played, not only a player box line." },
+  { label: "3PA/100", glossaryId: "per-100", reason: "Needs possessions played, not only a player box line." },
+] as const;
 
 export const HITTER_METRICS: MetricDef[] = [
   { key: "avg", label: "AVG", digits: 3, kind: "avg", higherBetter: true },
@@ -28,7 +67,6 @@ export const HITTER_METRICS: MetricDef[] = [
   { key: "woba", label: "wOBA", digits: 3, kind: "avg", higherBetter: true },
   { key: "opsPlus", label: "OPS+", digits: 0, kind: "num", higherBetter: true },
   { key: "hr", label: "HR", digits: 0, kind: "num", higherBetter: true },
-  { key: "pp", label: "P&P Index", digits: 1, kind: "num", higherBetter: true },
 ];
 
 export const PITCHER_METRICS: MetricDef[] = [
@@ -42,7 +80,30 @@ export const PITCHER_METRICS: MetricDef[] = [
   { key: "eraPlus", label: "ERA+", digits: 0, kind: "num", higherBetter: true },
   { key: "so", label: "SO", digits: 0, kind: "num", higherBetter: true },
   { key: "ip", label: "IP", digits: 1, kind: "num", higherBetter: true },
-  { key: "pp", label: "P&P Index", digits: 1, kind: "num", higherBetter: true },
+];
+
+export const NBA_QUERY_METRICS: MetricDef[] = [
+  ...NBA_PROFILE_METRICS,
+  { key: "oreb", label: "OREB", digits: 1, kind: "num", higherBetter: true, glossaryId: "rebounds" },
+  { key: "dreb", label: "DREB", digits: 1, kind: "num", higherBetter: true, glossaryId: "rebounds" },
+  { key: "fga", label: "FGA", digits: 1, kind: "num", higherBetter: true, glossaryId: "shot-diet" },
+  { key: "fg3a", label: "3PA", digits: 1, kind: "num", higherBetter: true, glossaryId: "three-point-rate" },
+  { key: "fta", label: "FTA", digits: 1, kind: "num", higherBetter: true, glossaryId: "free-throw-rate" },
+];
+
+export const HITTER_QUERY_METRICS: MetricDef[] = [
+  ...HITTER_METRICS,
+  { key: "pa", label: "PA", digits: 0, kind: "num", higherBetter: true },
+  { key: "g", label: "G", digits: 0, kind: "num", higherBetter: true },
+  { key: "rbi", label: "RBI", digits: 0, kind: "num", higherBetter: true },
+  { key: "sb", label: "SB", digits: 0, kind: "num", higherBetter: true },
+];
+
+export const PITCHER_QUERY_METRICS: MetricDef[] = [
+  ...PITCHER_METRICS,
+  { key: "g", label: "G", digits: 0, kind: "num", higherBetter: true },
+  { key: "w", label: "W", digits: 0, kind: "num", higherBetter: true },
+  { key: "l", label: "L", digits: 0, kind: "num", higherBetter: false },
 ];
 
 /** Public linear weights used by this site's wOBA formula. */
@@ -59,7 +120,7 @@ function div(n: number, d: number): number {
   return d === 0 ? 0 : n / d;
 }
 
-function percentileRank(values: number[], value: number, higherBetter: boolean): number {
+export function percentileRank(values: number[], value: number, higherBetter: boolean): number {
   if (values.length <= 1) return 50;
   const sorted = [...values].sort((a, b) => a - b);
   let below = 0;
@@ -73,18 +134,25 @@ function percentileRank(values: number[], value: number, higherBetter: boolean):
   return Math.max(0, Math.min(99, Math.round(ranked)));
 }
 
-function applyPercentiles(rows: PlayerRow[], metrics: MetricDef[]): void {
+function applyPercentiles(rows: PlayerRow[], metrics: MetricDef[], target: "percentiles" | "positionalPercentiles" = "percentiles"): void {
   for (const metric of metrics) {
     const vals = rows.map((r) => r.values[metric.key] ?? 0);
     for (const row of rows) {
-      row.percentiles[metric.key] = percentileRank(vals, row.values[metric.key] ?? 0, metric.higherBetter);
+      const bucket = target === "percentiles" ? row.percentiles : (row.positionalPercentiles ??= {});
+      bucket[metric.key] = percentileRank(vals, row.values[metric.key] ?? 0, metric.higherBetter);
     }
   }
 }
 
-function indexFrom(percentiles: Record<string, number>, keys: string[]): number {
-  const sum = keys.reduce((acc, key) => acc + (percentiles[key] ?? 0), 0);
-  return Math.round((sum / keys.length) * 10) / 10;
+function applyPositionalPercentiles(rows: PlayerRow[], metrics: MetricDef[]): void {
+  const groups = new Map<string, PlayerRow[]>();
+  for (const row of rows) {
+    const key = row.pos || "—";
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+  for (const group of groups.values()) applyPercentiles(group, metrics, "positionalPercentiles");
 }
 
 export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Record<string, number> } {
@@ -106,6 +174,7 @@ export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Rec
     const ts = div(p.pts, 2 * (p.fga + 0.44 * p.fta));
     const efg = div(p.fgm + 0.5 * p.fg3m, p.fga);
     const min = p.min || 1;
+    const plays = p.fga + 0.44 * p.fta + p.tov;
     const values: Record<string, number> = {
       gp: p.gp,
       min: p.min,
@@ -115,6 +184,14 @@ export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Rec
       stl: p.stl,
       blk: p.blk,
       tov: p.tov,
+      oreb: p.oreb,
+      dreb: p.dreb,
+      fgm: p.fgm,
+      fga: p.fga,
+      fg3m: p.fg3m,
+      fg3a: p.fg3a,
+      ftm: p.ftm,
+      fta: p.fta,
       ts,
       rts: ts - leagueTs,
       efg,
@@ -125,7 +202,10 @@ export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Rec
       stocks36: ((p.stl + p.blk) / min) * 36,
       tpar: div(p.fg3a, p.fga),
       ftr: div(p.fta, p.fga),
-      pp: 0,
+      tovPct: div(p.tov, plays),
+      fgPct: div(p.fgm, p.fga),
+      fg3Pct: div(p.fg3m, p.fg3a),
+      ftPct: div(p.ftm, p.fta),
     };
     return {
       id: p.id,
@@ -135,17 +215,12 @@ export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Rec
       pos: p.pos,
       values,
       percentiles: {},
+      positionalPercentiles: {},
     };
   });
 
-  applyPercentiles(players, [
-    ...NBA_METRICS.filter((m) => m.key !== "pp"),
-    { key: "stocks36", label: "Stocks/36", digits: 1, kind: "num", higherBetter: true },
-  ]);
-  for (const row of players) {
-    row.values.pp = indexFrom(row.percentiles, ["ts", "pts36", "ast36", "reb36", "stocks36", "astTo"]);
-  }
-  applyPercentiles(players, NBA_METRICS);
+  applyPercentiles(players, NBA_QUERY_METRICS);
+  applyPositionalPercentiles(players, NBA_PROFILE_METRICS);
   return { players, league: { ts: leagueTs, efg: leagueEfg } };
 }
 
@@ -244,16 +319,11 @@ export function buildHitterRows(raw: HitterRaw[]): { players: PlayerRow[]; leagu
       kPct: div(p.so, p.pa),
       woba,
       opsPlus: 100 * (div(obp, lgObp) + div(slg, lgSlg) - 1),
-      pp: 0,
     };
     return { id: p.id, name: p.name, team: p.team, teamName: p.teamName, pos: p.pos, values, percentiles: {} };
   });
 
-  applyPercentiles(players, HITTER_METRICS.filter((m) => m.key !== "pp"));
-  for (const row of players) {
-    row.values.pp = indexFrom(row.percentiles, ["obp", "slg", "iso", "bbPct", "kPct", "woba"]);
-  }
-  applyPercentiles(players, HITTER_METRICS);
+  applyPercentiles(players, HITTER_QUERY_METRICS);
   return { players, league: { obp: lgObp, slg: lgSlg } };
 }
 
@@ -291,15 +361,10 @@ export function buildPitcherRows(raw: PitcherRaw[]): { players: PlayerRow[]; lea
       kbb: div(p.so - p.bb, p.bf || p.so + p.bb),
       hr9: div(9 * p.hr, ip),
       eraPlus: era === 0 ? 0 : (lgEra / era) * 100,
-      pp: 0,
     };
     return { id: p.id, name: p.name, team: p.team, teamName: p.teamName, pos: "P", values, percentiles: {} };
   });
 
-  applyPercentiles(players, PITCHER_METRICS.filter((m) => m.key !== "pp"));
-  for (const row of players) {
-    row.values.pp = indexFrom(row.percentiles, ["era", "whip", "fip", "k9", "bb9", "hr9"]);
-  }
-  applyPercentiles(players, PITCHER_METRICS);
+  applyPercentiles(players, PITCHER_QUERY_METRICS);
   return { players, league: { era: lgEra, fipConst } };
 }

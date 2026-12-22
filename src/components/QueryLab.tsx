@@ -1,0 +1,353 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { showMetric } from "@/lib/display";
+import { initials } from "@/lib/format";
+import {
+  applyQuery,
+  emptyRule,
+  QUERY_OPS,
+  readQueryState,
+  rowsToCsv,
+  writeQueryState,
+  type QueryRule,
+  type QueryState,
+} from "@/lib/query";
+import type { AnalyticsPayload, MlbRole, Sport } from "@/lib/types";
+
+type Preset = {
+  id: string;
+  label: string;
+  blurb: string;
+  state: QueryState;
+};
+
+const NBA_DEFAULT: QueryState = {
+  team: "ALL",
+  pos: "ALL",
+  minGames: "40",
+  minFloor: "24",
+  sort: "pts",
+  dir: "desc",
+  limit: "25",
+  rules: [],
+};
+
+const NBA_PRESETS: Preset[] = [
+  {
+    id: "creators",
+    label: "High-efficiency creators",
+    blurb: "Efficient scoring, real assist volume, and a clean assist-to-turnover ratio.",
+    state: {
+      ...NBA_DEFAULT,
+      sort: "ast",
+      rules: [
+        { id: "c1", metric: "ts", op: "gte", value: "58" },
+        { id: "c2", metric: "ast", op: "gte", value: "6" },
+        { id: "c3", metric: "astTo", op: "gte", value: "2" },
+      ],
+    },
+  },
+  {
+    id: "wings",
+    label: "Three-point defensive wings",
+    blurb: "Forwards with a three-point lean, useful stocks, and enough minutes to trust the rates.",
+    state: {
+      ...NBA_DEFAULT,
+      pos: "F",
+      minFloor: "22",
+      sort: "stocks36",
+      rules: [
+        { id: "w1", metric: "tpar", op: "gte", value: "28" },
+        { id: "w2", metric: "stocks36", op: "gte", value: "1.6" },
+        { id: "w3", metric: "ts", op: "gte", value: "54" },
+      ],
+    },
+  },
+];
+
+const HITTER_DEFAULT: QueryState = {
+  team: "ALL",
+  pos: "ALL",
+  minGames: "",
+  minFloor: "400",
+  sort: "ops",
+  dir: "desc",
+  limit: "25",
+  rules: [],
+  role: "hitters",
+};
+
+const PITCHER_DEFAULT: QueryState = {
+  team: "ALL",
+  pos: "ALL",
+  minGames: "",
+  minFloor: "80",
+  sort: "eraPlus",
+  dir: "desc",
+  limit: "25",
+  rules: [],
+  role: "pitchers",
+};
+
+const MLB_PRESETS: Preset[] = [
+  {
+    id: "hitters",
+    label: "High-wOBA disciplined hitters",
+    blurb: "Strong on-base damage, a healthy walk rate, and a strikeout rate that stays in check.",
+    state: {
+      ...HITTER_DEFAULT,
+      sort: "woba",
+      rules: [
+        { id: "h1", metric: "woba", op: "gte", value: ".340" },
+        { id: "h2", metric: "bbPct", op: "gte", value: "9" },
+        { id: "h3", metric: "kPct", op: "lte", value: "22" },
+      ],
+    },
+  },
+  {
+    id: "arms",
+    label: "Sub-3.50 FIP strikeout arms",
+    blurb: "Pitchers with a FIP at or under 3.50 and enough strikeouts per nine innings.",
+    state: {
+      ...PITCHER_DEFAULT,
+      sort: "fip",
+      dir: "asc",
+      rules: [
+        { id: "p1", metric: "fip", op: "lte", value: "3.50" },
+        { id: "p2", metric: "k9", op: "gte", value: "9" },
+      ],
+    },
+  },
+];
+
+export default function QueryLab({ sport }: { sport: Sport }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const fallback = sport === "nba" ? NBA_DEFAULT : params.get("role") === "pitchers" ? PITCHER_DEFAULT : HITTER_DEFAULT;
+  const [state, setState] = useState<QueryState>(() => readQueryState(params, fallback));
+  const [data, setData] = useState<AnalyticsPayload | null>(null);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState("");
+
+  const role: MlbRole = state.role === "pitchers" ? "pitchers" : "hitters";
+
+  useEffect(() => {
+    const next = new URLSearchParams({ sport });
+    if (sport === "mlb") next.set("role", role);
+    setData(null);
+    fetch(`/api/analytics?${next}`)
+      .then(async (r) => {
+        if (!r.ok) throw new Error("Could not load the query desk");
+        return r.json();
+      })
+      .then((payload: AnalyticsPayload) => {
+        setData(payload);
+        setError("");
+      })
+      .catch((err: Error) => setError(err.message));
+  }, [sport, role]);
+
+  useEffect(() => {
+    const query = writeQueryState(state, sport === "mlb");
+    const next = query ? `${pathname}?${query}` : pathname;
+    router.replace(next, { scroll: false });
+  }, [state, pathname, router, sport]);
+
+  const metrics = data?.queryMetrics ?? [];
+  const teams = useMemo(() => Array.from(new Set(data?.players.map((p) => p.team) ?? [])).sort(), [data]);
+  const positions = useMemo(() => Array.from(new Set(data?.players.map((p) => p.pos) ?? [])).sort(), [data]);
+  const floorKey = sport === "nba" ? "min" : role === "pitchers" ? "ip" : "pa";
+  const gamesKey = sport === "nba" ? "gp" : "g";
+  const rows = useMemo(
+    () => (data ? applyQuery(data.players, metrics, state, floorKey, gamesKey) : []),
+    [data, metrics, state, floorKey, gamesKey],
+  );
+
+  const resultMetrics = useMemo(() => {
+    const keys = [state.sort, ...state.rules.map((rule) => rule.metric), sport === "nba" ? "pts" : role === "pitchers" ? "era" : "ops"];
+    const unique = keys.filter((key, index, all) => all.indexOf(key) === index);
+    return unique.map((key) => metrics.find((metric) => metric.key === key)).filter((metric): metric is NonNullable<typeof metric> => Boolean(metric));
+  }, [metrics, state, sport, role]);
+
+  function update(patch: Partial<QueryState>) {
+    setState((current) => ({ ...current, ...patch }));
+  }
+
+  function setRole(next: MlbRole) {
+    const base = next === "pitchers" ? PITCHER_DEFAULT : HITTER_DEFAULT;
+    setState({ ...base, role: next });
+  }
+
+  function applyPreset(preset: Preset) {
+    setState({ ...preset.state, rules: preset.state.rules.map((rule) => ({ ...rule })) });
+  }
+
+  function updateRule(id: string, patch: Partial<QueryRule>) {
+    setState((current) => ({
+      ...current,
+      rules: current.rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)),
+    }));
+  }
+
+  async function copyText(label: string, text: string) {
+    await navigator.clipboard.writeText(text);
+    setCopied(label);
+    window.setTimeout(() => setCopied(""), 1600);
+  }
+
+  function downloadCsv() {
+    const csv = rowsToCsv(rows, metrics, showMetric);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = sport === "nba" ? "pace-pitch-nba-query.csv" : `pace-pitch-mlb-${role}-query.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const presets = sport === "nba" ? NBA_PRESETS : MLB_PRESETS;
+  const otherHref = sport === "nba" ? "/mlb/query" : "/nba/query";
+  const otherLabel = sport === "nba" ? "Open the MLB Query Lab" : "Open the NBA Query Lab";
+
+  return (
+    <main>
+      <div className="hero">
+        <div>
+          <p className="kicker">{sport === "nba" ? "Hardwood desk" : "Ballpark desk"}</p>
+          <h1>{sport === "nba" ? "NBA Query Lab" : "MLB Query Lab"}</h1>
+          <p>
+            {sport === "nba"
+              ? "Stack stat rules, set a games and minutes floor, and keep the result on a shareable address."
+              : "Stack stat rules, set a plate-appearance or innings floor, and keep the result on a shareable address."}
+            {" "}Percent rules use percentage points, so 58 means 58%.
+          </p>
+        </div>
+        {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
+      </div>
+      <p className="query-cross">
+        <Link href={otherHref}>{otherLabel}</Link>
+      </p>
+      {error && <p className="muted">{error}</p>}
+      <div className="preset-row" aria-label="Starter queries">
+        {presets.map((preset) => (
+          <button key={preset.id} type="button" className="preset" onClick={() => applyPreset(preset)}>
+            <strong>{preset.label}</strong>
+            <span>{preset.blurb}</span>
+          </button>
+        ))}
+      </div>
+      <section className="card query-card">
+        <div className="toolbar">
+          {sport === "mlb" && (
+            <>
+              <button type="button" className={`chip ${role === "hitters" ? "on" : ""}`} aria-pressed={role === "hitters"} onClick={() => setRole("hitters")}>Hitters</button>
+              <button type="button" className={`chip ${role === "pitchers" ? "on" : ""}`} aria-pressed={role === "pitchers"} onClick={() => setRole("pitchers")}>Pitchers</button>
+            </>
+          )}
+          <select value={state.team} onChange={(e) => update({ team: e.target.value })} aria-label="Filter by club">
+            <option value="ALL">All clubs</option>
+            {teams.map((team) => <option key={team}>{team}</option>)}
+          </select>
+          <select value={state.pos} onChange={(e) => update({ pos: e.target.value })} aria-label="Filter by position">
+            <option value="ALL">All positions</option>
+            {positions.map((pos) => <option key={pos}>{pos}</option>)}
+          </select>
+          {sport === "nba" && (
+            <label className="floor">
+              Min games
+              <input value={state.minGames} onChange={(e) => update({ minGames: e.target.value })} inputMode="decimal" aria-label="Minimum games" />
+            </label>
+          )}
+          <label className="floor">
+            {sport === "nba" ? "Min minutes" : role === "pitchers" ? "Min innings" : "Min plate appearances"}
+            <input value={state.minFloor} onChange={(e) => update({ minFloor: e.target.value })} inputMode="decimal" aria-label="Minimum playing time" />
+          </label>
+          <select value={state.sort} onChange={(e) => update({ sort: e.target.value })} aria-label="Sort column">
+            {metrics.map((metric) => <option key={metric.key} value={metric.key}>Sort: {metric.label}</option>)}
+          </select>
+          <select value={state.dir} onChange={(e) => update({ dir: e.target.value === "asc" ? "asc" : "desc" })} aria-label="Sort direction">
+            <option value="desc">High to low</option>
+            <option value="asc">Low to high</option>
+          </select>
+          <select value={state.limit} onChange={(e) => update({ limit: e.target.value })} aria-label="Result limit">
+            <option value="10">Top 10</option>
+            <option value="25">Top 25</option>
+            <option value="50">Top 50</option>
+            <option value="100">Top 100</option>
+            <option value="">All matches</option>
+          </select>
+        </div>
+        <div className="rule-stack">
+          {state.rules.map((rule, index) => (
+            <div className="rule" key={rule.id}>
+              <span className="rule-index">{index + 1}</span>
+              <select value={rule.metric} onChange={(e) => updateRule(rule.id, { metric: e.target.value })} aria-label={`Rule ${index + 1} metric`}>
+                {metrics.map((metric) => <option key={metric.key} value={metric.key}>{metric.label}</option>)}
+              </select>
+              <select value={rule.op} onChange={(e) => updateRule(rule.id, { op: e.target.value as QueryRule["op"] })} aria-label={`Rule ${index + 1} operator`}>
+                {QUERY_OPS.map((op) => <option key={op.id} value={op.id}>{op.label}</option>)}
+              </select>
+              <input value={rule.value} onChange={(e) => updateRule(rule.id, { value: e.target.value })} inputMode="decimal" aria-label={`Rule ${index + 1} value`} />
+              <button type="button" className="btn" onClick={() => update({ rules: state.rules.filter((item) => item.id !== rule.id) })}>Remove</button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => update({ rules: [...state.rules, emptyRule(metrics[0]?.key ?? state.sort)] })}
+          >
+            Add a rule
+          </button>
+        </div>
+      </section>
+      <div className="actions">
+        <button type="button" className="btn primary" onClick={() => copyText("link", window.location.href)}>Copy share link</button>
+        <button type="button" className="btn" onClick={() => copyText("csv", rowsToCsv(rows, metrics, showMetric))}>Copy CSV</button>
+        <button type="button" className="btn" onClick={downloadCsv}>Download CSV</button>
+        {copied && <span className="muted">{copied === "link" ? "Share link copied." : "CSV copied."}</span>}
+      </div>
+      <section className="panel" style={{ marginTop: 16 }}>
+        <div className="section-label">
+          <span>{rows.length} names match</span>
+          <span>{sport === "nba" ? "Hardwood query ledger" : "Ballpark query ledger"}</span>
+        </div>
+        <div className="tablewrap">
+          <table>
+            <caption>{sport === "nba" ? "NBA" : "MLB"} query results. Player names open the scouting ledger.</caption>
+            <thead>
+              <tr>
+                <th className="left" scope="col">Player</th>
+                <th scope="col">Club</th>
+                <th scope="col">Pos</th>
+                {resultMetrics.map((metric) => <th key={metric.key} scope="col">{metric.label}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((player) => (
+                <tr key={player.id}>
+                  <td className="left">
+                    <Link href={`/player/${sport}/${player.id}`} className="who">
+                      <span className="mono">{initials(player.name)}</span>
+                      <span>{player.name}</span>
+                    </Link>
+                  </td>
+                  <td>{player.team}</td>
+                  <td>{player.pos}</td>
+                  {resultMetrics.map((metric) => (
+                    <td className="stat" key={metric.key}>{showMetric(metric, player.values[metric.key] ?? 0)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {data && rows.length === 0 && <p className="hint">No listed names clear every rule and floor.</p>}
+      </section>
+    </main>
+  );
+}
