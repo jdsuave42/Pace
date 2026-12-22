@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { showMetric } from "@/lib/display";
+import { mlbIsLocked } from "@/lib/launch";
 import { initials } from "@/lib/format";
 import {
   applyQuery,
@@ -247,8 +248,8 @@ export default function QueryLab({ sport }: { sport: Sport }) {
 
   const presets = sport === "nba" ? NBA_PRESETS : MLB_PRESETS;
   const sampleInView = sport === "nba" && resultMetrics.some((metric) => metric.sample);
-  const otherHref = sport === "nba" ? "/mlb/query" : "/nba/query";
-  const otherLabel = sport === "nba" ? "Open the MLB Query Lab" : "Open the NBA Query Lab";
+  const otherHref = sport === "nba" ? (mlbIsLocked() ? "/mlb" : "/mlb/query") : "/nba/query";
+  const otherLabel = sport === "nba" ? (mlbIsLocked() ? "MLB · Coming Soon" : "Open the MLB Query Lab") : "Open the NBA Query Lab";
 
   return (
     <main>

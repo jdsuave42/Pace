@@ -40,7 +40,7 @@ export default function GlossaryView() {
       {desk === "mlb" ? (
         <section className="card prose">
           <h2>Ballpark glossary</h2>
-          <p>The MLB glossary will use this same search, category pills, and term anchors. It is not published yet. Switch back to the NBA glossary for the current reference.</p>
+          <p>MLB · Coming Soon. The baseball glossary stays locked with the rest of the MLB desk. Switch back to the NBA glossary for the current reference.</p>
         </section>
       ) : (
         <>

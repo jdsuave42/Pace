@@ -865,6 +865,10 @@ footer .inner { display: grid; gap: 10px; }
 .rts-track i.neutral { left: calc(50% - 4px); width: 8px !important; background: #d97706; }
 .scout .hint-panel { z-index: 6; }
 
+.mlb-lock { max-width: 720px; }
+.mlb-lock h1, .mlb-lock h2 { margin: 0 0 8px; font-family: var(--font-serif), Georgia, serif; }
+.mlb-lock-home { margin: 0 0 16px; }
+.desk button.soon { letter-spacing: 0.02em; }
 .lineup-page { display: grid; gap: 14px; }
 .lineup-filters, .lineup-builder, .lineup-drawer {
   display: flex;

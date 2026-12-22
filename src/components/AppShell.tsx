@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BRAND, socialLabel } from "@/lib/brand";
+import { mlbIsLocked } from "@/lib/launch";
 import type { AnalyticsPayload, PlayerRow, Sport } from "@/lib/types";
 
 const LINKS = [
@@ -18,9 +19,10 @@ export function useSport(): [Sport, (s: Sport) => void] {
   const [sport, setSportState] = useState<Sport>("nba");
   useEffect(() => {
     const saved = window.localStorage.getItem("pp-sport");
-    if (saved === "mlb" || saved === "nba") setSportState(saved);
+    if (saved === "nba" || (saved === "mlb" && !mlbIsLocked())) setSportState(saved);
   }, []);
   const setSport = (next: Sport) => {
+    if (next === "mlb" && mlbIsLocked()) return;
     setSportState(next);
     window.localStorage.setItem("pp-sport", next);
     window.dispatchEvent(new Event("pp-sport"));
@@ -28,7 +30,7 @@ export function useSport(): [Sport, (s: Sport) => void] {
   useEffect(() => {
     const on = () => {
       const saved = window.localStorage.getItem("pp-sport");
-      if (saved === "mlb" || saved === "nba") setSportState(saved);
+      if (saved === "nba" || (saved === "mlb" && !mlbIsLocked())) setSportState(saved);
     };
     window.addEventListener("pp-sport", on);
     return () => window.removeEventListener("pp-sport", on);
@@ -77,7 +79,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if ((pathname.startsWith("/nba/") || pathname.startsWith("/player/nba/")) && sport !== "nba") setSport("nba");
-    if ((pathname.startsWith("/mlb/") || pathname.startsWith("/player/mlb/")) && sport !== "mlb") setSport("mlb");
+    if (!mlbIsLocked() && (pathname.startsWith("/mlb/") || pathname.startsWith("/player/mlb/")) && sport !== "mlb") setSport("mlb");
   }, [pathname, sport, setSport]);
 
   useEffect(() => {
@@ -115,14 +117,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
           <div className="desk" role="group" aria-label="Sport desk">
-            <button type="button" className={sport === "nba" ? "on" : ""} aria-pressed={sport === "nba"} onClick={() => {
+            <button type="button" className={sport === "nba" && pathname !== "/mlb" ? "on" : ""} aria-pressed={sport === "nba" && pathname !== "/mlb"} onClick={() => {
               setSport("nba");
-              if (onQuery) router.push("/nba/query");
+              if (onQuery || pathname === "/mlb") router.push(pathname === "/mlb" ? "/" : "/nba/query");
             }}>NBA</button>
-            <button type="button" className={sport === "mlb" ? "on" : ""} aria-pressed={sport === "mlb"} onClick={() => {
-              setSport("mlb");
-              if (onQuery) router.push("/mlb/query");
-            }}>MLB</button>
+            <button
+              type="button"
+              className={sport === "mlb" || pathname === "/mlb" ? "on" : ""}
+              aria-pressed={sport === "mlb" || pathname === "/mlb"}
+              onClick={() => {
+                if (mlbIsLocked()) {
+                  router.push("/mlb");
+                  return;
+                }
+                setSport("mlb");
+                if (onQuery) router.push("/mlb/query");
+              }}
+            >{mlbIsLocked() ? "MLB · Soon" : "MLB"}</button>
           </div>
           <div className="searchwrap" ref={searchWrapRef}>
             <input
@@ -189,7 +200,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/">NBA Dashboard</Link>
             <Link href="/nba/lineups">NBA Lineup Data</Link>
             <Link href="/nba/query">NBA Query Lab</Link>
-            <Link href="/mlb/query">MLB Query Lab</Link>
+            <Link href={mlbIsLocked() ? "/mlb" : "/mlb/query"}>{mlbIsLocked() ? "MLB · Coming Soon" : "MLB Query Lab"}</Link>
             <Link href="/glossary">Glossary</Link>
             <Link href="/methodology">Formulas</Link>
             <Link href="/terms">Terms of Service</Link>

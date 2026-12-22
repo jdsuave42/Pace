@@ -17,6 +17,7 @@ export default function MethodologyPage() {
         <p>FGA/36 scales field-goal attempts to 36 minutes. League and positional percentiles rank each scored rate from 0 to 99. A higher percentile is better, including for TOV%, sTOV%, PASSTOV%, FOUL%, DFG DIFF, and RIM DIFF, where the raw rate is inverted.</p>
         <p>Box impact, lineup swings, channel splits, play-type frequencies, contesting rates, and other tracking figures on the NBA player card come from the Sample Tracking & Impact Dataset. They are original Pace & Pitch illustrations so the scouting card can be read before official tracking feeds are available. They are labeled Sample and are not official league tracking, lineup, or play-by-play statistics. Computed box rates stay unmarked.</p>
         <h2>MLB hitters</h2>
+        <p>The MLB desk is locked and coming soon. These formulas stay here so the baseball pages can reopen without rewriting the rate definitions.</p>
         <p>AVG = H / AB. OBP = (H + BB + HBP) / (AB + BB + HBP + SF). SLG = total bases / AB. OPS = OBP + SLG. ISO = SLG − AVG. BABIP = (H − HR) / (AB − SO − HR + SF). BB% = BB / PA. K% = SO / PA.</p>
         <p>
           wOBA uses the site weights BB {WOBA_WEIGHTS.bb}, HBP {WOBA_WEIGHTS.hbp}, 1B {WOBA_WEIGHTS.single}, 2B {WOBA_WEIGHTS.double}, 3B {WOBA_WEIGHTS.triple}, HR {WOBA_WEIGHTS.hr}, divided by AB + BB − IBB + SF + HBP.

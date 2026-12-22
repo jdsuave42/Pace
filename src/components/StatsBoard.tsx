@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSport } from "./AppShell";
+import { mlbIsLocked } from "@/lib/launch";
 import { showMetric, leagueSpan } from "@/lib/display";
 import { initials } from "@/lib/format";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
@@ -82,6 +83,14 @@ export default function StatsBoard() {
       </div>
       {data && <p className="muted">{data.note}</p>}
       {error && <p className="muted">{error}</p>}
+      {mlbIsLocked() && sport === "nba" && (
+        <aside className="card mlb-lock mlb-lock-home">
+          <p className="kicker">Ballpark desk</p>
+          <h2>MLB · Coming Soon</h2>
+          <p>The baseball desk is locked for launch. This homepage stays on the NBA Dashboard.</p>
+          <Link className="btn" href="/mlb">Why MLB is locked</Link>
+        </aside>
+      )}
       <div className="toolbar">
         {sport === "mlb" && (
           <>
