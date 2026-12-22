@@ -65,10 +65,37 @@ button { cursor: pointer; }
 .mast-top {
   min-height: 88px;
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 24px;
+  grid-template-columns: auto auto auto minmax(160px, 1fr);
+  gap: 16px;
   align-items: center;
 }
+.hub-grid, .hub-split, .factor-grid { display: grid; gap: 12px; }
+.hub-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 16px 0; }
+.hub-split { grid-template-columns: 1fr 1fr; margin: 16px 0; }
+.factor-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
+.hub-card { text-decoration: none; display: grid; gap: 6px; }
+.hub-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.hub-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.rank-inline { color: var(--muted); font-size: 11px; font-weight: 500; }
+.league-avg { background: var(--paper); font-weight: 650; }
+.mirror-row { display: grid; grid-template-columns: 36px 1fr 120px 1fr 36px; gap: 8px; align-items: center; margin: 8px 0; }
+.mirror-row .leftbar, .mirror-row .rightbar { height: 8px; background: var(--hairline); }
+.mirror-row .leftbar { display: flex; justify-content: flex-end; }
+.mirror-row .fill { height: 100%; background: var(--accent); }
+.mirror-row .rightbar .fill { background: var(--ink); }
+.depth-toggle { justify-self: start; }
+.mast-tools { display: contents; }
+.scout-pct-row {
+  display: grid;
+  grid-template-columns: minmax(78px, 1.1fr) 64px minmax(64px, 1.3fr) 28px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.scout-pct-row span:first-child { min-width: 0; }
+.pct-track { height: 8px; background: var(--hairline); }
+.pct-track i { display: block; height: 100%; background: var(--accent); }
+.lineup-page .panel, .lineup-page .card { padding: 12px 14px; }
 .brand {
   text-decoration: none;
   display: flex;
@@ -175,6 +202,8 @@ main { margin-top: 28px; margin-bottom: 56px; flex: 1; }
   padding-bottom: 16px;
   border-bottom: 1px solid var(--hairline);
 }
+.hero > div { min-width: 0; flex: 1; }
+.hero p { max-width: 68ch; }
 .kicker {
   margin: 0 0 6px;
   color: var(--accent-ink);
@@ -654,6 +683,7 @@ footer .inner { display: grid; gap: 10px; }
 @media (max-width: 980px) {
   .mast-top, .mast-nav, main, footer .inner { width: min(var(--page), calc(100% - 24px)); }
   .mast-top { grid-template-columns: 1fr auto; gap: 8px 12px; padding: 10px 0 8px; min-height: 0; }
+  .hub-grid, .hub-split, .factor-grid { grid-template-columns: 1fr; }
   .brand strong { font-size: 22px; letter-spacing: 0.04em; white-space: nowrap; }
   .brand em { letter-spacing: 0.08em; white-space: nowrap; }
   .brand img { width: 48px; height: 48px; }
@@ -899,8 +929,8 @@ footer .inner { display: grid; gap: 10px; }
 }
 
 @media (max-width: 720px) {
-  .scout-controls .desk { width: 100%; flex-direction: column; }
-  .scout-controls .desk button { width: 100%; }
+  .scout-controls .desk { width: auto; flex-direction: row; }
+  .scout-controls .desk button { width: auto; }
   .playtype-head { display: none; }
   .playtype-row { grid-template-columns: 1fr 64px; }
   .playtype-name { grid-column: 1 / -1; }
@@ -922,10 +952,27 @@ footer .inner { display: grid; gap: 10px; }
 }
 
 @media (max-width: 720px) {
+  .masthead { position: static; }
   .mast-top { grid-template-columns: 1fr; }
   .desk { width: 100%; }
   .desk button { flex: 1; }
   .searchwrap { grid-column: auto; }
+  .mast-top { gap: 8px; padding: 8px 0; }
+  .brand img { width: 40px; height: 40px; }
+  .brand em { display: none; }
+  .mast-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mast-tools .desk, .mast-tools .depth-toggle { width: 100%; }
+  .desk button { padding: 6px 6px; letter-spacing: 0.02em; white-space: nowrap; font-size: 12px; }
+  .scout-pct-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "label value pct"
+      "bar bar bar";
+  }
+  .scout-pct-row span:first-child { grid-area: label; }
+  .scout-pct-row strong { grid-area: value; }
+  .scout-pct-row .pct-track { grid-area: bar; grid-column: auto; }
+  .scout-pct-row span:last-child { grid-area: pct; }
   .percentile-head .desk {
     width: 100%;
     flex-direction: column;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { showMetric } from "@/lib/display";
+import { PLAIN_LABELS, useDepth } from "@/lib/depth";
 import { mlbIsLocked } from "@/lib/launch";
 import { initials } from "@/lib/format";
 import {
@@ -164,6 +165,11 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   const [copied, setCopied] = useState("");
 
   const role: MlbRole = state.role === "pitchers" ? "pitchers" : "hitters";
+  const { mode } = useDepth();
+  const metricLabel = (metric: { key: string; label: string; sample?: boolean }) => {
+    const base = mode === "simple" ? (PLAIN_LABELS[metric.key] ?? metric.label) : metric.label;
+    return `${base}${metric.sample ? " · Sample" : ""}`;
+  };
 
   useEffect(() => {
     const next = new URLSearchParams({ sport });
@@ -305,7 +311,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
             <input value={state.minFloor} onChange={(e) => update({ minFloor: e.target.value })} inputMode="decimal" aria-label="Minimum playing time" />
           </label>
           <select value={state.sort} onChange={(e) => update({ sort: e.target.value })} aria-label="Sort column">
-            {metrics.map((metric) => <option key={metric.key} value={metric.key}>Sort: {metric.label}{metric.sample ? " · Sample" : ""}</option>)}
+            {metrics.map((metric) => <option key={metric.key} value={metric.key}>Sort: {metricLabel(metric)}</option>)}
           </select>
           <select value={state.dir} onChange={(e) => update({ dir: e.target.value === "asc" ? "asc" : "desc" })} aria-label="Sort direction">
             <option value="desc">High to low</option>
@@ -324,7 +330,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
             <div className="rule" key={rule.id}>
               <span className="rule-index">{index + 1}</span>
               <select value={rule.metric} onChange={(e) => updateRule(rule.id, { metric: e.target.value })} aria-label={`Rule ${index + 1} metric`}>
-                {metrics.map((metric) => <option key={metric.key} value={metric.key}>{metric.label}{metric.sample ? " · Sample" : ""}</option>)}
+                {metrics.map((metric) => <option key={metric.key} value={metric.key}>{metricLabel(metric)}</option>)}
               </select>
               <select value={rule.op} onChange={(e) => updateRule(rule.id, { op: e.target.value as QueryRule["op"] })} aria-label={`Rule ${index + 1} operator`}>
                 {QUERY_OPS.map((op) => <option key={op.id} value={op.id}>{op.label}</option>)}
@@ -362,7 +368,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                 <th className="left" scope="col">Player</th>
                 <th scope="col">Club</th>
                 <th scope="col">Pos</th>
-                {resultMetrics.map((metric) => <th key={metric.key} scope="col">{metric.label}{metric.sample ? " · Sample" : ""}</th>)}
+                {resultMetrics.map((metric) => <th key={metric.key} scope="col">{metricLabel(metric)}</th>)}
               </tr>
             </thead>
             <tbody>

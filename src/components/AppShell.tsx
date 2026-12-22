@@ -5,15 +5,25 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { mlbIsLocked } from "@/lib/launch";
+import DepthToggle from "@/components/DepthToggle";
 import type { AnalyticsPayload, PlayerRow, Sport } from "@/lib/types";
 
 const LINKS = [
+  { href: "/", label: "Today" },
+  { href: "/nba", label: "NBA Dashboard" },
   { href: "/players", label: "Players" },
-  { href: "/compare", label: "Compare" },
-  { href: "/chart-lab", label: "Chart Lab" },
-  { href: "/glossary", label: "Glossary" },
-  { href: "/scores", label: "Scoreboard" },
+  { href: "/teams", label: "Teams" },
+  { href: "/nba/lineups", label: "Lineups" },
+  { href: "/scores", label: "Games" },
+  { href: "/nba/query", label: "Query Lab" },
+  { href: "/learn", label: "Learn" },
 ];
+
+function navActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  if (href === "/nba") return pathname === "/nba";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function useSport(): [Sport, (s: Sport) => void] {
   const [sport, setSportState] = useState<Sport>("nba");
@@ -42,7 +52,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [sport, setSport] = useSport();
-  const queryHref = sport === "mlb" ? "/mlb/query" : "/nba/query";
   const onQuery = pathname === "/nba/query" || pathname === "/mlb/query";
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -116,6 +125,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <em>NBA and MLB almanac</em>
             </span>
           </Link>
+          <div className="mast-tools">
           <div className="desk" role="group" aria-label="Sport desk">
             <button type="button" className={sport === "nba" && pathname !== "/mlb" ? "on" : ""} aria-pressed={sport === "nba" && pathname !== "/mlb"} onClick={() => {
               setSport("nba");
@@ -134,6 +144,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 if (onQuery) router.push("/mlb/query");
               }}
             >{mlbIsLocked() ? "MLB · Soon" : "MLB"}</button>
+          </div>
+          <DepthToggle />
           </div>
           <div className="searchwrap" ref={searchWrapRef}>
             <input
@@ -170,18 +182,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <nav className="mast-nav" aria-label="Primary">
-          <Link href="/" className={pathname === "/" ? "active" : ""}>{sport === "nba" ? "NBA Dashboard" : "Leaderboards"}</Link>
-          {LINKS.slice(0, 3).map((link) => (
-            <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : ""}>
-              {link.label}
-            </Link>
-          ))}
-          <Link href={queryHref} className={onQuery ? "active" : ""}>Query Lab</Link>
-          {sport === "nba" && (
-            <Link href="/nba/lineups" className={pathname === "/nba/lineups" ? "active" : ""}>Lineups</Link>
-          )}
-          {LINKS.slice(3).map((link) => (
-            <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : ""}>
+          {LINKS.map((link) => (
+            <Link key={link.href} href={link.href} className={navActive(pathname, link.href) ? "active" : ""}>
               {link.label}
             </Link>
           ))}
@@ -196,10 +198,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <span>{socialLabel()}</span>
           </div>
           <nav className="footer-links" aria-label="Site">
-            <Link href="/teams">Clubs</Link>
-            <Link href="/">NBA Dashboard</Link>
+            <Link href="/">Today</Link>
+            <Link href="/nba">NBA Dashboard</Link>
+            <Link href="/teams">Teams</Link>
             <Link href="/nba/lineups">NBA Lineup Data</Link>
+            <Link href="/scores">Games & Matchups</Link>
             <Link href="/nba/query">NBA Query Lab</Link>
+            <Link href="/learn">Learn</Link>
             <Link href={mlbIsLocked() ? "/mlb" : "/mlb/query"}>{mlbIsLocked() ? "MLB · Coming Soon" : "MLB Query Lab"}</Link>
             <Link href="/glossary">Glossary</Link>
             <Link href="/methodology">Formulas</Link>

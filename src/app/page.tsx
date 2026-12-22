@@ -1,10 +1,10 @@
-import StatsBoard from "@/components/StatsBoard";
+import TodayHub from "@/components/TodayHub";
 
 export const metadata = {
-  title: "NBA Dashboard · Pace & Pitch",
-  description: "NBA Dashboard for Pace & Pitch. The MLB desk is coming soon.",
+  title: "Today · Pace & Pitch",
+  description: "A casual NBA hub with the recent slate, standout rates, and team power ratings. The MLB desk is coming soon.",
 };
 
 export default function HomePage() {
-  return <StatsBoard />;
+  return <TodayHub />;
 }

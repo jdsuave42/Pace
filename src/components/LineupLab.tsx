@@ -21,6 +21,7 @@ export default function LineupLab() {
   const [drawer, setDrawer] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [sides, setSides] = useState<Record<string, LineupSide>>({});
+  const [minDraft, setMinDraft] = useState(search.get("minmin") ?? "0");
 
   const team = (search.get("team") ?? "DEN").toUpperCase();
   const from = Number((search.get("from") ?? String(NBA_DESK_SEASON)).slice(0, 4)) || NBA_DESK_SEASON;
@@ -54,11 +55,15 @@ export default function LineupLab() {
     if (!params.get("from")) params.set("from", nbaSeasonLabel(NBA_DESK_SEASON));
     if (!params.get("to")) params.set("to", nbaSeasonLabel(NBA_DESK_SEASON));
     if (!params.get("split")) params.set("split", "rs");
-    setData(null);
     fetch(`/api/lineups?${params}`)
       .then((response) => response.json())
       .then((payload: LineupPayload) => setData(payload))
       .catch(() => setData(null));
+  }, [search]);
+
+  useEffect(() => {
+    const fromUrl = search.get("minmin") ?? "0";
+    setMinDraft((current) => (current === "" && fromUrl === "0" ? "" : fromUrl));
   }, [search]);
 
   function write(next: Record<string, string>) {
@@ -331,6 +336,92 @@ export default function LineupLab() {
               </table>
             </div>
           )}
+          <section className="card">
+            <h2>WOWY · With or Without You</h2>
+            <p className="muted">Pick one player and compare the club’s sample net, offense, and defense rating with that player on the floor and off it. Sample stint data.</p>
+            <label className="season-select">
+              <span>Player</span>
+              <select aria-label="WOWY player" value={data.wowy?.id ?? ""} onChange={(event) => write({ wowy: event.target.value })}>
+                <option value="">Choose a player</option>
+                {data.roster.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
+              </select>
+            </label>
+            {data.wowy?.on && data.wowy.off && (
+              <div className="hub-split">
+                <div>
+                  <h3>With {data.wowy.name}</h3>
+                  <p>Net {signed(data.wowy.on.net)} · Offense {data.wowy.on.off.toFixed(1)} · Defense {data.wowy.on.def.toFixed(1)}</p>
+                </div>
+                <div>
+                  <h3>Without {data.wowy.name}</h3>
+                  <p>Net {signed(data.wowy.off.net)} · Offense {data.wowy.off.off.toFixed(1)} · Defense {data.wowy.off.def.toFixed(1)}</p>
+                </div>
+              </div>
+            )}
+          </section>
+          <section className="panel">
+            <div className="section-label"><span>Top lineups</span><span>Sample stint data</span></div>
+            <div className="toolbar">
+              <label className="season-select">
+                <span>Lineup size</span>
+                <select aria-label="Lineup size" value={search.get("size") ?? "5"} onChange={(event) => write({ size: event.target.value })}>
+                  <option value="2">2-man</option>
+                  <option value="3">3-man</option>
+                  <option value="4">4-man</option>
+                  <option value="5">5-man</option>
+                </select>
+              </label>
+              <label className="season-select">
+                <span>Minimum minutes</span>
+                <input
+                  aria-label="Minimum minutes"
+                  type="number"
+                  min={0}
+                  value={minDraft}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    if (raw === "") {
+                      setMinDraft("");
+                      write({ minmin: "0" });
+                      return;
+                    }
+                    const next = String(Math.max(0, Number(raw) || 0));
+                    setMinDraft(next);
+                    write({ minmin: next });
+                  }}
+                  onBlur={() => {
+                    if (minDraft === "") {
+                      setMinDraft("0");
+                      write({ minmin: "0" });
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            <div className="tablewrap">
+              <table>
+                <caption>Top sample lineups by net rating. A small-sample warning appears when minutes or possessions are thin.</caption>
+                <thead>
+                  <tr><th className="left">Lineup</th><th>MIN</th><th>NET RTG</th><th>OFF RTG</th><th>DEF RTG</th><th>Sample</th></tr>
+                </thead>
+                <tbody>
+                  {data.topLineups.length === 0 && (
+                    <tr><td className="left" colSpan={6}>No sample lineups meet this minute floor.</td></tr>
+                  )}
+                  {data.topLineups.map((row) => (
+                    <tr key={row.names.join("-")}>
+                      <td className="left">{row.names.join(" · ")}</td>
+                      <td className="stat">{row.rates.min.toFixed(1)}</td>
+                      <td className="stat">{signed(row.rates.net)}</td>
+                      <td className="stat">{row.rates.off.toFixed(1)}</td>
+                      <td className="stat">{row.rates.def.toFixed(1)}</td>
+                      <td>{row.smallSample ? "Small sample" : "Sample"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
           <p className="muted">{data.note}</p>
         </>
       )}

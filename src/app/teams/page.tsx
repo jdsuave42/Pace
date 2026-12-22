@@ -1,74 +1,116 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { NbaTeam } from "@/lib/types";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useDepth } from "@/lib/depth";
+import type { TeamPower } from "@/lib/nba-power";
 
-type RosterPlayer = { id: string | number; name: string; pos: string };
+type SortKey = "net" | "off" | "def" | "pace" | "efg" | "tov" | "oreb" | "ftr" | "rim" | "glass" | "wins";
 
 export default function TeamsPage() {
-  const [teams, setTeams] = useState<NbaTeam[]>([]);
-  const [live, setLive] = useState(false);
-  const [active, setActive] = useState<NbaTeam | null>(null);
-  const [roster, setRoster] = useState<RosterPlayer[]>([]);
-  const [note, setNote] = useState("");
+  const { mode } = useDepth();
+  const [teams, setTeams] = useState<TeamPower[]>([]);
+  const [average, setAverage] = useState<TeamPower | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>("net");
+  const [dir, setDir] = useState<"asc" | "desc">("desc");
 
   useEffect(() => {
-    fetch("/api/teams")
+    fetch("/api/power")
       .then((r) => r.json())
-      .then((payload: { teams: NbaTeam[]; live: boolean }) => {
+      .then((payload: { teams: TeamPower[]; average: TeamPower }) => {
         setTeams(payload.teams);
-        setLive(payload.live);
+        setAverage(payload.average);
       });
   }, []);
 
-  useEffect(() => {
-    if (!active) return;
-    const q = new URLSearchParams();
-    if (active.id) q.set("teamId", String(active.id));
-    q.set("abbr", active.abbr);
-    fetch(`/api/roster?${q}`)
-      .then((r) => r.json())
-      .then((payload: { players: RosterPlayer[]; live: boolean; note?: string }) => {
-        setRoster(payload.players);
-        setNote(payload.note ?? (payload.live ? "Live roster." : "Sample roster."));
-      });
-  }, [active]);
+  const rows = useMemo(() => {
+    const sign = dir === "desc" ? -1 : 1;
+    return [...teams].sort((a, b) => ((a[sortKey] - b[sortKey]) * sign) || a.name.localeCompare(b.name));
+  }, [teams, sortKey, dir]);
+
+  function header(key: SortKey, label: string) {
+    return (
+      <th className={sortKey === key ? "sorted" : ""}>
+        <button type="button" onClick={() => {
+          if (sortKey === key) setDir((value) => (value === "desc" ? "asc" : "desc"));
+          else {
+            setSortKey(key);
+            setDir(key === "def" || key === "tov" ? "asc" : "desc");
+          }
+        }}>{label}</button>
+      </th>
+    );
+  }
+
+  const deep = mode === "deep";
 
   return (
     <main>
       <div className="hero">
         <div>
-          <p className="kicker">Club list</p>
-          <h1>Clubs</h1>
-          <p>Open a club to read its roster. Marks are three-letter abbreviations.</p>
+          <p className="kicker">Hardwood desk</p>
+          <h1>Teams</h1>
+          <p>Power Rankings are ordered purely by Net Rating, highest first. There is no composite formula. Click a column to sort by that figure; Rank stays the Net Rating rank. League rank sits beside each figure. No club logos.</p>
         </div>
-        <span className={`statusline ${live ? "live" : "sample"}`}>{live ? "Live BALLDONTLIE API" : "Sample directory"}</span>
+        <span className="statusline sample">Sample Team Power Ratings</span>
       </div>
-      <div className="ledger">
-        {teams.map((team) => (
-          <button
-            key={team.abbr}
-            type="button"
-            className={`teamrow ${active?.abbr === team.abbr ? "on" : ""}`}
-            onClick={() => setActive(team)}
-          >
-            <span className="mono">{team.abbr}</span>
-            <strong>{team.fullName}</strong>
-            <span className="muted">{team.conference}</span>
-          </button>
-        ))}
-      </div>
-      {active && (
-        <section className="card" style={{ marginTop: 14 }}>
-          <h2 style={{ marginTop: 0 }}>{active.fullName}</h2>
-          <p className="muted">{note}</p>
-          <ul>
-            {roster.map((p) => (
-              <li key={String(p.id)}>{p.name} · {p.pos}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <p className="actions">
+        <Link className="btn" href="/teams/compare">Team vs Team</Link>
+      </p>
+      <section className="panel">
+        <div className="tablewrap">
+          <table>
+            <caption>Power Rankings ordered purely by Net Rating. The league-average row stays pinned at the top.</caption>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th className="left">Team</th>
+                {header("wins", "Record")}
+                {header("net", "Net Rating")}
+                {header("off", "Offense Rating")}
+                {header("def", "Defense Rating")}
+                {header("pace", "Pace")}
+                {deep && header("efg", "eFG%")}
+                {deep && header("tov", "TOV%")}
+                {deep && header("oreb", "OREB%")}
+                {deep && header("ftr", "FTR")}
+                {deep && header("rim", "Rim FG%")}
+                {deep && header("glass", "Def. Glass")}
+              </tr>
+            </thead>
+            <tbody>
+              {average && <PowerRow team={average} rank="—" deep={deep} pinned />}
+              {rows.map((team) => <PowerRow key={team.abbr} team={team} rank={String(team.ranks.net)} deep={deep} />)}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </main>
+  );
+}
+
+function PowerRow({ team, rank, deep, pinned }: { team: TeamPower; rank: string; deep: boolean; pinned?: boolean }) {
+  const cell = (key: "net" | "off" | "def" | "pace" | "efg" | "tov" | "oreb" | "ftr" | "rim" | "glass", digits = 1) => (
+    <td className="stat">
+      {team[key].toFixed(digits)}
+      {team.ranks[key] ? <small className="rank-inline"> {team.ranks[key]}</small> : null}
+    </td>
+  );
+  return (
+    <tr className={pinned ? "league-avg" : ""}>
+      <td>{rank}</td>
+      <td className="left">{pinned ? team.name : <Link href={`/teams/${team.abbr}`}>{team.abbr} · {team.name}</Link>}</td>
+      <td>{team.record}</td>
+      {cell("net")}
+      {cell("off")}
+      {cell("def")}
+      {cell("pace")}
+      {deep && cell("efg")}
+      {deep && cell("tov")}
+      {deep && cell("oreb")}
+      {deep && cell("ftr")}
+      {deep && cell("rim")}
+      {deep && cell("glass")}
+    </tr>
   );
 }

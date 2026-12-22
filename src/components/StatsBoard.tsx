@@ -20,7 +20,7 @@ export default function StatsBoard() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    document.title = sport === "nba" ? "NBA Dashboard · Pace & Pitch" : "MLB leaderboards · Pace & Pitch";
+    document.title = "NBA Dashboard · Pace & Pitch";
   }, [sport]);
 
   useEffect(() => {
@@ -76,7 +76,7 @@ export default function StatsBoard() {
       <div className="hero">
         <div>
           <p className="kicker">{sport === "nba" ? "Hardwood desk" : "Ballpark desk"}</p>
-          <h1>{sport === "nba" ? "NBA Dashboard" : "MLB leaderboards"}</h1>
+          <h1>NBA Dashboard</h1>
           <p>{data?.seasonLabel ?? "Loading"} · sort any column and read the league-average strip above the table</p>
         </div>
         {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
@@ -87,7 +87,7 @@ export default function StatsBoard() {
         <aside className="card mlb-lock mlb-lock-home">
           <p className="kicker">Ballpark desk</p>
           <h2>MLB · Coming Soon</h2>
-          <p>The baseball desk is locked for launch. This homepage stays on the NBA Dashboard.</p>
+          <p>The baseball desk is locked for launch. This board stays on the NBA Dashboard.</p>
           <Link className="btn" href="/mlb">Why MLB is locked</Link>
         </aside>
       )}

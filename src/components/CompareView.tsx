@@ -54,6 +54,19 @@ export default function CompareView() {
       </div>
       {left && right && data && (
         <div className="comparegrid">
+          <section className="card" style={{ gridColumn: "1 / -1" }}>
+            <h2 style={{ marginTop: 0 }}>Mirrored percentiles</h2>
+            <p className="muted">Each bar is the league percentile. The gap is the rate difference, not a counting total.</p>
+            {(data.rateMetrics ?? data.metrics).slice(0, 6).map((metric) => (
+              <div className="mirror-row" key={metric.key}>
+                <span>{left.percentiles[metric.key] ?? 0}</span>
+                <div className="leftbar"><div className="fill" style={{ width: `${left.percentiles[metric.key] ?? 0}%` }} /></div>
+                <strong>{metric.label}</strong>
+                <div className="rightbar"><div className="fill" style={{ width: `${right.percentiles[metric.key] ?? 0}%` }} /></div>
+                <span>{right.percentiles[metric.key] ?? 0}</span>
+              </div>
+            ))}
+          </section>
           <Side player={left} metrics={data.metrics} players={data.players} />
           <Side player={right} metrics={data.metrics} players={data.players} />
           <section className="card" style={{ gridColumn: "1 / -1" }}>

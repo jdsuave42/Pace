@@ -23,7 +23,10 @@ export type LineupQuery = {
   opponent: OpponentFilter;
   location: LocationFilter;
   minPoss: number;
+  minMin: number;
   luck: number;
+  wowy: string;
+  size: number;
 };
 
 export type LineupRates = {
@@ -77,6 +80,20 @@ export type TeammateSupport = {
   support: number;
 };
 
+export type TopLineup = {
+  size: number;
+  names: string[];
+  rates: LineupRates;
+  smallSample: boolean;
+};
+
+export type WowyRead = {
+  id: string;
+  name: string;
+  on: LineupRates | null;
+  off: LineupRates | null;
+};
+
 export type LineupPayload = {
   mode: "sample";
   modeLabel: string;
@@ -94,6 +111,8 @@ export type LineupPayload = {
   takeaway: string;
   combos: LineupCombo[];
   teammates: TeammateSupport[];
+  topLineups: TopLineup[];
+  wowy: WowyRead | null;
   goatLineups: "unused" | "ready";
 };
 
@@ -452,7 +471,10 @@ export function parseLineupQuery(params: URLSearchParams): LineupQuery {
     opponent: opponent === "top" || opponent === "middle" || opponent === "bottom" ? opponent : "all",
     location: location === "home" || location === "away" ? location : "all",
     minPoss: Math.max(0, Number(params.get("min") ?? "0") || 0),
+    minMin: Math.max(0, Number(params.get("minmin") ?? "0") || 0),
     luck: Math.min(100, Math.max(0, Number(params.get("luck") ?? "0") || 0)),
+    wowy: params.get("wowy") ?? "",
+    size: Math.min(5, Math.max(2, Number(params.get("size") ?? "5") || 5)),
   };
 }
 
@@ -494,6 +516,8 @@ export async function loadLineups(query: LineupQuery): Promise<LineupPayload> {
     takeaway: "",
     combos: [],
     teammates: [],
+    topLineups: [],
+    wowy: null,
     goatLineups: goatEnabled() ? "ready" : "unused",
   };
   if (empty) return base;
@@ -538,11 +562,53 @@ export async function loadLineups(query: LineupQuery): Promise<LineupPayload> {
     .sort((a, b) => b.timePct - a.timePct)
     .slice(0, 6);
 
+  const topLineups = topGroups(roster, pool, query, teamNet);
+  const wowyPlayer = roster.find((player) => player.id === query.wowy) ?? roster.find((player) => player.id === on[0]);
+  const wowy = wowyPlayer
+    ? {
+        id: wowyPlayer.id,
+        name: wowyPlayer.name,
+        on: aggregate(pool.filter((stint) => stint.players.includes(wowyPlayer.id)), query.luck, teamNet),
+        off: aggregate(pool.filter((stint) => !stint.players.includes(wowyPlayer.id)), query.luck, teamNet),
+      }
+    : null;
+
   return {
     ...base,
     summary: summary ?? (on.length || off.length ? null : teamRates),
     takeaway: takeaway(query.team, summary ?? (on.length || off.length ? null : teamRates), on, off, roster, query.split, query.from, query.to),
     combos,
     teammates,
+    topLineups,
+    wowy,
   };
+}
+
+function combinations(ids: string[], size: number): string[][] {
+  const out: string[][] = [];
+  const walk = (start: number, acc: string[]) => {
+    if (acc.length === size) {
+      out.push(acc);
+      return;
+    }
+    for (let i = start; i < ids.length; i += 1) walk(i + 1, [...acc, ids[i]]);
+  };
+  walk(0, []);
+  return out;
+}
+
+function topGroups(roster: LineupPlayer[], pool: Stint[], query: LineupQuery, teamNet: number): TopLineup[] {
+  const ids = roster.map((player) => player.id);
+  const rows: TopLineup[] = [];
+  for (const group of combinations(ids, query.size)) {
+    const rates = aggregate(pool.filter((stint) => group.every((id) => stint.players.includes(id))), query.luck, teamNet);
+    if (!rates || rates.min < query.minMin || rates.poss < query.minPoss) continue;
+    rows.push({
+      size: query.size,
+      names: group.map((id) => roster.find((player) => player.id === id)?.name ?? id),
+      rates,
+      smallSample: rates.min < 48 || rates.poss < 80,
+    });
+  }
+  return rows.sort((a, b) => b.rates.net - a.rates.net).slice(0, 8);
 }

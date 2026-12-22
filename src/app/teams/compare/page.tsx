@@ -1,0 +1,85 @@
+"use client";
+
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { TeamPower } from "@/lib/nba-power";
+
+export default function TeamComparePage() {
+  return (
+    <Suspense fallback={<main><p className="muted">Opening team compare…</p></main>}>
+      <TeamCompare />
+    </Suspense>
+  );
+}
+
+function TeamCompare() {
+  const search = useSearchParams();
+  const router = useRouter();
+  const [teams, setTeams] = useState<TeamPower[]>([]);
+  const [a, setA] = useState(search.get("a") ?? "DEN");
+  const [b, setB] = useState(search.get("b") ?? "OKC");
+
+  useEffect(() => {
+    router.replace(`/teams/compare?a=${a}&b=${b}`, { scroll: false });
+  }, [a, b, router]);
+
+  useEffect(() => {
+    fetch("/api/power").then((r) => r.json()).then((payload: { teams: TeamPower[] }) => setTeams(payload.teams));
+  }, []);
+
+  const left = teams.find((team) => team.abbr === a);
+  const right = teams.find((team) => team.abbr === b);
+  const rows = useMemo(() => ([
+    ["Net Rating", "net"],
+    ["Offense Rating", "off"],
+    ["Defense Rating", "def"],
+    ["Pace", "pace"],
+    ["eFG%", "efg"],
+    ["TOV%", "tov"],
+    ["OREB%", "oreb"],
+    ["FTR", "ftr"],
+  ] as const), []);
+
+  return (
+    <main>
+      <div className="hero">
+        <div>
+          <p className="kicker">Hardwood desk</p>
+          <h1>Team vs Team</h1>
+          <p>Compare two clubs on sample power ratings. Lower defense rating and turnover rate are the better marks.</p>
+        </div>
+        <span className="statusline sample">Sample Team Power Ratings</span>
+      </div>
+      <div className="toolbar">
+        <select aria-label="First team" value={a} onChange={(e) => setA(e.target.value)}>
+          {teams.map((team) => <option key={team.abbr} value={team.abbr}>{team.abbr} · {team.name}</option>)}
+        </select>
+        <select aria-label="Second team" value={b} onChange={(e) => setB(e.target.value)}>
+          {teams.map((team) => <option key={team.abbr} value={team.abbr}>{team.abbr} · {team.name}</option>)}
+        </select>
+      </div>
+      {left && right && (
+        <section className="panel">
+          <table>
+            <thead>
+              <tr><th className="left">Figure</th><th>{left.abbr}</th><th>{right.abbr}</th><th>Gap</th></tr>
+            </thead>
+            <tbody>
+              {rows.map(([label, key]) => {
+                const gap = left[key] - right[key];
+                return (
+                  <tr key={key}>
+                    <td className="left">{label}</td>
+                    <td className="stat">{left[key].toFixed(1)} <small className="rank-inline">{left.ranks[key]}</small></td>
+                    <td className="stat">{right[key].toFixed(1)} <small className="rank-inline">{right.ranks[key]}</small></td>
+                    <td className="stat">{gap > 0 ? "+" : ""}{gap.toFixed(1)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </main>
+  );
+}

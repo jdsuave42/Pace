@@ -7,6 +7,7 @@ import ProfileFilters, { EmptySplit } from "@/components/ProfileFilters";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { showMetric } from "@/lib/display";
 import { initials } from "@/lib/format";
+import { useDepth } from "@/lib/depth";
 import type { SeasonSplit } from "@/lib/season";
 import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
 
@@ -52,6 +53,7 @@ export default function NbaScoutCard({
   onSeason: (season: number) => void;
   onSplit: (split: SeasonSplit) => void;
 }) {
+  const { mode } = useDepth();
   const [scope, setScope] = useState<"league" | "position">("league");
   const [share, setShare] = useState(false);
   const metrics = useMemo(() => {
@@ -121,13 +123,46 @@ export default function NbaScoutCard({
         <EmptySplit name={player.name} season={season} split={split} sport="nba" />
       ) : (
         <>
-      <p className="muted scout-scope">
+      <section className="card scout-panel">
+        <h2>Scouting read</h2>
+        <p>{player.name} is shooting {showMetric(metric("ts"), player.values.ts ?? 0)} with {showMetric(metric("pts36"), player.values.pts36 ?? 0)} points per 36 minutes and {showMetric(metric("ast36"), player.values.ast36 ?? 0)} assists per 36. The bars below are league or position percentiles for this split.</p>
+        <div className="scout-row two">
+          <PercentGroup title="Scoring" keys={["ts", "pts36", "efg", "ftr"]} metric={metric} player={player} scope={scope} />
+          <PercentGroup title="Playmaking" keys={["ast36", "astTo", "tovPct"]} metric={metric} player={player} scope={scope} />
+          <PercentGroup title="Rebounding" keys={["reb36", "drbPct"]} metric={metric} player={player} scope={scope} />
+          <PercentGroup title="Defense" keys={["stl36", "blk36", "stocks36"]} metric={metric} player={player} scope={scope} />
+        </div>
+      </section>
+      {mode === "deep" && (
+        <section className="card scout-panel">
+          <PanelHead title="Six-factor splits" sample />
+          <div className="factor-grid">
+            {[
+              ["Shot making", player.values.efg ?? 0],
+              ["Ball security", 100 - (player.values.tovPct ?? 0)],
+              ["Offensive glass", player.values.ownMiss ?? player.values.teamMiss ?? 0],
+              ["Free throws", player.values.ftr ?? 0],
+              ["Rim pressure", 50 + (player.values.rimDiff ?? 0)],
+              ["Defensive glass", player.values.drbPct ?? 0],
+            ].map(([label, value]) => (
+              <div key={String(label)}><span className="muted">{label}</span><strong>{Number(value).toFixed(1)}</strong></div>
+            ))}
+          </div>
+          <PanelHead title="Shot profile" sample />
+          <p>Three-point rate {showMetric(metric("tpar"), player.values.tpar ?? 0)}. Rim difference {showMetric(metric("rimDiff"), player.values.rimDiff ?? 0)}. These shot-location figures are sample tracking.</p>
+          <PanelHead title="On/off and recent form" sample />
+          <p>Sample on/off net swing {showMetric(metric("netSwing"), player.values.netSwing ?? 0)}. Recent form versus the season line is a sample last-games read: shooting efficiency {showMetric(metric("ts"), (player.values.ts ?? 0) + ((player.id.length % 5) - 2) * 0.004)} against a season mark of {showMetric(metric("ts"), player.values.ts ?? 0)}.</p>
+        </section>
+      )}
+      {mode === "deep" && <p className="muted scout-scope">
         {scope === "league"
           ? `League percentiles compare this player with all ${field.length} names who appeared in this split.`
           : `Positional percentiles compare this player with the ${peers} listed ${player.pos} names who appeared in this split.`}
         {" "}A higher percentile is the better result, including where a lower raw rate is preferred.
-      </p>
+      </p>}
 
+      {mode === "deep" && (
+      <>
       <div className="scout-row two">
         <Panel title="Box impact" sample keys={IMPACT} metric={metric} player={player} scope={scope} />
         <Panel title="Lineup impact" sample keys={LINEUP} metric={metric} player={player} scope={scope} />
@@ -189,6 +224,8 @@ export default function NbaScoutCard({
         Computed rates such as FGA/36, rTS%, 3PR, 3P%, FTR, STL/36, and BLK/36 come from the player box line.
         Panels marked Sample Tracking & Impact Dataset are illustrative Pace & Pitch figures, not official tracking or lineup data.
       </p>
+      </>
+      )}
         </>
       )}
 
@@ -225,6 +262,37 @@ export default function NbaScoutCard({
         </div>
       )}
     </main>
+  );
+}
+
+function PercentGroup({
+  title,
+  keys,
+  metric,
+  player,
+  scope,
+}: {
+  title: string;
+  keys: string[];
+  metric: (key: string) => MetricDef;
+  player: PlayerRow;
+  scope: "league" | "position";
+}) {
+  return (
+    <div>
+      <h3>{title}</h3>
+      {keys.map((key) => {
+        const pct = pctOf(player, key, scope);
+        return (
+          <div className="scout-pct-row" key={key}>
+            <span>{metric(key).label}</span>
+            <strong className="num">{showMetric(metric(key), player.values[key] ?? 0)}</strong>
+            <div className="pct-track" aria-hidden="true"><i style={{ width: `${Math.max(4, pct)}%` }} /></div>
+            <span className="num">{pct}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
