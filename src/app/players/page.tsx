@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSport } from "@/components/AppShell";
-import { PLAIN_LABELS, useDepth } from "@/lib/depth";
+import { PLAIN_LABELS } from "@/lib/labels";
+import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
 import { initials } from "@/lib/format";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
 
@@ -12,12 +13,10 @@ function formatRate(key: string, value: number): string {
   return PCT.has(key) ? `${(value * 100).toFixed(1)}%` : value.toFixed(1);
 }
 
-const SIMPLE = ["ts", "pts36", "ast36", "reb36"] as const;
-const DEEP = ["ts", "efg", "pts36", "ast36", "reb36", "stl36", "blk36", "tovPct", "ftr", "tpar"] as const;
+const COLUMNS = ["ts", "efg", "pts36", "ast36", "reb36", "stl36", "blk36", "tovPct", "ftr", "tpar"] as const;
 
 export default function PlayersPage() {
   const [sport] = useSport();
-  const { mode } = useDepth();
   const [players, setPlayers] = useState<PlayerRow[]>([]);
   const [q, setQ] = useState("");
   const [note, setNote] = useState("");
@@ -32,7 +31,6 @@ export default function PlayersPage() {
       .catch(() => setPlayers([]));
   }, [sport]);
 
-  const columns = mode === "deep" ? DEEP : SIMPLE;
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return players
@@ -55,15 +53,16 @@ export default function PlayersPage() {
         <Link className="btn" href="/chart-lab">Plot two rates in Chart Lab</Link>
         <Link className="btn" href="/compare">Compare two players</Link>
       </div>
+      <PercentileLegend />
       <section className="panel">
         <div className="tablewrap">
           <table>
-            <caption>{mode === "simple" ? "Simple view: shooting efficiency and per-36 rates." : "Deep Dive: efficiency, per-36 rates, and shot rates."}</caption>
+            <caption>Shooting, playmaking, rebounding, and shot rates, with league percentiles beside each figure.</caption>
             <thead>
               <tr>
                 <th className="left">Player</th>
                 <th>Club</th>
-                {columns.map((key) => <th key={key}>{mode === "simple" ? PLAIN_LABELS[key] ?? key : key}</th>)}
+                {COLUMNS.map((key) => <th key={key}>{PLAIN_LABELS[key] ?? key}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -76,10 +75,10 @@ export default function PlayersPage() {
                     </Link>
                   </td>
                   <td>{player.team}</td>
-                  {columns.map((key) => (
+                  {COLUMNS.map((key) => (
                     <td className="stat" key={key}>
                       {formatRate(key, player.values[key] ?? 0)}
-                      {mode === "deep" && player.percentiles[key] != null ? <small className="rank-inline"> {player.percentiles[key]}</small> : null}
+                      {player.percentiles[key] != null ? <> <PercentileBadge value={player.percentiles[key]} /></> : null}
                     </td>
                   ))}
                 </tr>

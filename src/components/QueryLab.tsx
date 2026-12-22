@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { showMetric } from "@/lib/display";
-import { PLAIN_LABELS, useDepth } from "@/lib/depth";
+import { PLAIN_LABELS } from "@/lib/labels";
 import { mlbIsLocked } from "@/lib/launch";
 import { initials } from "@/lib/format";
 import {
@@ -165,9 +165,8 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   const [copied, setCopied] = useState("");
 
   const role: MlbRole = state.role === "pitchers" ? "pitchers" : "hitters";
-  const { mode } = useDepth();
   const metricLabel = (metric: { key: string; label: string; sample?: boolean }) => {
-    const base = mode === "simple" ? (PLAIN_LABELS[metric.key] ?? metric.label) : metric.label;
+    const base = PLAIN_LABELS[metric.key] ?? metric.label;
     return `${base}${metric.sample ? " · Sample" : ""}`;
   };
 

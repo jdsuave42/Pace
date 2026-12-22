@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { mlbIsLocked } from "@/lib/launch";
-import DepthToggle from "@/components/DepthToggle";
 import type { AnalyticsPayload, PlayerRow, Sport } from "@/lib/types";
 
 const LINKS = [
@@ -125,7 +124,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <em>NBA and MLB almanac</em>
             </span>
           </Link>
-          <div className="mast-tools">
           <div className="desk" role="group" aria-label="Sport desk">
             <button type="button" className={sport === "nba" && pathname !== "/mlb" ? "on" : ""} aria-pressed={sport === "nba" && pathname !== "/mlb"} onClick={() => {
               setSport("nba");
@@ -144,8 +142,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 if (onQuery) router.push("/mlb/query");
               }}
             >{mlbIsLocked() ? "MLB · Soon" : "MLB"}</button>
-          </div>
-          <DepthToggle />
           </div>
           <div className="searchwrap" ref={searchWrapRef}>
             <input

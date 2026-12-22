@@ -14,7 +14,7 @@ export default function MethodologyPage() {
       <section className="card prose">
         <h2>NBA</h2>
         <p>TS% = PTS / (2 × (FGA + 0.44 × FTA)). eFG% = (FGM + 0.5 × 3PM) / FGA. rTS% = player TS% minus the board’s combined TS%. AST/TO = AST / TOV. Per-36 rates scale a per-game stat by 36 / minutes. 3PR = 3PA / FGA. FTR = FTA / FGA. TOV% = TOV / (FGA + 0.44 × FTA + TOV). STL+BLK/36 scales steals plus blocks to 36 minutes.</p>
-        <p>FGA/36 scales field-goal attempts to 36 minutes. League and positional percentiles rank each scored rate from 0 to 99. A higher percentile is better, including for TOV%, sTOV%, PASSTOV%, FOUL%, DFG DIFF, and RIM DIFF, where the raw rate is inverted.</p>
+        <p>FGA/36 scales field-goal attempts to 36 minutes. League and positional percentiles rank each scored rate from 0 to 99. A higher percentile is better, including for TOV%, sTOV%, PASSTOV%, FOUL%, DFG DIFF, and RIM DIFF, where the raw rate is inverted. Percentile bars and badges use red below the 33rd percentile, yellow from the 33rd through the 66th, and green at the 67th or higher.</p>
         <p>Box impact, lineup swings, channel splits, play-type frequencies, contesting rates, and other tracking figures on the NBA player card come from the Sample Tracking & Impact Dataset. They are original Pace & Pitch illustrations so the scouting card can be read before official tracking feeds are available. They are labeled Sample and are not official league tracking, lineup, or play-by-play statistics. Computed box rates stay unmarked.</p>
         <h2>MLB hitters</h2>
         <p>The MLB desk is locked and coming soon. These formulas stay here so the baseball pages can reopen without rewriting the rate definitions.</p>

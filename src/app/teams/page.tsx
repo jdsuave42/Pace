@@ -2,13 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useDepth } from "@/lib/depth";
 import type { TeamPower } from "@/lib/nba-power";
 
 type SortKey = "net" | "off" | "def" | "pace" | "efg" | "tov" | "oreb" | "ftr" | "rim" | "glass" | "wins";
 
 export default function TeamsPage() {
-  const { mode } = useDepth();
   const [teams, setTeams] = useState<TeamPower[]>([]);
   const [average, setAverage] = useState<TeamPower | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("net");
@@ -42,8 +40,6 @@ export default function TeamsPage() {
     );
   }
 
-  const deep = mode === "deep";
-
   return (
     <main>
       <div className="hero">
@@ -70,17 +66,17 @@ export default function TeamsPage() {
                 {header("off", "Offense Rating")}
                 {header("def", "Defense Rating")}
                 {header("pace", "Pace")}
-                {deep && header("efg", "eFG%")}
-                {deep && header("tov", "TOV%")}
-                {deep && header("oreb", "OREB%")}
-                {deep && header("ftr", "FTR")}
-                {deep && header("rim", "Rim FG%")}
-                {deep && header("glass", "Def. Glass")}
+                {header("efg", "Shot Making")}
+                {header("tov", "Turnover Rate")}
+                {header("oreb", "Offensive Glass")}
+                {header("ftr", "Free-Throw Rate")}
+                {header("rim", "Rim FG%")}
+                {header("glass", "Defensive Glass")}
               </tr>
             </thead>
             <tbody>
-              {average && <PowerRow team={average} rank="—" deep={deep} pinned />}
-              {rows.map((team) => <PowerRow key={team.abbr} team={team} rank={String(team.ranks.net)} deep={deep} />)}
+              {average && <PowerRow team={average} rank="—" pinned />}
+              {rows.map((team) => <PowerRow key={team.abbr} team={team} rank={String(team.ranks.net)} />)}
             </tbody>
           </table>
         </div>
@@ -89,7 +85,7 @@ export default function TeamsPage() {
   );
 }
 
-function PowerRow({ team, rank, deep, pinned }: { team: TeamPower; rank: string; deep: boolean; pinned?: boolean }) {
+function PowerRow({ team, rank, pinned }: { team: TeamPower; rank: string; pinned?: boolean }) {
   const cell = (key: "net" | "off" | "def" | "pace" | "efg" | "tov" | "oreb" | "ftr" | "rim" | "glass", digits = 1) => (
     <td className="stat">
       {team[key].toFixed(digits)}
@@ -105,12 +101,12 @@ function PowerRow({ team, rank, deep, pinned }: { team: TeamPower; rank: string;
       {cell("off")}
       {cell("def")}
       {cell("pace")}
-      {deep && cell("efg")}
-      {deep && cell("tov")}
-      {deep && cell("oreb")}
-      {deep && cell("ftr")}
-      {deep && cell("rim")}
-      {deep && cell("glass")}
+      {cell("efg")}
+      {cell("tov")}
+      {cell("oreb")}
+      {cell("ftr")}
+      {cell("rim")}
+      {cell("glass")}
     </tr>
   );
 }

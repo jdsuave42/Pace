@@ -34,10 +34,10 @@ function TeamCompare() {
     ["Offense Rating", "off"],
     ["Defense Rating", "def"],
     ["Pace", "pace"],
-    ["eFG%", "efg"],
-    ["TOV%", "tov"],
-    ["OREB%", "oreb"],
-    ["FTR", "ftr"],
+    ["Shot Making", "efg"],
+    ["Turnover Rate", "tov"],
+    ["Offensive Glass", "oreb"],
+    ["Free-Throw Rate", "ftr"],
   ] as const), []);
 
   return (

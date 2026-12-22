@@ -29,10 +29,10 @@ export default function TeamPage() {
     ["Defense Rating", team.def, team.ranks.def],
     ["Net Rating", team.net, team.ranks.net],
     ["Pace", team.pace, team.ranks.pace],
-    ["eFG%", team.efg, team.ranks.efg],
-    ["TOV%", team.tov, team.ranks.tov],
-    ["OREB%", team.oreb, team.ranks.oreb],
-    ["FTR", team.ftr, team.ranks.ftr],
+    ["Shot Making", team.efg, team.ranks.efg],
+    ["Turnover Rate", team.tov, team.ranks.tov],
+    ["Offensive Glass", team.oreb, team.ranks.oreb],
+    ["Free-Throw Rate", team.ftr, team.ranks.ftr],
   ] as const;
 
   return (

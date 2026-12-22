@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { mlbIsLocked } from "@/lib/launch";
-import { PLAIN_LABELS, useDepth } from "@/lib/depth";
 import type { AnalyticsPayload, NbaGame } from "@/lib/types";
 import type { TeamPower } from "@/lib/nba-power";
 
@@ -18,7 +17,6 @@ const HUB = [
 ];
 
 export default function TodayHub() {
-  const { mode } = useDepth();
   const [games, setGames] = useState<NbaGame[]>([]);
   const [gameNote, setGameNote] = useState("Reading the recent slate…");
   const [players, setPlayers] = useState<AnalyticsPayload | null>(null);
@@ -129,8 +127,8 @@ export default function TodayHub() {
                 <th className="left">Team</th>
                 <th>Record</th>
                 <th>Net Rating</th>
-                {mode === "deep" && <th>Offense</th>}
-                {mode === "deep" && <th>Defense</th>}
+                <th>Offense Rating</th>
+                <th>Defense Rating</th>
               </tr>
             </thead>
             <tbody>
@@ -140,15 +138,15 @@ export default function TodayHub() {
                   <td className="left"><Link href={`/teams/${team.abbr}`}>{team.abbr} · {team.name}</Link></td>
                   <td>{team.record}</td>
                   <td className="stat">{team.net > 0 ? "+" : ""}{team.net.toFixed(1)}</td>
-                  {mode === "deep" && <td className="stat">{team.off.toFixed(1)}</td>}
-                  {mode === "deep" && <td className="stat">{team.def.toFixed(1)}</td>}
+                  <td className="stat">{team.off.toFixed(1)}</td>
+                  <td className="stat">{team.def.toFixed(1)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </section>
-      <p className="muted">{mode === "simple" ? "Simple view keeps the first read to the headline rates." : `Deep Dive adds offense and defense ratings. ${PLAIN_LABELS.net} stays the headline.`}</p>
+      <p className="muted">Net Rating stays the headline. Offense Rating and Defense Rating sit beside it.</p>
     </main>
   );
 }

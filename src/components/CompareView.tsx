@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSport } from "./AppShell";
+import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
 import { leagueSpan, showMetric } from "@/lib/display";
+import { percentileTier } from "@/lib/percentile";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
 
 export default function CompareView() {
@@ -57,15 +59,20 @@ export default function CompareView() {
           <section className="card" style={{ gridColumn: "1 / -1" }}>
             <h2 style={{ marginTop: 0 }}>Mirrored percentiles</h2>
             <p className="muted">Each bar is the league percentile. The gap is the rate difference, not a counting total.</p>
-            {(data.rateMetrics ?? data.metrics).slice(0, 6).map((metric) => (
+            <PercentileLegend />
+            {(data.rateMetrics ?? data.metrics).slice(0, 6).map((metric) => {
+              const leftPct = left.percentiles[metric.key] ?? 0;
+              const rightPct = right.percentiles[metric.key] ?? 0;
+              return (
               <div className="mirror-row" key={metric.key}>
-                <span>{left.percentiles[metric.key] ?? 0}</span>
-                <div className="leftbar"><div className="fill" style={{ width: `${left.percentiles[metric.key] ?? 0}%` }} /></div>
+                <PercentileBadge value={leftPct} />
+                <div className="leftbar"><div className={`fill ${percentileTier(leftPct)}`} style={{ width: `${leftPct}%` }} /></div>
                 <strong>{metric.label}</strong>
-                <div className="rightbar"><div className="fill" style={{ width: `${right.percentiles[metric.key] ?? 0}%` }} /></div>
-                <span>{right.percentiles[metric.key] ?? 0}</span>
+                <div className="rightbar"><div className={`fill ${percentileTier(rightPct)}`} style={{ width: `${rightPct}%` }} /></div>
+                <PercentileBadge value={rightPct} />
               </div>
-            ))}
+              );
+            })}
           </section>
           <Side player={left} metrics={data.metrics} players={data.players} />
           <Side player={right} metrics={data.metrics} players={data.players} />
@@ -90,7 +97,8 @@ export default function CompareView() {
                 </div>
               );
             })}
-            <table style={{ marginTop: 18 }}>
+            <div className="tablewrap" style={{ marginTop: 18 }}>
+            <table>
               <thead>
                 <tr><th className="left">Figure</th><th>{left.name}</th><th>{right.name}</th><th>Gap</th></tr>
               </thead>
@@ -105,17 +113,24 @@ export default function CompareView() {
                       <td className="left">{m.label}</td>
                       <td className="stat">{showMetric(m, lv)}</td>
                       <td className="stat">{showMetric(m, rv)}</td>
-                      <td className={`stat ${better >= 0 ? "diffpos" : "diffneg"}`}>{diff > 0 ? "+" : ""}{showMetric(m, diff)}</td>
+                      <td className={`stat ${better >= 0 ? "diffpos" : "diffneg"}`}>{gapLabel(m, diff)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            </div>
           </section>
         </div>
       )}
     </main>
   );
+}
+
+function gapLabel(metric: MetricDef, diff: number): string {
+  const text = showMetric(metric, diff);
+  if (!metric.signed && diff > 0) return `+${text}`;
+  return text;
 }
 
 function Side({ player, metrics, players }: { player: PlayerRow; metrics: MetricDef[]; players: PlayerRow[] }) {
