@@ -29,7 +29,7 @@ const NBA_DEFAULT: QueryState = {
   pos: "ALL",
   minGames: "40",
   minFloor: "24",
-  sort: "pts",
+  sort: "pts36",
   dir: "desc",
   limit: "25",
   rules: [],
@@ -39,13 +39,13 @@ const NBA_PRESETS: Preset[] = [
   {
     id: "creators",
     label: "High-efficiency creators",
-    blurb: "Efficient scoring, real assist volume, and a clean assist-to-turnover ratio.",
+    blurb: "Efficient scoring, a strong assist rate, and a clean assist-to-turnover ratio.",
     state: {
       ...NBA_DEFAULT,
-      sort: "ast",
+      sort: "ast36",
       rules: [
         { id: "c1", metric: "ts", op: "gte", value: "58" },
-        { id: "c2", metric: "ast", op: "gte", value: "6" },
+        { id: "c2", metric: "ast36", op: "gte", value: "6.5" },
         { id: "c3", metric: "astTo", op: "gte", value: "2" },
       ],
     },
@@ -146,6 +146,12 @@ export default function QueryLab({ sport }: { sport: Sport }) {
       })
       .then((payload: AnalyticsPayload) => {
         setData(payload);
+        const keys = new Set(payload.queryMetrics.map((metric) => metric.key));
+        setState((current) => ({
+          ...current,
+          sort: keys.has(current.sort) ? current.sort : payload.queryMetrics[0]?.key ?? current.sort,
+          rules: current.rules.filter((rule) => keys.has(rule.metric)),
+        }));
         setError("");
       })
       .catch((err: Error) => setError(err.message));
@@ -168,7 +174,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   );
 
   const resultMetrics = useMemo(() => {
-    const keys = [state.sort, ...state.rules.map((rule) => rule.metric), sport === "nba" ? "pts" : role === "pitchers" ? "era" : "ops"];
+    const keys = [state.sort, ...state.rules.map((rule) => rule.metric), sport === "nba" ? "pts36" : role === "pitchers" ? "era" : "ops"];
     const unique = keys.filter((key, index, all) => all.indexOf(key) === index);
     return unique.map((key) => metrics.find((metric) => metric.key === key)).filter((metric): metric is NonNullable<typeof metric> => Boolean(metric));
   }, [metrics, state, sport, role]);

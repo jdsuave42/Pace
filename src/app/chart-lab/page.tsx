@@ -10,7 +10,7 @@ export default function ChartLabPage() {
   const [role, setRole] = useState<MlbRole>("hitters");
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [xKey, setXKey] = useState("ts");
-  const [yKey, setYKey] = useState("pts");
+  const [yKey, setYKey] = useState("pts36");
   const [team, setTeam] = useState("ALL");
 
   useEffect(() => {
@@ -20,9 +20,9 @@ export default function ChartLabPage() {
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
         setData(payload);
-        const keys = payload.metrics.map((m) => m.key);
-        setXKey(keys.includes("ts") ? "ts" : keys.includes("ops") ? "ops" : keys[0]);
-        setYKey(keys.includes("pts") ? "pts" : keys.includes("woba") ? "woba" : keys[1] ?? keys[0]);
+        const keys = (payload.rateMetrics ?? payload.metrics).map((m) => m.key);
+        setXKey(keys.includes("ts") ? "ts" : keys.includes("ops") ? "ops" : keys.includes("era") ? "era" : keys[0]);
+        setYKey(keys.includes("pts36") ? "pts36" : keys.includes("woba") ? "woba" : keys.includes("fip") ? "fip" : keys[1] ?? keys[0]);
       });
   }, [sport, role]);
 
@@ -31,6 +31,7 @@ export default function ChartLabPage() {
     () => (data?.players ?? []).filter((p) => team === "ALL" || p.team === team),
     [data, team],
   );
+  const chartMetrics = data?.rateMetrics ?? data?.metrics ?? [];
 
   return (
     <main>
@@ -38,7 +39,7 @@ export default function ChartLabPage() {
         <div>
           <p className="kicker">Publication graphic</p>
           <h1>Chart Lab</h1>
-          <p>Plot any two figures on a light almanac canvas, with league-average crosshairs.</p>
+          <p>Plot any two rate or efficiency figures on a light almanac canvas, with league-average crosshairs.</p>
         </div>
         {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
       </div>
@@ -56,10 +57,10 @@ export default function ChartLabPage() {
         {data && (
           <>
             <select value={xKey} onChange={(e) => setXKey(e.target.value)} aria-label="Horizontal axis">
-              {data.metrics.map((m) => <option key={m.key} value={m.key}>Across: {m.label}</option>)}
+              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Across: {m.label}</option>)}
             </select>
             <select value={yKey} onChange={(e) => setYKey(e.target.value)} aria-label="Vertical axis">
-              {data.metrics.map((m) => <option key={m.key} value={m.key}>Up: {m.label}</option>)}
+              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Up: {m.label}</option>)}
             </select>
           </>
         )}
@@ -69,7 +70,7 @@ export default function ChartLabPage() {
           <span>{rows.length} names</span>
           <span>Light canvas · hairline grid · ink tooltip</span>
         </div>
-        {data && <ScatterPlot players={rows} metrics={data.metrics} xKey={xKey} yKey={yKey} />}
+        {data && <ScatterPlot players={rows} metrics={chartMetrics} xKey={xKey} yKey={yKey} />}
       </section>
     </main>
   );

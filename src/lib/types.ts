@@ -54,6 +54,7 @@ export type AnalyticsPayload = {
   note: string;
   seasonLabel: string;
   metrics: MetricDef[];
+  rateMetrics: MetricDef[];
   queryMetrics: MetricDef[];
   profileMetrics?: MetricDef[];
   players: PlayerRow[];

@@ -44,8 +44,9 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
 
   const headlines = useMemo(() => {
     if (!data) return [];
-    const preferred = sport === "nba" ? ["pts", "ts", "ast", "rts"] : data.role === "pitchers" ? ["era", "fip", "whip", "k9"] : ["ops", "woba", "hr", "opsPlus"];
-    return preferred.map((key) => data.metrics.find((m) => m.key === key)).filter((m): m is MetricDef => Boolean(m));
+    const preferred = sport === "nba" ? ["pts36", "ts", "ast36", "rts"] : data.role === "pitchers" ? ["era", "fip", "whip", "k9"] : ["ops", "woba", "obp", "opsPlus"];
+    const pool = data.rateMetrics ?? data.profileMetrics ?? data.metrics;
+    return preferred.map((key) => pool.find((m) => m.key === key)).filter((m): m is MetricDef => Boolean(m));
   }, [data, sport]);
 
   if (!player || !data) {
@@ -53,7 +54,12 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
   }
 
   const peers = data.players.filter((row) => row.pos === player.pos).length;
-  const profileMetrics = data.profileMetrics ?? data.metrics;
+  const profileMetrics = data.profileMetrics ?? data.rateMetrics ?? data.metrics;
+  const playingTime = sport === "nba"
+    ? `${player.values.gp ?? 0} GP · ${(player.values.min ?? 0).toFixed(1)} MIN`
+    : data.role === "pitchers"
+      ? `${(player.values.ip ?? 0).toFixed(1)} IP`
+      : `${player.values.pa ?? 0} PA`;
 
   return (
     <main>
@@ -63,7 +69,7 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
           <div>
             <p className="kicker">Scouting ledger</p>
             <h1 className="profile-name">{player.name}</h1>
-            <p className="muted">{player.teamName} · {player.team} · {player.pos} · {data.seasonLabel}</p>
+            <p className="muted">{player.teamName} · {player.team} · {player.pos} · {playingTime} · {data.seasonLabel}</p>
             <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>
           </div>
         </div>
@@ -143,7 +149,7 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
           <h2 style={{ marginTop: 0 }}>Range against the field</h2>
           <p className="muted">Each strip runs from the lowest listed figure to the highest. The tick is the average. The dot is this player.</p>
           <div className="ranges" style={{ marginTop: 16 }}>
-            {data.metrics.map((m) => {
+            {profileMetrics.map((m) => {
               const span = leagueSpan(data.players, m.key);
               const value = player.values[m.key] ?? 0;
               const width = span.max - span.min || 1;
@@ -168,7 +174,7 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
         <section className="card">
           <h2 style={{ marginTop: 0 }}>Profile</h2>
           <p className="muted">A six-axis reading of this player against the listed field.</p>
-          <ProfileRadar player={player} players={data.players} metrics={sport === "nba" ? profileMetrics : data.metrics} sport={sport} />
+          <ProfileRadar player={player} players={data.players} metrics={profileMetrics} sport={sport} />
         </section>
       </div>
       {share && (
@@ -180,7 +186,7 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
               <h2 id="share-title">{player.name}</h2>
               <div className="muted">{player.team} · {player.pos} · {data.seasonLabel}</div>
               <div className="sharegrid">
-                {headlines.concat(data.metrics.filter((m) => !headlines.some((h) => h.key === m.key))).slice(0, 8).map((m) => (
+                {headlines.concat(profileMetrics.filter((m) => !headlines.some((h) => h.key === m.key))).slice(0, 8).map((m) => (
                   <div key={m.key}>
                     <div className="muted">{m.label}</div>
                     <strong className="num">{showMetric(m, player.values[m.key] ?? 0)}</strong>
@@ -202,7 +208,7 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
 
 function ProfileRadar({ player, players, metrics, sport }: { player: PlayerRow; players: PlayerRow[]; metrics: MetricDef[]; sport: Sport }) {
   const axes = (sport === "nba"
-    ? ["ts", "astTo", "reb", "stocks36", "tpar", "tovPct"]
+    ? ["ts", "astTo", "reb36", "stocks36", "tpar", "tovPct"]
     : metrics.slice(0, 6).map((m) => m.key)
   ).map((key) => metrics.find((m) => m.key === key)).filter((m): m is MetricDef => Boolean(m));
   const cx = 160;

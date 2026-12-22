@@ -15,30 +15,26 @@ export const NBA_METRICS: MetricDef[] = [
   { key: "ftr", label: "FTR", digits: 1, kind: "pct", higherBetter: true, glossaryId: "free-throw-rate" },
 ];
 
-export const NBA_PROFILE_METRICS: MetricDef[] = [
+export const NBA_RATE_METRICS: MetricDef[] = [
   { key: "ts", label: "TS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "ts" },
   { key: "rts", label: "rTS%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "rts" },
   { key: "efg", label: "eFG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "efg" },
+  { key: "fgPct", label: "FG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "field-goal-pct" },
+  { key: "fg3Pct", label: "3P%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "three-point-pct" },
+  { key: "ftPct", label: "FT%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "free-throw-pct" },
   { key: "tpar", label: "3PR", digits: 1, kind: "pct", higherBetter: true, glossaryId: "three-point-rate" },
   { key: "ftr", label: "FTR", digits: 1, kind: "pct", higherBetter: true, glossaryId: "free-throw-rate" },
   { key: "tovPct", label: "TOV%", digits: 1, kind: "pct", higherBetter: false, glossaryId: "tov-pct" },
   { key: "astTo", label: "A/TO", digits: 2, kind: "num", higherBetter: true, glossaryId: "ast-to" },
-  { key: "fgPct", label: "FG%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "field-goal-pct" },
-  { key: "fg3Pct", label: "3P%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "three-point-pct" },
-  { key: "ftPct", label: "FT%", digits: 1, kind: "pct", higherBetter: true, glossaryId: "free-throw-pct" },
   { key: "pts36", label: "PTS/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
   { key: "reb36", label: "REB/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
   { key: "ast36", label: "AST/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "per-36" },
+  { key: "stl36", label: "STL/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
+  { key: "blk36", label: "BLK/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
   { key: "stocks36", label: "STL+BLK/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
-  { key: "pts", label: "PTS", digits: 1, kind: "num", higherBetter: true, glossaryId: "points" },
-  { key: "reb", label: "REB", digits: 1, kind: "num", higherBetter: true, glossaryId: "rebounds" },
-  { key: "ast", label: "AST", digits: 1, kind: "num", higherBetter: true, glossaryId: "assists" },
-  { key: "stl", label: "STL", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
-  { key: "blk", label: "BLK", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
-  { key: "tov", label: "TOV", digits: 1, kind: "num", higherBetter: false, glossaryId: "tov-pct" },
-  { key: "min", label: "MIN", digits: 1, kind: "num", higherBetter: true, glossaryId: "minutes" },
-  { key: "gp", label: "GP", digits: 0, kind: "num", higherBetter: true, glossaryId: "games" },
 ];
+
+export const NBA_PROFILE_METRICS: MetricDef[] = NBA_RATE_METRICS;
 
 export const NBA_HELD_METRICS = [
   { label: "USG%", glossaryId: "usage-rate", reason: "Needs club minutes and club shot totals." },
@@ -69,6 +65,8 @@ export const HITTER_METRICS: MetricDef[] = [
   { key: "hr", label: "HR", digits: 0, kind: "num", higherBetter: true },
 ];
 
+export const HITTER_RATE_METRICS: MetricDef[] = HITTER_METRICS.filter((metric) => metric.key !== "hr");
+
 export const PITCHER_METRICS: MetricDef[] = [
   { key: "era", label: "ERA", digits: 2, kind: "num", higherBetter: false },
   { key: "whip", label: "WHIP", digits: 2, kind: "num", higherBetter: false },
@@ -82,29 +80,13 @@ export const PITCHER_METRICS: MetricDef[] = [
   { key: "ip", label: "IP", digits: 1, kind: "num", higherBetter: true },
 ];
 
-export const NBA_QUERY_METRICS: MetricDef[] = [
-  ...NBA_PROFILE_METRICS,
-  { key: "oreb", label: "OREB", digits: 1, kind: "num", higherBetter: true, glossaryId: "rebounds" },
-  { key: "dreb", label: "DREB", digits: 1, kind: "num", higherBetter: true, glossaryId: "rebounds" },
-  { key: "fga", label: "FGA", digits: 1, kind: "num", higherBetter: true, glossaryId: "shot-diet" },
-  { key: "fg3a", label: "3PA", digits: 1, kind: "num", higherBetter: true, glossaryId: "three-point-rate" },
-  { key: "fta", label: "FTA", digits: 1, kind: "num", higherBetter: true, glossaryId: "free-throw-rate" },
-];
+export const PITCHER_RATE_METRICS: MetricDef[] = PITCHER_METRICS.filter((metric) => metric.key !== "so" && metric.key !== "ip");
 
-export const HITTER_QUERY_METRICS: MetricDef[] = [
-  ...HITTER_METRICS,
-  { key: "pa", label: "PA", digits: 0, kind: "num", higherBetter: true },
-  { key: "g", label: "G", digits: 0, kind: "num", higherBetter: true },
-  { key: "rbi", label: "RBI", digits: 0, kind: "num", higherBetter: true },
-  { key: "sb", label: "SB", digits: 0, kind: "num", higherBetter: true },
-];
+export const NBA_QUERY_METRICS: MetricDef[] = NBA_RATE_METRICS;
 
-export const PITCHER_QUERY_METRICS: MetricDef[] = [
-  ...PITCHER_METRICS,
-  { key: "g", label: "G", digits: 0, kind: "num", higherBetter: true },
-  { key: "w", label: "W", digits: 0, kind: "num", higherBetter: true },
-  { key: "l", label: "L", digits: 0, kind: "num", higherBetter: false },
-];
+export const HITTER_QUERY_METRICS: MetricDef[] = HITTER_RATE_METRICS;
+
+export const PITCHER_QUERY_METRICS: MetricDef[] = PITCHER_RATE_METRICS;
 
 /** Public linear weights used by this site's wOBA formula. */
 export const WOBA_WEIGHTS = {
@@ -199,6 +181,8 @@ export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Rec
       pts36: (p.pts / min) * 36,
       reb36: (p.reb / min) * 36,
       ast36: (p.ast / min) * 36,
+      stl36: (p.stl / min) * 36,
+      blk36: (p.blk / min) * 36,
       stocks36: ((p.stl + p.blk) / min) * 36,
       tpar: div(p.fg3a, p.fga),
       ftr: div(p.fta, p.fga),
@@ -219,8 +203,8 @@ export function buildNbaRows(raw: NbaRaw[]): { players: PlayerRow[]; league: Rec
     };
   });
 
-  applyPercentiles(players, NBA_QUERY_METRICS);
-  applyPositionalPercentiles(players, NBA_PROFILE_METRICS);
+  applyPercentiles(players, NBA_RATE_METRICS);
+  applyPositionalPercentiles(players, NBA_RATE_METRICS);
   return { players, league: { ts: leagueTs, efg: leagueEfg } };
 }
 
