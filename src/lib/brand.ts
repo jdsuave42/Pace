@@ -5,7 +5,7 @@ export const BRAND = {
   /** Display handle. Social platforms do not allow "&" in @handles. */
   socialHandle: "pacenpitch",
   socialHandleAlt: "paceandpitch",
-  tagline: "NBA and MLB analytics, built from public formulas.",
+  tagline: "An NBA and MLB almanac built from public formulas.",
 } as const;
 
 export function socialLabel(): string {

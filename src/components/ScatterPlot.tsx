@@ -1,14 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { fmt, fmtAvg, fmtPct } from "@/lib/format";
+import { showMetric } from "@/lib/display";
 import type { MetricDef, PlayerRow } from "@/lib/types";
-
-function show(metric: MetricDef, value: number): string {
-  if (metric.kind === "pct") return fmtPct(value, metric.digits);
-  if (metric.kind === "avg") return fmtAvg(value);
-  return fmt(value, metric.digits);
-}
 
 export default function ScatterPlot({
   players,
@@ -39,33 +33,64 @@ export default function ScatterPlot({
     return { minX: minX - padX, maxX: maxX + padX, minY: minY - padY, maxY: maxY + padY, avgX, avgY };
   }, [players, xMetric.key, yMetric.key]);
 
-  const W = 720;
-  const H = 420;
-  const L = 52;
-  const B = 36;
-  const x = (v: number) => L + ((v - chart.minX) / (chart.maxX - chart.minX || 1)) * (W - L - 16);
-  const y = (v: number) => 16 + (1 - (v - chart.minY) / (chart.maxY - chart.minY || 1)) * (H - B - 16);
+  const W = 860;
+  const H = 500;
+  const L = 64;
+  const B = 48;
+  const x = (v: number) => L + ((v - chart.minX) / (chart.maxX - chart.minX || 1)) * (W - L - 24);
+  const y = (v: number) => 24 + (1 - (v - chart.minY) / (chart.maxY - chart.minY || 1)) * (H - B - 24);
+  const gridX = [0.25, 0.5, 0.75].map((t) => chart.minX + (chart.maxX - chart.minX) * t);
+  const gridY = [0.25, 0.5, 0.75].map((t) => chart.minY + (chart.maxY - chart.minY) * t);
 
   return (
     <div className="scatter">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${xMetric.label} versus ${yMetric.label}`}>
-        <line x1={x(chart.avgX)} x2={x(chart.avgX)} y1={16} y2={H - B} stroke="#3a4658" strokeDasharray="4 4" />
-        <line x1={L} x2={W - 16} y1={y(chart.avgY)} y2={y(chart.avgY)} stroke="#3a4658" strokeDasharray="4 4" />
-        {players.map((p) => (
-          <g key={p.id} onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}>
-            <circle cx={x(p.values[xMetric.key] ?? 0)} cy={y(p.values[yMetric.key] ?? 0)} r={hover?.id === p.id ? 6 : 4} fill="#e0b15a" opacity={0.9} />
-            {(players.length <= 70 || hover?.id === p.id) && (
-              <text x={x(p.values[xMetric.key] ?? 0) + 6} y={y(p.values[yMetric.key] ?? 0) - 6} fill="#c5d0e0" fontSize="10">
-                {p.name.split(" ").slice(-1)[0]}
-              </text>
-            )}
-          </g>
+        <rect x={L} y={24} width={W - L - 24} height={H - B - 24} fill="#f7f5f0" stroke="#e2ddd3" />
+        {gridX.map((v) => (
+          <line key={`gx-${v}`} x1={x(v)} x2={x(v)} y1={24} y2={H - B} stroke="#e2ddd3" />
         ))}
-        <text x={W / 2} y={H - 8} fill="#93a0b5" fontSize="12" textAnchor="middle">{xMetric.label}</text>
-        <text x={14} y={H / 2} fill="#93a0b5" fontSize="12" transform={`rotate(-90 14 ${H / 2})`} textAnchor="middle">{yMetric.label}</text>
+        {gridY.map((v) => (
+          <line key={`gy-${v}`} x1={L} x2={W - 24} y1={y(v)} y2={y(v)} stroke="#e2ddd3" />
+        ))}
+        <line x1={x(chart.avgX)} x2={x(chart.avgX)} y1={24} y2={H - B} stroke="#1e293b" strokeDasharray="3 4" />
+        <line x1={L} x2={W - 24} y1={y(chart.avgY)} y2={y(chart.avgY)} stroke="#1e293b" strokeDasharray="3 4" />
+        {players.map((p) => {
+          const cx = x(p.values[xMetric.key] ?? 0);
+          const cy = y(p.values[yMetric.key] ?? 0);
+          return (
+            <g key={p.id} onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}>
+              <circle cx={cx} cy={cy} r={hover?.id === p.id ? 6 : 4} fill="var(--accent)" />
+              {(players.length <= 40 || hover?.id === p.id) && (
+                <text x={cx + 7} y={cy - 6} fill="#1e293b" fontSize="11">
+                  {p.name.split(" ").slice(-1)[0]}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        <text x={W / 2} y={H - 12} fill="#4f4a42" fontSize="13" textAnchor="middle">{xMetric.label}</text>
+        <text x={16} y={H / 2} fill="#4f4a42" fontSize="13" transform={`rotate(-90 16 ${H / 2})`} textAnchor="middle">{yMetric.label}</text>
+        {hover && (() => {
+          const cx = x(hover.values[xMetric.key] ?? 0);
+          const cy = y(hover.values[yMetric.key] ?? 0);
+          const boxW = 292;
+          const boxX = Math.min(Math.max(L + 8, cx - 20), W - boxW - 16);
+          const boxY = cy > 90 ? cy - 58 : cy + 12;
+          return (
+            <g>
+              <rect x={boxX} y={boxY} width={boxW} height={44} fill="#1e293b" />
+              <text className="chart-tooltip" x={boxX + 10} y={boxY + 18} fill="#ffffff">
+                {hover.name}
+              </text>
+              <text className="chart-tooltip" x={boxX + 10} y={boxY + 34} fill="#ffffff">
+                {showMetric(xMetric, hover.values[xMetric.key])} {xMetric.label} · {showMetric(yMetric, hover.values[yMetric.key])} {yMetric.label}
+              </text>
+            </g>
+          );
+        })()}
       </svg>
       <p className="hint">
-        Dashed lines mark the board average. {hover ? `${hover.name}: ${show(xMetric, hover.values[xMetric.key])} ${xMetric.label}, ${show(yMetric, hover.values[yMetric.key])} ${yMetric.label}` : "Hover a point for the player line."}
+        Ink crosshairs mark the average of the names shown. {hover ? `${hover.name}: ${showMetric(xMetric, hover.values[xMetric.key])} ${xMetric.label}, ${showMetric(yMetric, hover.values[yMetric.key])} ${yMetric.label}` : "Point at a mark for the player line."}
       </p>
     </div>
   );

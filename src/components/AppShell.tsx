@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BRAND, socialLabel } from "@/lib/brand";
 import type { AnalyticsPayload, PlayerRow, Sport } from "@/lib/types";
 
 const LINKS = [
-  { href: "/", label: "Stats" },
+  { href: "/", label: "Leaderboards" },
+  { href: "/players", label: "Players" },
   { href: "/compare", label: "Compare" },
-  { href: "/scores", label: "Scores" },
-  { href: "/teams", label: "Teams" },
-  { href: "/methodology", label: "Methodology" },
+  { href: "/chart-lab", label: "Chart Lab" },
+  { href: "/scores", label: "Scoreboard" },
 ];
 
 export function useSport(): [Sport, (s: Sport) => void] {
@@ -40,24 +40,40 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [sport, setSport] = useSport();
-  const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
   const [pool, setPool] = useState<PlayerRow[]>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        searchRef.current?.focus();
+        setOpen(true);
+      }
+      if (!typing && e.key === "/") {
+        e.preventDefault();
+        searchRef.current?.focus();
         setOpen(true);
       }
       if (e.key === "Escape") setOpen(false);
     };
+    const onPointer = (e: MouseEvent) => {
+      if (!searchWrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointer);
+    };
   }, []);
 
   useEffect(() => {
-    if (!open) return;
     const load = async () => {
       if (sport === "nba") {
         const data = (await fetch("/api/analytics?sport=nba").then((r) => r.json())) as AnalyticsPayload;
@@ -71,75 +87,99 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       setPool([...hitters.players, ...pitchers.players]);
     };
     load().catch(() => setPool([]));
-  }, [open, sport]);
+  }, [sport]);
 
   const hits = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return pool.slice(0, 8);
+    if (!needle) return [];
     return pool.filter((p) => p.name.toLowerCase().includes(needle) || p.team.toLowerCase().includes(needle)).slice(0, 8);
   }, [pool, q]);
 
   return (
-    <div className="shell">
-      <header className="top">
-        <Link href="/" className="brand">
-          <div className="mark">P&P</div>
-          <div>
-            <strong>{BRAND.name}</strong>
-            <span>{BRAND.watermark}</span>
+    <div className="shell" data-sport={sport}>
+      <a className="skip" href="#content">Skip to content</a>
+      <header className="masthead">
+        <div className="mast-top">
+          <Link href="/" className="brand">
+            <img src="/images/pace-and-pitch-emblem.png" alt="" width={54} height={54} />
+            <span className="wordmark">
+              <strong>PACE & PITCH</strong>
+              <em>NBA and MLB almanac</em>
+            </span>
+          </Link>
+          <div className="desk" role="group" aria-label="Sport desk">
+            <button type="button" className={sport === "nba" ? "on" : ""} aria-pressed={sport === "nba"} onClick={() => setSport("nba")}>NBA</button>
+            <button type="button" className={sport === "mlb" ? "on" : ""} aria-pressed={sport === "mlb"} onClick={() => setSport("mlb")}>MLB</button>
           </div>
-        </Link>
-        <div className="sport" role="tablist" aria-label="Sport">
-          <button className={sport === "nba" ? "on" : ""} onClick={() => setSport("nba")}>NBA</button>
-          <button className={sport === "mlb" ? "on" : ""} onClick={() => setSport("mlb")}>MLB</button>
+          <div className="searchwrap" ref={searchWrapRef}>
+            <input
+              ref={searchRef}
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setOpen(true);
+              }}
+              onFocus={() => setOpen(true)}
+              placeholder="Search players"
+              aria-label="Search players by name or club"
+              aria-expanded={open && hits.length > 0}
+              aria-controls="player-search-results"
+            />
+            {open && hits.length > 0 && (
+              <div className="searchresults" id="player-search-results" role="listbox">
+                {hits.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="option"
+                    onClick={() => {
+                      setOpen(false);
+                      setQ("");
+                      router.push(`/player/${sport}/${p.id}`);
+                    }}
+                  >
+                    {p.name} · {p.team} · {p.pos}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-        <nav className="nav">
+        <nav className="mast-nav" aria-label="Primary">
           {LINKS.map((link) => (
             <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : ""}>
               {link.label}
             </Link>
           ))}
         </nav>
-        <button className="searchbtn" onClick={() => setOpen(true)}>Search ⌘K</button>
       </header>
-      {children}
+      <div id="content">{children}</div>
       <footer>
         <div className="inner">
           <div>
-            <span className="pill">{BRAND.watermark}</span>{" "}
-            <span className="pill">{socialLabel()}</span>
+            <span>{BRAND.watermark}</span>
+            {" · "}
+            <span>{socialLabel()}</span>
           </div>
+          <nav className="footer-links" aria-label="Site">
+            <Link href="/teams">Clubs</Link>
+            <Link href="/methodology">Formulas</Link>
+            <Link href="/terms">Terms of Service</Link>
+            <Link href="/privacy">Privacy Policy</Link>
+            <Link href="/disclaimer">Disclaimer</Link>
+          </nav>
           <p>
-            {BRAND.name} is an independent sports analytics platform and is not affiliated with, endorsed by, or sponsored by the NBA, MLB, or any team or players association.
+            {BRAND.name} is an independent sports statistics website and is not affiliated with, endorsed by, or sponsored by the NBA, MLB, NFL, any professional sports league, team, players association, or BALLDONTLIE.
           </p>
           <p>
             MLB counting totals are derived from the Lahman Baseball Database, copyright 1996–2025 SABR, via donation from Sean Lahman, and are used under{" "}
             <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Rate statistics on this site are calculated from those totals.
           </p>
           <p>
-            NBA live scores, teams, and rosters use the BALLDONTLIE API when a key is configured. Player analytics fall back to a clearly labeled Sample Analytics Dataset when season averages are not available.
+            NBA scores, clubs, and rosters use the BALLDONTLIE API when a key is configured. Player figures fall back to a clearly labeled Sample Analytics Dataset when season averages are not available.
           </p>
         </div>
       </footer>
-      {open && (
-        <div className="modalback" onClick={() => setOpen(false)}>
-          <div className="modal palette" onClick={(e) => e.stopPropagation()}>
-            <strong>Find a player</strong>
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or team" />
-            {hits.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => {
-                  setOpen(false);
-                  router.push(`/player/${sport}/${p.id}`);
-                }}
-              >
-                {p.name} · {p.team} · {p.pos}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

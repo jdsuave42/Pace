@@ -2,16 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import ScatterPlot from "./ScatterPlot";
 import { useSport } from "./AppShell";
-import { fmt, fmtAvg, fmtPct, initials, percentileColor } from "@/lib/format";
+import { showMetric, leagueSpan } from "@/lib/display";
+import { initials } from "@/lib/format";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
-
-function cell(metric: MetricDef, value: number): string {
-  if (metric.kind === "pct") return fmtPct(value, metric.digits);
-  if (metric.kind === "avg") return fmtAvg(value);
-  return fmt(value, metric.digits);
-}
 
 export default function StatsBoard() {
   const [sport] = useSport();
@@ -22,26 +16,20 @@ export default function StatsBoard() {
   const [pos, setPos] = useState("ALL");
   const [sortKey, setSortKey] = useState("pp");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [picked, setPicked] = useState<string[]>([]);
-  const [xKey, setXKey] = useState("ts");
-  const [yKey, setYKey] = useState("pts");
   const [error, setError] = useState("");
 
   useEffect(() => {
     setData(null);
-    setPicked([]);
     const params = new URLSearchParams({ sport });
     if (sport === "mlb") params.set("role", role);
     fetch(`/api/analytics?${params}`)
       .then(async (r) => {
-        if (!r.ok) throw new Error("Could not load analytics");
+        if (!r.ok) throw new Error("Could not load the leaderboard");
         return r.json();
       })
       .then((payload: AnalyticsPayload) => {
         setData(payload);
         const keys = payload.metrics.map((m) => m.key);
-        setXKey(keys.includes("ts") ? "ts" : keys[0]);
-        setYKey(keys.includes("pts") ? "pts" : keys[1] ?? keys[0]);
         setSortKey(keys.includes("pp") ? "pp" : keys[0]);
         setError("");
       })
@@ -60,89 +48,93 @@ export default function StatsBoard() {
     return [...list].sort((a, b) => ((a.values[sortKey] ?? 0) - (b.values[sortKey] ?? 0)) * dir);
   }, [data, q, team, pos, sortKey, sortDir]);
 
+  const callouts = useMemo(() => {
+    if (!data) return [];
+    const keys = data.metrics.filter((m) => m.key !== "pp").slice(0, 3).map((m) => m.key);
+    const chosen = [...keys, "pp"].filter((key, i, arr) => arr.indexOf(key) === i).slice(0, 4);
+    return chosen.map((key) => {
+      const metric = data.metrics.find((m) => m.key === key) ?? data.metrics[0];
+      return { metric, avg: leagueSpan(rows.length ? rows : data.players, metric.key).avg };
+    });
+  }, [data, rows]);
+
   function onHeader(key: string) {
     if (sortKey === key) setSortDir((d) => (d === "desc" ? "asc" : "desc"));
     else {
       setSortKey(key);
       setSortDir("desc");
     }
-    setPicked((prev) => {
-      const next = prev.includes(key) ? prev : [...prev, key].slice(-2);
-      if (next.length === 1) setXKey(next[0]);
-      if (next.length === 2) {
-        setXKey(next[0]);
-        setYKey(next[1]);
-      }
-      return next;
-    });
   }
 
   return (
     <main>
       <div className="hero">
         <div>
-          <h1>{sport === "nba" ? "NBA player board" : "MLB player board"}</h1>
-          <p>{data?.seasonLabel ?? "Loading"} · click two column headers to plot them</p>
+          <p className="kicker">{sport === "nba" ? "Hardwood desk" : "Ballpark desk"}</p>
+          <h1>{sport === "nba" ? "NBA leaderboards" : "MLB leaderboards"}</h1>
+          <p>{data?.seasonLabel ?? "Loading"} · sort any column and read the league-average strip above the table</p>
         </div>
-        {data && <span className={`pill ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
+        {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
       </div>
       {data && <p className="muted">{data.note}</p>}
       {error && <p className="muted">{error}</p>}
       <div className="toolbar">
         {sport === "mlb" && (
           <>
-            <button className={`chip ${role === "hitters" ? "on" : ""}`} onClick={() => setRole("hitters")}>Hitters</button>
-            <button className={`chip ${role === "pitchers" ? "on" : ""}`} onClick={() => setRole("pitchers")}>Pitchers</button>
+            <button type="button" className={`chip ${role === "hitters" ? "on" : ""}`} aria-pressed={role === "hitters"} onClick={() => setRole("hitters")}>Hitters</button>
+            <button type="button" className={`chip ${role === "pitchers" ? "on" : ""}`} aria-pressed={role === "pitchers"} onClick={() => setRole("pitchers")}>Pitchers</button>
           </>
         )}
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search players" />
-        <select value={team} onChange={(e) => setTeam(e.target.value)}>
-          <option value="ALL">All teams</option>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name or club" aria-label="Filter players by name or club" />
+        <select value={team} onChange={(e) => setTeam(e.target.value)} aria-label="Filter by club">
+          <option value="ALL">All clubs</option>
           {teams.map((t) => <option key={t}>{t}</option>)}
         </select>
-        <select value={pos} onChange={(e) => setPos(e.target.value)}>
+        <select value={pos} onChange={(e) => setPos(e.target.value)} aria-label="Filter by position">
           <option value="ALL">All positions</option>
           {positions.map((p) => <option key={p}>{p}</option>)}
         </select>
-        {data && (
-          <>
-            <select value={xKey} onChange={(e) => setXKey(e.target.value)} aria-label="X axis">
-              {data.metrics.map((m) => <option key={m.key} value={m.key}>X: {m.label}</option>)}
-            </select>
-            <select value={yKey} onChange={(e) => setYKey(e.target.value)} aria-label="Y axis">
-              {data.metrics.map((m) => <option key={m.key} value={m.key}>Y: {m.label}</option>)}
-            </select>
-          </>
-        )}
       </div>
-      <div className="grid2">
-        <section className="panel">
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th className="left">Player</th>
-                  <th>Team</th>
-                  <th>Pos</th>
-                  {data?.metrics.map((m) => (
-                    <th key={m.key} className={picked.includes(m.key) ? "pick" : ""} onClick={() => onHeader(m.key)}>
+      {data && (
+        <div className="callouts" aria-label="League averages for the names currently listed">
+          {callouts.map(({ metric, avg }) => (
+            <div className="callout" key={metric.key}>
+              <span>Listed average · {metric.label}</span>
+              <strong>{showMetric(metric, avg)}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+      <section className="panel">
+        <div className="section-label">
+          <span>{rows.length} names</span>
+          <span>Almanac table · sticky headings · tabular figures</span>
+        </div>
+        <div className="tablewrap">
+          <table>
+            <caption>{sport === "nba" ? "NBA" : "MLB"} player figures. Activate a column heading to sort.</caption>
+            <thead>
+              <tr>
+                <th className="left" scope="col">Player</th>
+                <th scope="col">Club</th>
+                <th scope="col">Pos</th>
+                {data?.metrics.map((m) => (
+                  <th key={m.key} scope="col" className={sortKey === m.key ? "sorted" : ""} aria-sort={sortKey === m.key ? (sortDir === "desc" ? "descending" : "ascending") : "none"}>
+                    <button type="button" onClick={() => onHeader(m.key)}>
                       {m.label}{sortKey === m.key ? (sortDir === "desc" ? " ↓" : " ↑") : ""}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((p) => (
-                  <PlayerLine key={p.id} player={p} metrics={data?.metrics ?? []} sport={sport} />
+                    </button>
+                  </th>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <section className="panel">
-          {data && <ScatterPlot players={rows} metrics={data.metrics} xKey={xKey} yKey={yKey} />}
-        </section>
-      </div>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <PlayerLine key={p.id} player={p} metrics={data?.metrics ?? []} sport={sport} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </main>
   );
 }
@@ -158,16 +150,9 @@ function PlayerLine({ player, metrics, sport }: { player: PlayerRow; metrics: Me
       </td>
       <td>{player.team}</td>
       <td>{player.pos}</td>
-      {metrics.map((m) => {
-        const pct = player.percentiles[m.key] ?? 0;
-        return (
-          <td key={m.key}>
-            <span className="badge" style={{ background: percentileColor(pct) }} title={`${pct}th percentile`}>
-              {cell(m, player.values[m.key] ?? 0)}
-            </span>
-          </td>
-        );
-      })}
+      {metrics.map((m) => (
+        <td className="stat" key={m.key}>{showMetric(m, player.values[m.key] ?? 0)}</td>
+      ))}
     </tr>
   );
 }

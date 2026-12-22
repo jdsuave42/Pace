@@ -1,0 +1,76 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import ScatterPlot from "@/components/ScatterPlot";
+import { useSport } from "@/components/AppShell";
+import type { AnalyticsPayload, MlbRole } from "@/lib/types";
+
+export default function ChartLabPage() {
+  const [sport] = useSport();
+  const [role, setRole] = useState<MlbRole>("hitters");
+  const [data, setData] = useState<AnalyticsPayload | null>(null);
+  const [xKey, setXKey] = useState("ts");
+  const [yKey, setYKey] = useState("pts");
+  const [team, setTeam] = useState("ALL");
+
+  useEffect(() => {
+    const params = new URLSearchParams({ sport });
+    if (sport === "mlb") params.set("role", role);
+    fetch(`/api/analytics?${params}`)
+      .then((r) => r.json())
+      .then((payload: AnalyticsPayload) => {
+        setData(payload);
+        const keys = payload.metrics.map((m) => m.key);
+        setXKey(keys.includes("ts") ? "ts" : keys.includes("ops") ? "ops" : keys[0]);
+        setYKey(keys.includes("pts") ? "pts" : keys.includes("woba") ? "woba" : keys[1] ?? keys[0]);
+      });
+  }, [sport, role]);
+
+  const teams = useMemo(() => Array.from(new Set(data?.players.map((p) => p.team) ?? [])).sort(), [data]);
+  const rows = useMemo(
+    () => (data?.players ?? []).filter((p) => team === "ALL" || p.team === team),
+    [data, team],
+  );
+
+  return (
+    <main>
+      <div className="hero">
+        <div>
+          <p className="kicker">Publication graphic</p>
+          <h1>Chart Lab</h1>
+          <p>Plot any two figures on a light almanac canvas, with league-average crosshairs.</p>
+        </div>
+        {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
+      </div>
+      <div className="toolbar">
+        {sport === "mlb" && (
+          <>
+            <button type="button" className={`chip ${role === "hitters" ? "on" : ""}`} aria-pressed={role === "hitters"} onClick={() => setRole("hitters")}>Hitters</button>
+            <button type="button" className={`chip ${role === "pitchers" ? "on" : ""}`} aria-pressed={role === "pitchers"} onClick={() => setRole("pitchers")}>Pitchers</button>
+          </>
+        )}
+        <select value={team} onChange={(e) => setTeam(e.target.value)} aria-label="Filter chart by club">
+          <option value="ALL">All clubs</option>
+          {teams.map((t) => <option key={t}>{t}</option>)}
+        </select>
+        {data && (
+          <>
+            <select value={xKey} onChange={(e) => setXKey(e.target.value)} aria-label="Horizontal axis">
+              {data.metrics.map((m) => <option key={m.key} value={m.key}>Across: {m.label}</option>)}
+            </select>
+            <select value={yKey} onChange={(e) => setYKey(e.target.value)} aria-label="Vertical axis">
+              {data.metrics.map((m) => <option key={m.key} value={m.key}>Up: {m.label}</option>)}
+            </select>
+          </>
+        )}
+      </div>
+      <section className="panel">
+        <div className="section-label">
+          <span>{rows.length} names</span>
+          <span>Light canvas · hairline grid · ink tooltip</span>
+        </div>
+        {data && <ScatterPlot players={rows} metrics={data.metrics} xKey={xKey} yKey={yKey} />}
+      </section>
+    </main>
+  );
+}

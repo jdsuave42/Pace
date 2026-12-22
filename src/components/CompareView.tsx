@@ -3,14 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSport } from "./AppShell";
-import { fmt, fmtAvg, fmtPct, percentileColor } from "@/lib/format";
+import { leagueSpan, showMetric } from "@/lib/display";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
-
-function cell(metric: MetricDef, value: number): string {
-  if (metric.kind === "pct") return fmtPct(value, metric.digits);
-  if (metric.kind === "avg") return fmtAvg(value);
-  return fmt(value, metric.digits);
-}
 
 export default function CompareView() {
   const [sport] = useSport();
@@ -35,45 +29,57 @@ export default function CompareView() {
   const left = data?.players.find((p) => p.id === a);
   const right = data?.players.find((p) => p.id === b);
 
-  const maxes = useMemo(() => {
-    const out: Record<string, number> = {};
-    for (const m of data?.metrics ?? []) {
-      out[m.key] = Math.max(...(data?.players.map((p) => Math.abs(p.values[m.key] ?? 0)) ?? [1]), 1);
-    }
-    return out;
-  }, [data]);
-
   return (
     <main>
       <div className="hero">
         <div>
-          <h1>Head to head</h1>
-          <p>Same sport, side by side, with differentials and overlapping bars.</p>
+          <p className="kicker">Side by side</p>
+          <h1>Compare</h1>
+          <p>Two names from the same desk, with the gap between their figures.</p>
         </div>
       </div>
       <div className="toolbar">
         {sport === "mlb" && (
           <>
-            <button className={`chip ${role === "hitters" ? "on" : ""}`} onClick={() => setRole("hitters")}>Hitters</button>
-            <button className={`chip ${role === "pitchers" ? "on" : ""}`} onClick={() => setRole("pitchers")}>Pitchers</button>
+            <button type="button" className={`chip ${role === "hitters" ? "on" : ""}`} aria-pressed={role === "hitters"} onClick={() => setRole("hitters")}>Hitters</button>
+            <button type="button" className={`chip ${role === "pitchers" ? "on" : ""}`} aria-pressed={role === "pitchers"} onClick={() => setRole("pitchers")}>Pitchers</button>
           </>
         )}
-        <select value={a} onChange={(e) => setA(e.target.value)}>
+        <select value={a} onChange={(e) => setA(e.target.value)} aria-label="First player">
           {data?.players.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.team}</option>)}
         </select>
-        <select value={b} onChange={(e) => setB(e.target.value)}>
+        <select value={b} onChange={(e) => setB(e.target.value)} aria-label="Second player">
           {data?.players.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.team}</option>)}
         </select>
       </div>
       {left && right && data && (
         <div className="comparegrid">
-          <Side player={left} metrics={data.metrics} />
-          <Side player={right} metrics={data.metrics} />
+          <Side player={left} metrics={data.metrics} players={data.players} />
+          <Side player={right} metrics={data.metrics} players={data.players} />
           <section className="card" style={{ gridColumn: "1 / -1" }}>
-            <h2 style={{ marginTop: 0 }}>Differentials</h2>
-            <table>
+            <h2 style={{ marginTop: 0 }}>Split comparison</h2>
+            {data.metrics.slice(0, 8).map((m) => {
+              const span = leagueSpan(data.players, m.key);
+              const width = span.max - span.min || 1;
+              const lw = Math.max(4, ((left.values[m.key] ?? 0) - span.min) / width * 100);
+              const rw = Math.max(4, ((right.values[m.key] ?? 0) - span.min) / width * 100);
+              return (
+                <div className="split" key={m.key}>
+                  <div>
+                    <div className="muted">{showMetric(m, left.values[m.key] ?? 0)}</div>
+                    <div className="leftbar"><div className="fill" style={{ width: `${Math.min(100, lw)}%` }} /></div>
+                  </div>
+                  <div style={{ textAlign: "center" }}>{m.label}</div>
+                  <div>
+                    <div className="muted">{showMetric(m, right.values[m.key] ?? 0)}</div>
+                    <div className="rightbar"><div className="fill" style={{ width: `${Math.min(100, rw)}%`, background: "var(--ink)" }} /></div>
+                  </div>
+                </div>
+              );
+            })}
+            <table style={{ marginTop: 18 }}>
               <thead>
-                <tr><th className="left">Metric</th><th>{left.name}</th><th>{right.name}</th><th>Diff</th></tr>
+                <tr><th className="left">Figure</th><th>{left.name}</th><th>{right.name}</th><th>Gap</th></tr>
               </thead>
               <tbody>
                 {data.metrics.map((m) => {
@@ -84,27 +90,14 @@ export default function CompareView() {
                   return (
                     <tr key={m.key}>
                       <td className="left">{m.label}</td>
-                      <td className="num">{cell(m, lv)}</td>
-                      <td className="num">{cell(m, rv)}</td>
-                      <td className={better >= 0 ? "diffpos" : "diffneg"}>{diff > 0 ? "+" : ""}{cell(m, diff)}</td>
+                      <td className="stat">{showMetric(m, lv)}</td>
+                      <td className="stat">{showMetric(m, rv)}</td>
+                      <td className={`stat ${better >= 0 ? "diffpos" : "diffneg"}`}>{diff > 0 ? "+" : ""}{showMetric(m, diff)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-            <div className="bars" style={{ marginTop: 16 }}>
-              {data.metrics.slice(0, 8).map((m) => (
-                <div key={m.key}>
-                  <div className="muted">{m.label}</div>
-                  <div className="track" style={{ margin: "4px 0" }}>
-                    <div className="fill" style={{ width: `${Math.min(100, (Math.abs(left.values[m.key] ?? 0) / maxes[m.key]) * 100)}%`, background: "#e0b15a" }} />
-                  </div>
-                  <div className="track">
-                    <div className="fill" style={{ width: `${Math.min(100, (Math.abs(right.values[m.key] ?? 0) / maxes[m.key]) * 100)}%`, background: "#6ea0d6" }} />
-                  </div>
-                </div>
-              ))}
-            </div>
           </section>
         </div>
       )}
@@ -112,19 +105,24 @@ export default function CompareView() {
   );
 }
 
-function Side({ player, metrics }: { player: PlayerRow; metrics: MetricDef[] }) {
+function Side({ player, metrics, players }: { player: PlayerRow; metrics: MetricDef[]; players: PlayerRow[] }) {
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>{player.name}</h2>
       <p className="muted">{player.team} · {player.pos}</p>
-      <div className="bars">
-        {metrics.map((m) => {
-          const pct = player.percentiles[m.key] ?? 0;
+      <div className="ranges" style={{ marginTop: 14 }}>
+        {metrics.slice(0, 8).map((m) => {
+          const span = leagueSpan(players, m.key);
+          const value = player.values[m.key] ?? 0;
+          const width = span.max - span.min || 1;
+          const left = ((value - span.min) / width) * 100;
           return (
-            <div className="barrow" key={m.key}>
+            <div className="rangestrip" key={m.key}>
               <span>{m.label}</span>
-              <div className="track"><div className="fill" style={{ width: `${pct}%`, background: percentileColor(pct) }} /></div>
-              <span>{pct}</span>
+              <div className="rangestrip-track" aria-hidden="true">
+                <b className="dot" style={{ left: `${Math.max(0, Math.min(100, left))}%` }} />
+              </div>
+              <span className="num">{showMetric(m, value)}</span>
             </div>
           );
         })}

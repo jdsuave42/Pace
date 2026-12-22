@@ -14,14 +14,22 @@ export default function ScoresPage() {
   const [games, setGames] = useState<NbaGame[]>([]);
   const [note, setNote] = useState("");
   const [live, setLive] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
     fetch(`/api/games?date=${date}`)
       .then((r) => r.json())
       .then((payload: { games: NbaGame[]; live: boolean; note: string }) => {
         setGames(payload.games);
         setLive(payload.live);
         setNote(payload.note);
+        setLoading(false);
+      })
+      .catch(() => {
+        setGames([]);
+        setNote("The scoreboard could not be loaded.");
+        setLoading(false);
       });
   }, [date]);
 
@@ -29,19 +37,20 @@ export default function ScoresPage() {
     <main>
       <div className="hero">
         <div>
-          <h1>NBA scoreboard</h1>
-          <p>Date navigation with cached game results.</p>
+          <p className="kicker">Hardwood desk</p>
+          <h1>Scoreboard</h1>
+          <p>Move the date to read another night’s NBA results.</p>
         </div>
-        <span className={`pill ${live ? "live" : "sample"}`}>{live ? "Live BALLDONTLIE API" : "Sample scoreboard"}</span>
+        <span className={`statusline ${live ? "live" : "sample"}`}>{loading ? "Loading scoreboard" : live ? "Live BALLDONTLIE API" : "Sample scoreboard"}</span>
       </div>
       <div className="toolbar">
-        <button className="btn" onClick={() => setDate((d) => shift(d, -1))}>Previous day</button>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        <button className="btn" onClick={() => setDate((d) => shift(d, 1))}>Next day</button>
+        <button type="button" className="btn" onClick={() => setDate((d) => shift(d, -1))}>Previous night</button>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Score date" />
+        <button type="button" className="btn" onClick={() => setDate((d) => shift(d, 1))}>Next night</button>
       </div>
-      <p className="muted">{note}</p>
+      <p className="muted">{loading ? "Reading this night’s slate…" : note}</p>
       <div className="games" style={{ marginTop: 12 }}>
-        {games.length === 0 && <p className="muted">No games on this date.</p>}
+        {!loading && games.length === 0 && <p className="muted">No games on this date.</p>}
         {games.map((g) => (
           <article className="card game" key={g.id}>
             <div className="muted">{g.status}{g.time ? ` · ${g.time}` : ""}</div>

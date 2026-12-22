@@ -1,16 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BRAND, socialLabel } from "@/lib/brand";
-import { fmt, fmtAvg, fmtPct, initials, percentileColor } from "@/lib/format";
+import { leagueSpan, showMetric } from "@/lib/display";
+import { initials } from "@/lib/format";
 import type { AnalyticsPayload, MetricDef, PlayerRow, Sport } from "@/lib/types";
-
-function cell(metric: MetricDef, value: number): string {
-  if (metric.kind === "pct") return fmtPct(value, metric.digits);
-  if (metric.kind === "avg") return fmtAvg(value);
-  return fmt(value, metric.digits);
-}
 
 export default function PlayerView({ sport, id }: { sport: Sport; id: string }) {
   const [data, setData] = useState<AnalyticsPayload | null>(null);
@@ -35,65 +30,146 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
     })().catch(() => setPlayer(null));
   }, [sport, id]);
 
+  useEffect(() => {
+    if (!share) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShare(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [share]);
+
+  const headlines = useMemo(() => {
+    if (!data) return [];
+    const preferred = sport === "nba" ? ["pts", "ts", "ast", "pp"] : data.role === "pitchers" ? ["era", "fip", "whip", "pp"] : ["ops", "woba", "hr", "pp"];
+    return preferred.map((key) => data.metrics.find((m) => m.key === key)).filter((m): m is MetricDef => Boolean(m));
+  }, [data, sport]);
+
   if (!player || !data) {
-    return <main><p className="muted">Loading player…</p></main>;
+    return <main><p className="muted">Opening the scouting ledger…</p></main>;
   }
 
   return (
     <main>
-      <div className="card">
+      <div className="hero">
         <div className="playerhead">
           <div className="mono">{initials(player.name)}</div>
           <div>
-            <h1 style={{ margin: 0 }}>{player.name}</h1>
+            <p className="kicker">Scouting ledger</p>
+            <h1 className="profile-name">{player.name}</h1>
             <p className="muted">{player.teamName} · {player.team} · {player.pos} · {data.seasonLabel}</p>
-            <span className={`pill ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>
+            <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>
           </div>
         </div>
-        <div className="actions">
-          <button className="btn primary" onClick={() => setShare(true)}>Share card</button>
-          <Link className="btn" href={`/compare?sport=${sport}&a=${player.id}`}>Compare</Link>
-        </div>
       </div>
-      <div className="card" style={{ marginTop: 14 }}>
-        <h2 style={{ marginTop: 0 }}>Percentile bars</h2>
-        <div className="bars">
-          {data.metrics.map((m) => {
-            const pct = player.percentiles[m.key] ?? 0;
-            return (
-              <div className="barrow" key={m.key}>
-                <span>{m.label}</span>
-                <div className="track"><div className="fill" style={{ width: `${pct}%`, background: percentileColor(pct) }} /></div>
-                <span className="num">{cell(m, player.values[m.key] ?? 0)}</span>
-              </div>
-            );
-          })}
-        </div>
+      <div className="actions">
+        <button type="button" className="btn primary" onClick={() => setShare(true)}>Share card</button>
+        <Link className="btn" href={`/compare?sport=${sport}&a=${player.id}`}>Compare</Link>
+      </div>
+      <div className="headlines">
+        {headlines.map((m) => (
+          <div className="headline" key={m.key}>
+            <span>{m.label}</span>
+            <strong>{showMetric(m, player.values[m.key] ?? 0)}</strong>
+          </div>
+        ))}
+      </div>
+      <div className="ledger-grid">
+        <section className="card">
+          <h2 style={{ marginTop: 0 }}>Range against the field</h2>
+          <p className="muted">Each strip runs from the lowest listed figure to the highest. The tick is the average. The dot is this player.</p>
+          <div className="ranges" style={{ marginTop: 16 }}>
+            {data.metrics.map((m) => {
+              const span = leagueSpan(data.players, m.key);
+              const value = player.values[m.key] ?? 0;
+              const width = span.max - span.min || 1;
+              const left = ((value - span.min) / width) * 100;
+              const avgLeft = ((span.avg - span.min) / width) * 100;
+              return (
+                <div className="rangestrip" key={m.key}>
+                  <span>{m.label}</span>
+                  <div className="rangestrip-track" aria-hidden="true">
+                    <i className="avg" style={{ left: `${avgLeft}%` }} />
+                    <b className="dot" style={{ left: `${Math.max(0, Math.min(100, left))}%` }} />
+                  </div>
+                  <span className="num">{showMetric(m, value)}</span>
+                  <span className="visually-hidden">
+                    {m.label} {showMetric(m, value)}, field low {showMetric(m, span.min)}, average {showMetric(m, span.avg)}, high {showMetric(m, span.max)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+        <section className="card">
+          <h2 style={{ marginTop: 0 }}>Profile</h2>
+          <p className="muted">A six-axis reading of this player against the listed field.</p>
+          <ProfileRadar player={player} players={data.players} metrics={data.metrics} />
+        </section>
       </div>
       {share && (
         <div className="modalback" onClick={() => setShare(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={(e) => e.stopPropagation()}>
             <div className="share">
-              <div className="muted">{BRAND.name}</div>
-              <h2>{player.name}</h2>
+              <img className="share-emblem" src="/images/pace-and-pitch-emblem.png" alt="" width={72} height={72} />
+              <div className="kicker">{sport === "nba" ? "Hardwood desk" : "Ballpark desk"}</div>
+              <h2 id="share-title">{player.name}</h2>
               <div className="muted">{player.team} · {player.pos} · {data.seasonLabel}</div>
               <div className="sharegrid">
                 {data.metrics.slice(0, 8).map((m) => (
                   <div key={m.key}>
                     <div className="muted">{m.label}</div>
-                    <strong className="num">{cell(m, player.values[m.key] ?? 0)}</strong>
-                    <div className="muted">{player.percentiles[m.key]} pct</div>
+                    <strong className="num">{showMetric(m, player.values[m.key] ?? 0)}</strong>
                   </div>
                 ))}
               </div>
-              <div className="watermark">{BRAND.watermark} · {socialLabel()}</div>
+              <div className="stamp">{BRAND.watermark}</div>
+              <div className="muted" style={{ marginTop: 8 }}>{socialLabel()}</div>
             </div>
             <div className="actions">
-              <button className="btn" onClick={() => setShare(false)}>Close</button>
+              <button type="button" className="btn" onClick={() => setShare(false)}>Close</button>
             </div>
           </div>
         </div>
       )}
     </main>
+  );
+}
+
+function ProfileRadar({ player, players, metrics }: { player: PlayerRow; players: PlayerRow[]; metrics: MetricDef[] }) {
+  const axes = metrics.filter((m) => m.key !== "pp").slice(0, 6);
+  const cx = 160;
+  const cy = 150;
+  const r = 96;
+  const points = axes.map((m, i) => {
+    const span = leagueSpan(players, m.key);
+    const raw = player.values[m.key] ?? 0;
+    let t = (raw - span.min) / ((span.max - span.min) || 1);
+    if (!m.higherBetter) t = 1 - t;
+    const angle = (-Math.PI / 2) + (i * 2 * Math.PI) / axes.length;
+    return {
+      label: m.label,
+      x: cx + Math.cos(angle) * r * Math.max(0.08, t),
+      y: cy + Math.sin(angle) * r * Math.max(0.08, t),
+      lx: cx + Math.cos(angle) * (r + 22),
+      ly: cy + Math.sin(angle) * (r + 22),
+      ox: cx + Math.cos(angle) * r,
+      oy: cy + Math.sin(angle) * r,
+    };
+  });
+  const poly = points.map((p) => `${p.x},${p.y}`).join(" ");
+  const ring = points.map((p) => `${p.ox},${p.oy}`).join(" ");
+
+  return (
+    <svg className="radar" viewBox="0 0 320 300" role="img" aria-label={`${player.name} six-axis profile`}>
+      <polygon points={ring} fill="#f7f5f0" stroke="#e2ddd3" />
+      {points.map((p) => (
+        <line key={p.label} x1={cx} y1={cy} x2={p.ox} y2={p.oy} stroke="#e2ddd3" />
+      ))}
+      <polygon points={poly} fill="color-mix(in srgb, var(--accent) 22%, white)" stroke="var(--accent)" strokeWidth="2" />
+      {points.map((p) => (
+        <text key={`${p.label}-label`} x={p.lx} y={p.ly} textAnchor="middle" fontSize="11" fill="#1e293b">{p.label}</text>
+      ))}
+    </svg>
   );
 }

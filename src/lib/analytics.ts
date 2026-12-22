@@ -44,7 +44,7 @@ export async function loadAnalytics(sport: Sport, role: MlbRole = "hitters"): Pr
     note: live.live
       ? "Season averages loaded from the BALLDONTLIE API. Rate stats are computed by Pace & Pitch."
       : "Sample Analytics Dataset: illustrative figures so every tool works before a paid season-averages key is available. Not official league statistics.",
-    seasonLabel: live.live ? `${season}–${String(season + 1).slice(2)} NBA season` : "Sample NBA board",
+    seasonLabel: live.live ? `${season}–${String(season + 1).slice(2)} NBA season` : "Sample NBA statistics",
     metrics: NBA_METRICS,
     players: built.players,
     league: built.league,

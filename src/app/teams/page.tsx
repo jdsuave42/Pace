@@ -38,17 +38,23 @@ export default function TeamsPage() {
     <main>
       <div className="hero">
         <div>
-          <h1>NBA team directory</h1>
-          <p>Open a team to see its roster. Badges use abbreviations, not league marks.</p>
+          <p className="kicker">Club list</p>
+          <h1>Clubs</h1>
+          <p>Open a club to read its roster. Marks are three-letter abbreviations.</p>
         </div>
-        <span className={`pill ${live ? "live" : "sample"}`}>{live ? "Live BALLDONTLIE API" : "Sample directory"}</span>
+        <span className={`statusline ${live ? "live" : "sample"}`}>{live ? "Live BALLDONTLIE API" : "Sample directory"}</span>
       </div>
-      <div className="teams">
+      <div className="ledger">
         {teams.map((team) => (
-          <button key={team.abbr} className="card teamcard" onClick={() => setActive(team)}>
-            <div className="mono">{team.abbr}</div>
+          <button
+            key={team.abbr}
+            type="button"
+            className={`teamrow ${active?.abbr === team.abbr ? "on" : ""}`}
+            onClick={() => setActive(team)}
+          >
+            <span className="mono">{team.abbr}</span>
             <strong>{team.fullName}</strong>
-            <div className="muted">{team.conference}</div>
+            <span className="muted">{team.conference}</span>
           </button>
         ))}
       </div>

@@ -1,6 +1,8 @@
 # Pace & Pitch
 
-Independent NBA and MLB analytics site.
+Independent NBA and MLB almanac.
+
+The Pace & Pitch emblem in `public/images/` is original site artwork. It does not use league logos, team logos, or player photographs.
 
 - NBA scores, teams, and rosters: BALLDONTLIE API via `BALLDONTLIE_API_KEY`
 - NBA player analytics: paid season averages when available, otherwise the labeled Sample Analytics Dataset

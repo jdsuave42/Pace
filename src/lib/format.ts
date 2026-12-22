@@ -19,22 +19,6 @@ export function initials(name: string): string {
   return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
 }
 
-export function percentileColor(pct: number): string {
-  const t = Math.max(0, Math.min(99, pct)) / 99;
-  // Low: slate blue. Mid: amber. High: green.
-  const stops = [
-    [61, 90, 128],
-    [196, 149, 74],
-    [62, 168, 122],
-  ];
-  const seg = t < 0.5 ? 0 : 1;
-  const local = t < 0.5 ? t / 0.5 : (t - 0.5) / 0.5;
-  const a = stops[seg];
-  const b = stops[seg + 1];
-  const rgb = a.map((v, i) => Math.round(v + (b[i] - v) * local));
-  return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
-}
-
 export function ipFromOuts(ipouts: number): number {
   return ipouts / 3;
 }
