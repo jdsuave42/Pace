@@ -1,9 +1,9 @@
-import { percentileTier } from "@/lib/percentile";
+import { percentileOrdinal, percentileTier } from "@/lib/percentile";
 
 export function PercentileBadge({ value }: { value: number }) {
   const tier = percentileTier(value);
   return (
-    <span className={`pct-badge ${tier}`} title={`${value}th percentile`}>
+    <span className={`pct-badge ${tier}`} title={`${percentileOrdinal(value)} percentile`}>
       {value}
     </span>
   );

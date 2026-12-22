@@ -7,7 +7,7 @@ import ProfileFilters, { EmptySplit } from "@/components/ProfileFilters";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { showMetric } from "@/lib/display";
 import { initials } from "@/lib/format";
-import { percentileTier } from "@/lib/percentile";
+import { percentileOrdinal, percentileTier } from "@/lib/percentile";
 import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
 import type { SeasonSplit } from "@/lib/season";
 import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
@@ -344,7 +344,7 @@ function ChannelColumn({
         const pct = pctOf(player, key, scope);
         const filled = Math.max(1, Math.round(pct / 20));
         return (
-          <div className="channel-row" key={key} aria-label={`${item.label} ${showMetric(item, player.values[key] ?? 0)}, ${pct}th percentile`}>
+          <div className="channel-row" key={key} aria-label={`${item.label} ${showMetric(item, player.values[key] ?? 0)}, ${percentileOrdinal(pct)} percentile`}>
             <MetricHint glossaryId={item.glossaryId} label={item.label} />
             <strong className="num">{showMetric(item, player.values[key] ?? 0)}</strong>
             <span className="pips" aria-hidden="true">
@@ -369,7 +369,7 @@ function StatCell({ metric, player, scope }: { metric: MetricDef; player: Player
       <div className="pct-bar" aria-hidden="true"><i className={percentileTier(pct)} style={{ width: `${pct}%` }} /></div>
       <PercentileBadge value={pct} />
       <span className="visually-hidden">
-        {metric.label} {showMetric(metric, value)}, {pct}th {scope === "league" ? "league" : "positional"} percentile
+        {metric.label} {showMetric(metric, value)}, {percentileOrdinal(pct)} {scope === "league" ? "league" : "positional"} percentile
         {metric.sample ? ", sample tracking figure" : ", computed from the box line"}
       </span>
     </div>
