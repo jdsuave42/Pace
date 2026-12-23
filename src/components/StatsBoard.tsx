@@ -9,6 +9,7 @@ import { mlbIsLocked } from "@/lib/launch";
 import { showMetric, leagueSpan } from "@/lib/display";
 import { initials } from "@/lib/format";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
+import LastUpdated from "@/components/LastUpdated";
 
 export default function StatsBoard() {
   const [sport] = useSport();
@@ -81,7 +82,12 @@ export default function StatsBoard() {
           <h1>NBA Dashboard</h1>
           <p>{data?.seasonLabel ?? "Loading"} · sort any column and read the league-average strip above the table</p>
         </div>
-        {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
+        {data && (
+          <div>
+            <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>
+            <LastUpdated at={data.updatedAt} />
+          </div>
+        )}
       </div>
       {data && <p className="muted">{data.note}</p>}
       {error && <p className="muted">{error}</p>}

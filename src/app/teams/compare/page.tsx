@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { TeamPower } from "@/lib/nba-power";
 import MetricTooltip from "@/components/MetricTooltip";
 import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
+import LastUpdated from "@/components/LastUpdated";
 
 export default function TeamComparePage() {
   return (
@@ -20,13 +21,21 @@ function TeamCompare() {
   const [teams, setTeams] = useState<TeamPower[]>([]);
   const [a, setA] = useState(search.get("a") ?? "DEN");
   const [b, setB] = useState(search.get("b") ?? "OKC");
+  const [mode, setMode] = useState<"sample" | "live">("sample");
+  const [modeLabel, setModeLabel] = useState("Sample Team Power Ratings");
+  const [updatedAt, setUpdatedAt] = useState<string | undefined>();
 
   useEffect(() => {
     router.replace(`/teams/compare?a=${a}&b=${b}`, { scroll: false });
   }, [a, b, router]);
 
   useEffect(() => {
-    fetch("/api/power").then((r) => r.json()).then((payload: { teams: TeamPower[] }) => setTeams(payload.teams));
+    fetch("/api/power").then((r) => r.json()).then((payload: { teams: TeamPower[]; mode?: "sample" | "live"; modeLabel?: string; updatedAt?: string }) => {
+      setTeams(payload.teams);
+      setMode(payload.mode === "live" ? "live" : "sample");
+      setModeLabel(payload.modeLabel ?? "Sample Team Power Ratings");
+      setUpdatedAt(payload.updatedAt);
+    });
   }, []);
 
   const left = teams.find((team) => team.abbr === a);
@@ -48,9 +57,12 @@ function TeamCompare() {
         <div>
           <p className="kicker">Hardwood desk</p>
           <h1>Team vs Team</h1>
-          <p>Compare two clubs on sample power ratings. Lower defense rating and turnover rate are the better marks.</p>
+          <p>Compare two clubs on power ratings. Lower defense rating and turnover rate are the better marks.</p>
         </div>
-        <span className="statusline sample">Sample Team Power Ratings</span>
+        <div>
+          <span className={`statusline ${mode === "live" ? "live" : "sample"}`}>{modeLabel}</span>
+          <LastUpdated at={updatedAt} />
+        </div>
       </div>
       <div className="toolbar">
         <select aria-label="First team" value={a} onChange={(e) => setA(e.target.value)}>
@@ -72,9 +84,9 @@ function TeamCompare() {
                 return (
                   <tr key={key}>
                     <td className="left"><MetricTooltip id={TEAM_METRIC_IDS[key] ?? key} label={label} /></td>
-                    <td className="stat">{left[key].toFixed(1)} <small className="rank-inline">{left.ranks[key]}</small></td>
-                    <td className="stat">{right[key].toFixed(1)} <small className="rank-inline">{right.ranks[key]}</small></td>
-                    <td className="stat">{gap > 0 ? "+" : ""}{gap.toFixed(1)}</td>
+                    <td className="stat">{Number.isFinite(left[key]) ? left[key].toFixed(1) : "—"} <small className="rank-inline">{left.ranks[key] || "—"}</small></td>
+                    <td className="stat">{Number.isFinite(right[key]) ? right[key].toFixed(1) : "—"} <small className="rank-inline">{right.ranks[key] || "—"}</small></td>
+                    <td className="stat">{Number.isFinite(gap) ? `${gap > 0 ? "+" : ""}${gap.toFixed(1)}` : "—"}</td>
                   </tr>
                 );
               })}

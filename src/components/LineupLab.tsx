@@ -6,11 +6,13 @@ import { NBA_DESK_SEASON, NBA_LINEUP_FIRST_SEASON, nbaSeasonLabel, nbaSeasonYear
 import MetricTooltip from "@/components/MetricTooltip";
 import { LINEUP_METRIC_IDS } from "@/lib/metricGlossary";
 import type { LineupCombo, LineupPayload, LineupRates, LineupSide } from "@/lib/nba-lineups";
+import LastUpdated from "@/components/LastUpdated";
 
-const TABS = ["Overview", "Four Factors", "Shot Profile", "Supporting Cast"] as const;
+const TABS = ["Overview", "Four Factors", "Supporting Cast"] as const;
 type Tab = (typeof TABS)[number];
 
 function signed(value: number): string {
+  if (!Number.isFinite(value)) return "—";
   return `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
 }
 
@@ -32,12 +34,9 @@ export default function LineupLab() {
   const on = (search.get("on") ?? "").split(",").filter(Boolean);
   const off = (search.get("off") ?? "").split(",").filter(Boolean);
   const playersParam = (search.get("players") ?? "").split(",").filter(Boolean);
-  const garbage = search.get("garbage") ?? "all";
-  const leverage = search.get("leverage") ?? "all";
   const opponent = search.get("opp") ?? "all";
   const location = search.get("loc") ?? "all";
   const minPoss = search.get("min") ?? "0";
-  const luck = search.get("luck") ?? "0";
 
   useEffect(() => {
     document.title = "NBA Lineup Data · Pace & Pitch";
@@ -75,7 +74,7 @@ export default function LineupLab() {
     params.set("to", next.to || nbaSeasonLabel(Math.max(from, to)));
     params.set("split", next.split || split);
     for (const [key, value] of Object.entries(next)) {
-      const blank = !value || ((key === "luck" || key === "min") && value === "0");
+      const blank = !value || (key === "min" && value === "0");
       if (blank) params.delete(key);
       else params.set(key, value);
     }
@@ -107,7 +106,10 @@ export default function LineupLab() {
           <h1>NBA Lineup Data</h1>
           <p>See how a club plays with a group on the floor, then open the deeper filters when you want them.</p>
         </div>
-        <span className="statusline sample">Sample Lineup & On/Off Dataset</span>
+        <div>
+          <span className={`statusline ${data?.mode === "live" ? "live" : "sample"}`}>{data?.modeLabel ?? "Lineup data"}</span>
+          <LastUpdated at={data?.updatedAt} />
+        </div>
       </div>
 
       <section className="card lineup-filters" aria-label="Lineup filters">
@@ -126,7 +128,7 @@ export default function LineupLab() {
         <div className="lineup-presets" role="group" aria-label="Season presets">
           <button type="button" className="chip" onClick={() => write({ from: nbaSeasonLabel(NBA_DESK_SEASON), to: nbaSeasonLabel(NBA_DESK_SEASON) })}>This Season</button>
           <button type="button" className="chip" onClick={() => write({ from: nbaSeasonLabel(NBA_DESK_SEASON - 2), to: nbaSeasonLabel(NBA_DESK_SEASON) })}>Last 3</button>
-          <button type="button" className="chip" onClick={() => write({ from: nbaSeasonLabel(NBA_LINEUP_FIRST_SEASON), to: nbaSeasonLabel(NBA_DESK_SEASON) })}>Since 2020</button>
+          <button type="button" className="chip" onClick={() => write({ from: nbaSeasonLabel(2020), to: nbaSeasonLabel(NBA_DESK_SEASON) })}>Since 2020</button>
         </div>
         <label className="season-select">
           <span>From</span>
@@ -210,24 +212,6 @@ export default function LineupLab() {
       {drawer && (
         <section className="card lineup-drawer" aria-label="Situational filters">
           <label className="season-select">
-            <span>Garbage time</span>
-            <select aria-label="Garbage time" value={garbage} onChange={(event) => write({ garbage: event.target.value })}>
-              <option value="exclude">Exclude garbage time</option>
-              <option value="all">All</option>
-              <option value="only">Garbage time only</option>
-            </select>
-          </label>
-          <label className="season-select">
-            <span>Leverage</span>
-            <select aria-label="Leverage" value={leverage} onChange={(event) => write({ leverage: event.target.value === "all" ? "" : event.target.value })}>
-              <option value="all">All</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="clutch">Clutch</option>
-            </select>
-          </label>
-          <label className="season-select">
             <span>Opponent tier</span>
             <select aria-label="Opponent tier" value={opponent} onChange={(event) => write({ opp: event.target.value === "all" ? "" : event.target.value })}>
               <option value="all">All</option>
@@ -248,14 +232,10 @@ export default function LineupLab() {
             <span>Min possessions</span>
             <input aria-label="Minimum possessions" type="number" min={0} value={minPoss} onChange={(event) => write({ min: event.target.value })} />
           </label>
-          <label className="lineup-luck">
-            <span>Opponent 3PT luck adjustment {luck}%</span>
-            <input aria-label="Opponent 3PT luck adjustment" type="range" min={0} max={100} value={luck} onChange={(event) => write({ luck: event.target.value })} />
-          </label>
         </section>
       )}
 
-      {!data && <p className="muted">Reading the sample lineup book…</p>}
+      {!data && <p className="muted">Reading the lineup book…</p>}
 
       {data?.empty && (
         <section className="card empty-split" role="status">
@@ -322,7 +302,7 @@ export default function LineupLab() {
           ) : (
             <div className="tablewrap panel">
               <table>
-                <caption>Teammates most often on the floor with this group. Teammate Support is Pace & Pitch’s sample net-rating estimate.</caption>
+                <caption>Teammates most often on the floor with this group. Teammate Support is the net rating of the shared possessions.</caption>
                 <thead>
                   <tr>
                     <th className="left">Teammate</th>
@@ -344,7 +324,7 @@ export default function LineupLab() {
           )}
           <section className="card">
             <h2><MetricTooltip id="wowy" label="On/Offs" /></h2>
-            <p className="muted">Pick one player and compare the club’s sample net, offense, and defense rating with that player on the floor and off it. Sample stint data.</p>
+            <p className="muted">Pick one player and compare the club’s net, offense, and defense rating with that player on the floor and off it.</p>
             <label className="season-select">
               <span>Player</span>
               <select aria-label="On/Offs player" value={data.wowy?.id ?? ""} onChange={(event) => write({ wowy: event.target.value })}>
@@ -366,7 +346,7 @@ export default function LineupLab() {
             )}
           </section>
           <section className="panel">
-            <div className="section-label"><span>Top lineups</span><span>Sample stint data</span></div>
+            <div className="section-label"><span>Top lineups</span><span>Shared minutes</span></div>
             <div className="toolbar">
               <label className="season-select">
                 <span>Lineup size</span>
@@ -406,7 +386,7 @@ export default function LineupLab() {
             </div>
             <div className="tablewrap">
               <table>
-                <caption>Top sample lineups by net rating. Sample is the total minutes that lineup shared on the floor.</caption>
+                <caption>Top lineups by net rating. Sample is the total minutes that lineup shared on the floor.</caption>
                 <thead>
                   <tr>
                     <th className="left">Lineup</th>
@@ -419,7 +399,7 @@ export default function LineupLab() {
                 </thead>
                 <tbody>
                   {data.topLineups.length === 0 && (
-                    <tr><td className="left" colSpan={6}>No sample lineups meet this minute floor.</td></tr>
+                    <tr><td className="left" colSpan={6}>No lineups meet this minute floor.</td></tr>
                   )}
                   {data.topLineups.map((row) => (
                     <tr key={row.names.join("-")}>
@@ -466,31 +446,7 @@ function columns(tab: Tab): Array<{ key: keyof LineupRates; label: string; signe
       { key: "oEfg", label: "OFF eFG%", pct: true },
       { key: "oTov", label: "OFF TOV%", pct: true },
       { key: "oOreb", label: "OFF OREB%", pct: true },
-      { key: "oFtr", label: "OFF FTR", pct: true },
-      { key: "dEfg", label: "DEF eFG%", pct: true },
-      { key: "dTov", label: "DEF TOV%", pct: true },
-      { key: "dOreb", label: "DEF OREB%", pct: true },
-      { key: "dFtr", label: "DEF FTR", pct: true },
-    ];
-  }
-  if (tab === "Shot Profile") {
-    return [
-      { key: "rimFreq", label: "Rim freq", pct: true },
-      { key: "rimFg", label: "Rim FG%", pct: true },
-      { key: "midFreq", label: "Mid freq", pct: true },
-      { key: "midFg", label: "Mid FG%", pct: true },
-      { key: "c3Freq", label: "C3 freq", pct: true },
-      { key: "c3Fg", label: "C3 FG%", pct: true },
-      { key: "ab3Freq", label: "AB3 freq", pct: true },
-      { key: "ab3Fg", label: "AB3 FG%", pct: true },
-      { key: "oppRimFreq", label: "Opp rim freq", pct: true },
-      { key: "oppRimFg", label: "Opp rim FG%", pct: true },
-      { key: "oppMidFreq", label: "Opp mid freq", pct: true },
-      { key: "oppMidFg", label: "Opp mid FG%", pct: true },
-      { key: "oppC3Freq", label: "Opp C3 freq", pct: true },
-      { key: "oppC3Fg", label: "Opp C3 FG%", pct: true },
-      { key: "oppAb3Freq", label: "Opp AB3 freq", pct: true },
-      { key: "oppAb3Fg", label: "Opp AB3 FG%", pct: true },
+      { key: "dOreb", label: "DEF DREB%", pct: true },
     ];
   }
   return [
@@ -525,6 +481,7 @@ function ComboRow({ combo, tab, active, onSelect }: { combo: LineupCombo; tab: T
 }
 
 function formatRate(value: number, column: { signed?: boolean; pct?: boolean; key: string }): string {
+  if (!Number.isFinite(value)) return "—";
   if (column.key === "poss") return String(Math.round(value));
   if (column.signed) return signed(value);
   if (column.pct) return `${value.toFixed(1)}%`;
@@ -543,10 +500,10 @@ const CHIP_IDS: Record<string, string> = {
 function RateChips({ rates }: { rates: LineupRates }) {
   const chips = [
     ["NET RTG", signed(rates.net)],
-    ["OFF RTG", rates.off.toFixed(1)],
-    ["DEF RTG", rates.def.toFixed(1)],
-    ["PACE", rates.pace.toFixed(1)],
-    ["eFG%", `${rates.efg.toFixed(1)}%`],
+    ["OFF RTG", Number.isFinite(rates.off) ? rates.off.toFixed(1) : "—"],
+    ["DEF RTG", Number.isFinite(rates.def) ? rates.def.toFixed(1) : "—"],
+    ["PACE", Number.isFinite(rates.pace) ? rates.pace.toFixed(1) : "—"],
+    ["eFG%", Number.isFinite(rates.efg) ? `${rates.efg.toFixed(1)}%` : "—"],
     ["POSS", String(rates.poss)],
   ];
   return (

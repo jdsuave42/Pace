@@ -1,9 +1,9 @@
-import { cacheGet, cacheSet, takeUpstreamSlot, TTL } from "./cache";
-import type { SeasonSplit } from "./season";
+import { cacheGet, cacheSet, dedupe, TTL, waitForUpstreamSlot } from "./cache";
+import { NBA_DESK_SEASON, type SeasonSplit } from "./season";
 
 /**
- * Server-side BALLDONTLIE GOAT drop-in map.
- * The desk stays on sample data until BALLDONTLIE_TIER=goat.
+ * Server-side BALLDONTLIE GOAT client.
+ * Live reads turn on whenever BALLDONTLIE_API_KEY is set.
  * The API key is read only on the server and is never sent to the browser.
  */
 export const GOAT_ENDPOINTS = {
@@ -13,6 +13,13 @@ export const GOAT_ENDPOINTS = {
   shotDefense: "/nba/v1/stats/defense",
   shootingSplits: "/nba/v1/stats/shooting",
   lineups: "/nba/v1/lineups",
+  lineupStats: "/nba/v1/lineup_stats",
+  games: "/v1/games",
+  teams: "/v1/teams",
+  stats: "/v1/stats",
+  plays: "/v1/plays",
+  standings: "/v1/standings",
+  activePlayers: "/v1/players/active",
 } as const;
 
 export type GoatCategory =
@@ -21,85 +28,179 @@ export type GoatCategory =
   | "defense"
   | "shooting"
   | "playtype"
-  | "hustle";
+  | "hustle"
+  | "shotdashboard";
+
+type PageBody = {
+  data?: unknown[];
+  meta?: { next_cursor?: number | null };
+};
+
+export function apiKey(): string {
+  return process.env.BALLDONTLIE_API_KEY?.trim() ?? "";
+}
 
 export function goatEnabled(): boolean {
-  return process.env.BALLDONTLIE_TIER?.trim().toLowerCase() === "goat" && Boolean(process.env.BALLDONTLIE_API_KEY?.trim());
+  return apiKey() !== "";
 }
 
 export function goatSeasonType(split: SeasonSplit): "regular" | "playoffs" {
   return split === "ps" ? "playoffs" : "regular";
 }
 
-async function goatGet(path: string): Promise<unknown | null> {
+export async function goatGet<T>(path: string, ttlMs = TTL.averages): Promise<T | null> {
   if (!goatEnabled()) return null;
-  const key = process.env.BALLDONTLIE_API_KEY?.trim() ?? "";
-  if (!key || !takeUpstreamSlot()) return null;
-  const cached = cacheGet<unknown>(`goat:${path}`);
-  if (cached) return cached;
-  const res = await fetch(`https://api.balldontlie.io${path}`, {
-    headers: { Authorization: key },
-    cache: "no-store",
+  const cacheKey = `goat:${path}`;
+  const cached = cacheGet<T>(cacheKey);
+  if (cached !== undefined) return cached;
+  return dedupe(cacheKey, async () => {
+    const again = cacheGet<T>(cacheKey);
+    if (again !== undefined) return again;
+    const key = apiKey();
+    if (!key) return null;
+    if (!(await waitForUpstreamSlot())) return null;
+    const res = await fetch(`https://api.balldontlie.io${path}`, {
+      headers: { Authorization: key },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as T;
+    cacheSet(cacheKey, body, ttlMs);
+    return body;
   });
-  if (!res.ok) return null;
-  const body = await res.json();
-  cacheSet(`goat:${path}`, body, TTL.averages);
-  return body;
 }
 
-export async function fetchGoatSeasonAverages(season: number, split: SeasonSplit, category: GoatCategory, type: string): Promise<unknown | null> {
+export async function goatPages(path: string, ttlMs = TTL.averages, maxPages = 20): Promise<unknown[] | null> {
+  const rows: unknown[] = [];
+  let cursor: number | null = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    const join = path.includes("?") ? "&" : "?";
+    const cursorQ: string = cursor ? `${join}cursor=${cursor}` : "";
+    const body: PageBody | null = await goatGet<PageBody>(`${path}${cursorQ}`, ttlMs);
+    if (!body) return page === 0 ? null : rows;
+    rows.push(...(body.data ?? []));
+    cursor = body.meta?.next_cursor ?? null;
+    if (!cursor) break;
+  }
+  return rows;
+}
+
+function seasonQuery(season: number, split: SeasonSplit, type?: string): string {
   const params = new URLSearchParams({
     season: String(season),
     season_type: goatSeasonType(split),
-    type,
     per_page: "100",
   });
-  return goatGet(`${GOAT_ENDPOINTS.seasonAverages}/${category}?${params}`);
+  if (type) params.set("type", type);
+  return params.toString();
 }
 
-export async function fetchGoatTeamSeasonAverages(season: number, split: SeasonSplit, category: GoatCategory, type: string): Promise<unknown | null> {
+export async function fetchGoatSeasonAverages(
+  season: number,
+  split: SeasonSplit,
+  category: GoatCategory,
+  type?: string,
+  playerIds?: number[],
+  ttlMs = TTL.averages,
+): Promise<unknown[] | null> {
+  const params = new URLSearchParams(seasonQuery(season, split, type));
+  for (const id of playerIds ?? []) params.append("player_ids[]", String(id));
+  return goatPages(`${GOAT_ENDPOINTS.seasonAverages}/${category}?${params}`, ttlMs);
+}
+
+export async function fetchGoatTeamSeasonAverages(
+  season: number,
+  split: SeasonSplit,
+  category: GoatCategory,
+  type?: string,
+  ttlMs = TTL.averages,
+): Promise<unknown[] | null> {
+  return goatPages(`${GOAT_ENDPOINTS.teamSeasonAverages}/${category}?${seasonQuery(season, split, type)}`, ttlMs);
+}
+
+export async function fetchGoatGames(dates: string[]): Promise<unknown[] | null> {
+  const params = new URLSearchParams({ per_page: "100" });
+  for (const date of dates) params.append("dates[]", date);
+  return goatPages(`${GOAT_ENDPOINTS.games}?${params}`, TTL.games, 4);
+}
+
+export async function fetchGoatTeamGames(season: number, teamId: number, postseason: boolean): Promise<unknown[] | null> {
   const params = new URLSearchParams({
-    season: String(season),
+    per_page: "100",
+    postseason: postseason ? "true" : "false",
+  });
+  params.append("seasons[]", String(season));
+  params.append("team_ids[]", String(teamId));
+  return goatPages(`${GOAT_ENDPOINTS.games}?${params}`, TTL.averages, 6);
+}
+
+export async function fetchGoatBoxScore(gameId: number): Promise<unknown[] | null> {
+  const params = new URLSearchParams({ per_page: "100" });
+  params.append("game_ids[]", String(gameId));
+  return goatPages(`${GOAT_ENDPOINTS.stats}?${params}`, TTL.box, 4);
+}
+
+export async function fetchGoatLineupStats(gameIds: number[], teamId?: number): Promise<unknown[] | null> {
+  if (!gameIds.length) return [];
+  const params = new URLSearchParams({ per_page: "100" });
+  for (const id of gameIds) params.append("game_ids[]", String(id));
+  if (teamId) params.append("team_ids[]", String(teamId));
+  return goatPages(`${GOAT_ENDPOINTS.lineupStats}?${params}`, TTL.lineups, 8);
+}
+
+export async function fetchGoatLineupStatsSeason(
+  season: number,
+  teamId: number,
+  split: SeasonSplit,
+): Promise<unknown[] | null> {
+  const params = new URLSearchParams({
+    per_page: "100",
     season_type: goatSeasonType(split),
-    type,
-    per_page: "100",
   });
-  return goatGet(`${GOAT_ENDPOINTS.teamSeasonAverages}/${category}?${params}`);
+  params.append("seasons[]", String(season));
+  params.append("team_ids[]", String(teamId));
+  return goatPages(`${GOAT_ENDPOINTS.lineupStats}?${params}`, season < NBA_DESK_SEASON ? TTL.history : TTL.lineups, 24);
 }
 
-export async function fetchGoatAdvancedV2(season: number, split: SeasonSplit): Promise<unknown | null> {
+export async function fetchGoatPlays(gameId: number): Promise<unknown[] | null> {
+  return goatPages(`${GOAT_ENDPOINTS.plays}?game_id=${gameId}&per_page=100`, TTL.plays, 12);
+}
+
+export async function fetchGoatGameLineups(gameIds: number[]): Promise<unknown[] | null> {
+  if (!gameIds.length) return [];
+  const params = new URLSearchParams({ per_page: "100" });
+  for (const id of gameIds.slice(0, 25)) params.append("game_ids[]", String(id));
+  return goatPages(`${GOAT_ENDPOINTS.lineups}?${params}`, TTL.lineups, 6);
+}
+
+export async function fetchGoatStandings(season: number): Promise<unknown[] | null> {
+  const body = await goatGet<PageBody>(`${GOAT_ENDPOINTS.standings}?season=${season}`, TTL.averages);
+  return body?.data ?? null;
+}
+
+export async function fetchGoatTeams(): Promise<unknown[] | null> {
+  const body = await goatGet<PageBody>(`${GOAT_ENDPOINTS.teams}?per_page=100`, TTL.directory);
+  return body?.data ?? null;
+}
+
+export async function fetchGoatActivePlayers(): Promise<unknown[] | null> {
+  return goatPages(`${GOAT_ENDPOINTS.activePlayers}?per_page=100`, TTL.directory, 8);
+}
+
+export async function fetchGoatAdvancedV2(season: number, split: SeasonSplit): Promise<unknown[] | null> {
   const params = new URLSearchParams({
-    "seasons[]": String(season),
     season_type: goatSeasonType(split),
     period: "0",
     per_page: "100",
   });
-  return goatGet(`${GOAT_ENDPOINTS.advancedV2}?${params}`);
+  params.append("seasons[]", String(season));
+  return goatPages(`${GOAT_ENDPOINTS.advancedV2}?${params}`, TTL.averages, 20);
 }
 
-export async function fetchGoatShotDefense(season: number, split: SeasonSplit): Promise<unknown | null> {
-  const params = new URLSearchParams({
-    season: String(season),
-    season_type: goatSeasonType(split),
-    type: "overall",
-    per_page: "100",
-  });
-  return goatGet(`${GOAT_ENDPOINTS.shotDefense}?${params}`);
+export async function fetchGoatShotDefense(season: number, split: SeasonSplit): Promise<unknown[] | null> {
+  return fetchGoatSeasonAverages(season, split, "defense", "overall");
 }
 
-export async function fetchGoatGameLineups(gameIds: number[]): Promise<unknown | null> {
-  if (!gameIds.length) return null;
-  const params = new URLSearchParams({ per_page: "100" });
-  for (const id of gameIds.slice(0, 25)) params.append("game_ids[]", String(id));
-  return goatGet(`${GOAT_ENDPOINTS.lineups}?${params}`);
-}
-
-export async function fetchGoatShootingSplits(season: number, split: SeasonSplit): Promise<unknown | null> {
-  const params = new URLSearchParams({
-    season: String(season),
-    season_type: goatSeasonType(split),
-    type: "defender_distance",
-    per_page: "100",
-  });
-  return goatGet(`${GOAT_ENDPOINTS.shootingSplits}?${params}`);
+export async function fetchGoatShootingSplits(season: number, split: SeasonSplit): Promise<unknown[] | null> {
+  return fetchGoatSeasonAverages(season, split, "shooting", "by_zone");
 }

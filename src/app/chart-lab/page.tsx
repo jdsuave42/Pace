@@ -5,6 +5,7 @@ import ScatterPlot from "@/components/ScatterPlot";
 import { useSport } from "@/components/AppShell";
 import type { AnalyticsPayload, MlbRole } from "@/lib/types";
 import MetricTooltip from "@/components/MetricTooltip";
+import LastUpdated from "@/components/LastUpdated";
 
 export default function ChartLabPage() {
   const [sport] = useSport();
@@ -33,7 +34,7 @@ export default function ChartLabPage() {
     [data, team],
   );
   const chartMetrics = data?.rateMetrics ?? data?.metrics ?? [];
-  const sampleAxis = chartMetrics.some((metric) => metric.sample && (metric.key === xKey || metric.key === yKey));
+  const sampleAxis = data?.mode === "sample" && chartMetrics.some((metric) => metric.sample && (metric.key === xKey || metric.key === yKey));
 
   return (
     <main>
@@ -43,7 +44,12 @@ export default function ChartLabPage() {
           <h1>Chart Lab</h1>
           <p>Plot any two rate or efficiency figures on a light almanac canvas, with league-average crosshairs.</p>
         </div>
-        {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
+        {data && (
+          <div>
+            <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>
+            <LastUpdated at={data.updatedAt} />
+          </div>
+        )}
       </div>
       {sampleAxis && <p className="sample-badge">Sample Tracking & Impact Dataset · a selected axis is an illustrative tracking or impact figure</p>}
       <div className="toolbar">
@@ -60,10 +66,10 @@ export default function ChartLabPage() {
         {data && (
           <>
             <select value={xKey} onChange={(e) => setXKey(e.target.value)} aria-label="Horizontal axis">
-              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Across: {m.label}{m.sample ? " · Sample" : ""}</option>)}
+              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Across: {m.label}{m.sample && data?.mode === "sample" ? " · Sample" : ""}</option>)}
             </select>
             <select value={yKey} onChange={(e) => setYKey(e.target.value)} aria-label="Vertical axis">
-              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Up: {m.label}{m.sample ? " · Sample" : ""}</option>)}
+              {chartMetrics.map((m) => <option key={m.key} value={m.key}>Up: {m.label}{m.sample && data?.mode === "sample" ? " · Sample" : ""}</option>)}
             </select>
             {sport === "nba" && (
               <>

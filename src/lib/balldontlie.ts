@@ -1,4 +1,7 @@
-import { cacheGet, cacheSet, takeUpstreamSlot, TTL } from "./cache";
+import { cacheGet, cacheSet, TTL, waitForUpstreamSlot } from "./cache";
+import { goatEnabled } from "./nba-goat";
+import { isFinalGame } from "./nba-goat-map";
+import { cachedUpdatedAt, ensureFreshness } from "./nba-refresh";
 import type { NbaGame, NbaRaw, NbaTeam } from "./types";
 import sample from "@/data/nba-sample.json";
 
@@ -17,6 +20,8 @@ type BdlGame = {
   id: number;
   date: string;
   status: string;
+  status_state?: string;
+  postponed?: boolean;
   period: number;
   time: string;
   home_team_score: number;
@@ -44,7 +49,7 @@ export function keyConfigured(): boolean {
 async function bdlGet<T>(path: string): Promise<{ ok: true; data: T } | { ok: false; status: number }> {
   const key = apiKey();
   if (!key) return { ok: false, status: 0 };
-  if (!takeUpstreamSlot()) return { ok: false, status: 429 };
+  if (!(await waitForUpstreamSlot())) return { ok: false, status: 429 };
   const res = await fetch(`${BASE}${path}`, {
     headers: { Authorization: key },
     cache: "no-store",
@@ -90,32 +95,33 @@ export async function getTeams(): Promise<{ teams: NbaTeam[]; live: boolean }> {
   return payload;
 }
 
-export async function getGames(date: string): Promise<{ games: NbaGame[]; live: boolean; note: string }> {
+export async function getGames(date: string): Promise<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }> {
+  if (goatEnabled()) await ensureFreshness();
   const key = `games:${date}`;
-  const cached = cacheGet<{ games: NbaGame[]; live: boolean; note: string }>(key);
-  if (cached) return cached;
+  const cached = cacheGet<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }>(key);
+  if (cached) return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
   if (!keyConfigured()) {
     return {
       games: sampleGames(date),
       live: false,
-      note: "Sample scoreboard. Add a BALLDONTLIE API key to load live games.",
+      note: "Sample scoreboard. Live games load when the BALLDONTLIE key is available on the server.",
     };
   }
   const res = await bdlGet<{ data: BdlGame[] }>(`/games?dates[]=${encodeURIComponent(date)}&per_page=100`);
   if (!res.ok) {
     return {
-      games: sampleGames(date),
+      games: [],
       live: false,
       note:
         res.status === 429
-          ? "Live requests are paused to stay within the free-tier rate limit. Showing the sample scoreboard."
-          : "Live games are unavailable right now. Showing the sample scoreboard.",
+          ? "Live requests are paused briefly to stay within the GOAT rate limit. Sample scores are not substituted."
+          : "Live games are unavailable right now. Sample scores are not substituted.",
     };
   }
   const games = res.data.data.map((g) => ({
     id: String(g.id),
     date: g.date,
-    status: g.status,
+    status: isFinalGame(g) ? "Final" : g.status,
     period: g.period,
     time: g.time,
     homeAbbr: g.home_team.abbreviation,
@@ -125,7 +131,12 @@ export async function getGames(date: string): Promise<{ games: NbaGame[]; live: 
     awayName: g.visitor_team.full_name,
     awayScore: g.visitor_team_score,
   }));
-  const payload = { games, live: true, note: "Live games from the BALLDONTLIE API, cached for 10 minutes." };
+  const payload = {
+    games,
+    live: true,
+    note: "Live games from the BALLDONTLIE API, checked every few minutes.",
+    updatedAt: cachedUpdatedAt() || new Date().toISOString(),
+  };
   cacheSet(key, payload, TTL.games);
   return payload;
 }
@@ -215,7 +226,7 @@ async function fetchSeasonPage(
   cursor: number | null,
 ): Promise<{ ok: true; rows: SeasonRow[]; next: number | null } | { ok: false }> {
   const key = apiKey();
-  if (!key || !takeUpstreamSlot()) return { ok: false };
+  if (!key || !(await waitForUpstreamSlot())) return { ok: false };
   const cursorQ = cursor ? `&cursor=${cursor}` : "";
   const url = `https://api.balldontlie.io/nba/v1/season_averages/general?season=${season}&season_type=regular&type=base&per_page=100${cursorQ}`;
   const res = await fetch(url, { headers: { Authorization: key }, cache: "no-store" });

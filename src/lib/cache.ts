@@ -3,11 +3,17 @@ type Entry<T> = { value: T; expires: number };
 const store = globalThis as unknown as {
   ppCache?: Map<string, Entry<unknown>>;
   ppHits?: number[];
+  ppInflight?: Map<string, Promise<unknown>>;
 };
 
 function cacheMap(): Map<string, Entry<unknown>> {
   store.ppCache ??= new Map();
   return store.ppCache;
+}
+
+function inflightMap(): Map<string, Promise<unknown>> {
+  store.ppInflight ??= new Map();
+  return store.ppInflight;
 }
 
 export function cacheGet<T>(key: string): T | undefined {
@@ -24,8 +30,20 @@ export function cacheSet<T>(key: string, value: T, ttlMs: number): void {
   cacheMap().set(key, { value, expires: Date.now() + ttlMs });
 }
 
-/** Stay under the free-tier ceiling of 5 upstream requests per minute. */
-export function takeUpstreamSlot(maxPerMin = 4): boolean {
+export function cacheDelete(key: string): void {
+  cacheMap().delete(key);
+}
+
+export function cacheDeletePrefix(prefix: string): void {
+  for (const key of cacheMap().keys()) {
+    if (key.startsWith(prefix)) cacheMap().delete(key);
+  }
+}
+
+/** Stay under BALLDONTLIE GOAT's 600 requests per minute. */
+export const GOAT_MAX_PER_MIN = 540;
+
+export function takeUpstreamSlot(maxPerMin = GOAT_MAX_PER_MIN): boolean {
   const now = Date.now();
   store.ppHits = (store.ppHits ?? []).filter((t) => now - t < 60_000);
   if (store.ppHits.length >= maxPerMin) return false;
@@ -33,8 +51,32 @@ export function takeUpstreamSlot(maxPerMin = 4): boolean {
   return true;
 }
 
+export async function waitForUpstreamSlot(maxWaitMs = 12_000): Promise<boolean> {
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    if (takeUpstreamSlot()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return false;
+}
+
+/** Share one in-flight promise so public traffic never double-fetches the same key. */
+export function dedupe<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const pending = inflightMap().get(key);
+  if (pending) return pending as Promise<T>;
+  const next = work().finally(() => {
+    inflightMap().delete(key);
+  });
+  inflightMap().set(key, next);
+  return next;
+}
+
 export const TTL = {
-  games: 10 * 60 * 1000,
+  games: 150 * 1000,
   directory: 24 * 60 * 60 * 1000,
   averages: 6 * 60 * 60 * 1000,
+  lineups: 6 * 60 * 60 * 1000,
+  plays: 6 * 60 * 60 * 1000,
+  box: 6 * 60 * 60 * 1000,
+  history: 7 * 24 * 60 * 60 * 1000,
 };

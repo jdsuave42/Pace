@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { metricEntry } from "@/lib/metricGlossary";
+import { useDeskMode } from "@/components/DeskMode";
 
 type TipState = {
   top: number;
@@ -32,6 +33,7 @@ export default function MetricTooltip({
   compact?: boolean;
 }) {
   const entry = metricEntry(id);
+  const { live } = useDeskMode();
   const text = label ?? entry?.abbr ?? entry?.name ?? id;
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -118,7 +120,7 @@ export default function MetricTooltip({
           <strong>{entry.abbr && entry.abbr !== entry.name ? `${entry.name} · ${entry.abbr}` : entry.name}</strong>
           <p>{entry.explanation}</p>
           {entry.formula ? <code>{entry.formula}</code> : null}
-          {entry.sample ? <span className="metric-tip-sample">Sample</span> : null}
+          {entry.sample && !live ? <span className="metric-tip-sample">Sample</span> : null}
         </div>,
         document.body,
       )

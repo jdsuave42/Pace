@@ -7,6 +7,7 @@ import type { TeamPower } from "@/lib/nba-power";
 import type { AnalyticsPayload, NbaGame, PlayerRow } from "@/lib/types";
 import MetricTooltip from "@/components/MetricTooltip";
 import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
+import LastUpdated from "@/components/LastUpdated";
 
 function shift(date: string, days: number): string {
   const d = new Date(`${date}T12:00:00Z`);
@@ -31,14 +32,16 @@ function Matchups() {
   const [selected, setSelected] = useState(search.get("game") ?? "");
   const [teams, setTeams] = useState<TeamPower[]>([]);
   const [players, setPlayers] = useState<PlayerRow[]>([]);
+  const [updatedAt, setUpdatedAt] = useState<string | undefined>();
 
   useEffect(() => {
     fetch(`/api/games?date=${date}`)
       .then((r) => r.json())
-      .then((payload: { games: NbaGame[]; live: boolean; note: string }) => {
+      .then((payload: { games: NbaGame[]; live: boolean; note: string; updatedAt?: string }) => {
         setGames(payload.games);
         setLive(payload.live);
         setNote(payload.note);
+        setUpdatedAt(payload.updatedAt);
         setSelected((current) => current || payload.games[0]?.id || "");
       });
   }, [date]);
@@ -60,9 +63,12 @@ function Matchups() {
         <div>
           <p className="kicker">Hardwood desk</p>
           <h1>Games & Matchups</h1>
-          <p>Read the slate, then open a matchup preview with sample power ratings and player rates.</p>
+          <p>Read the slate, then open a matchup preview with power ratings and player rates.</p>
         </div>
-        <span className={`statusline ${live ? "live" : "sample"}`}>{live ? "Live BALLDONTLIE API" : "Sample scoreboard · BALLDONTLIE-ready"}</span>
+        <div>
+          <span className={`statusline ${live ? "live" : "sample"}`}>{live ? "Live BALLDONTLIE API" : "Sample scoreboard · BALLDONTLIE-ready"}</span>
+          <LastUpdated at={updatedAt} />
+        </div>
       </div>
       <div className="toolbar">
         <button type="button" className="btn" onClick={() => setDate((d) => shift(d, -1))}>Previous night</button>
@@ -84,7 +90,7 @@ function Matchups() {
         <section className="card matchup">
           <p className="kicker">Matchup preview</p>
           <h2>{away.abbr} at {home.abbr}</h2>
-          <p>Sample edge: {away.net === home.net ? "the clubs are level on sample net rating." : `${(away.net > home.net ? away : home).name} holds the better sample net rating by ${Math.abs(away.net - home.net).toFixed(1)}.` } This is an estimate from sample ratings, not a prediction of the final score.</p>
+          <p>{live ? "Net-rating edge" : "Sample edge"}: {away.net === home.net ? "the clubs are level on net rating." : `${(away.net > home.net ? away : home).name} holds the better net rating by ${Math.abs(away.net - home.net).toFixed(1)}.` } This is a rating comparison, not a prediction of the final score.</p>
           <div className="tablewrap">
             <table>
               <thead><tr><th className="left">Figure</th><th>{away.abbr}</th><th>{home.abbr}</th></tr></thead>
@@ -101,8 +107,8 @@ function Matchups() {
                 ] as const).map(([label, key]) => (
                   <tr key={key}>
                     <td className="left"><MetricTooltip id={TEAM_METRIC_IDS[key] ?? key} label={label} /></td>
-                    <td className="stat">{away[key].toFixed(1)} <small className="rank-inline">{away.ranks[key]}</small></td>
-                    <td className="stat">{home[key].toFixed(1)} <small className="rank-inline">{home.ranks[key]}</small></td>
+                    <td className="stat">{Number.isFinite(away[key]) ? away[key].toFixed(1) : "—"} <small className="rank-inline">{away.ranks[key] || "—"}</small></td>
+                    <td className="stat">{Number.isFinite(home[key]) ? home[key].toFixed(1) : "—"} <small className="rank-inline">{home.ranks[key] || "—"}</small></td>
                   </tr>
                 ))}
               </tbody>

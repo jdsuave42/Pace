@@ -65,6 +65,7 @@ export type AnalyticsPayload = {
   profileMetrics?: MetricDef[];
   players: PlayerRow[];
   league: Record<string, number>;
+  updatedAt?: string;
 };
 
 export type NbaTeam = {
@@ -97,4 +98,5 @@ export type StatusPayload = {
   seasonAverages: "unavailable" | "live" | "unchecked";
   mlbSeason: number;
   cache: { gamesTtlSec: number; directoryTtlSec: number; maxUpstreamPerMin: number };
+  updatedAt?: string;
 };

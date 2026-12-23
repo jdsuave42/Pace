@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { glossaryPage } from "@/lib/glossaryPage";
 import type { GlossaryDesk } from "@/lib/glossary";
+import { useDeskMode } from "@/components/DeskMode";
 
 export default function GlossaryView() {
   const [desk, setDesk] = useState<GlossaryDesk>("nba");
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("all");
   const book = glossaryPage(desk);
+  const { live } = useDeskMode();
 
   useEffect(() => {
     const hash = window.location.hash.replace("#", "");
@@ -84,7 +86,7 @@ export default function GlossaryView() {
                     <article className="glossary-term" id={term.id} key={term.id}>
                       <h3>{term.term}</h3>
                       <p className="term-meta">
-                        {term.sample ? "Sample figure on this desk." : term.scored ? "Used on this desk when the figure is shown." : "Reference term. This desk does not invent a player value for it."}
+                        {term.sample && !live ? "Sample figure on this desk." : term.scored ? "Used on this desk when the figure is shown." : "Reference term. This desk does not invent a player value for it."}
                       </p>
                       <p>{term.definition}</p>
                       {term.formula ? <code className="glossary-formula">{term.formula}</code> : null}

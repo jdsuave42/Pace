@@ -11,17 +11,15 @@ import { percentileOrdinal, percentileTier } from "@/lib/percentile";
 import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
 import type { SeasonSplit } from "@/lib/season";
 import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
+import LastUpdated from "@/components/LastUpdated";
 
 const IMPACT = ["boxOff", "boxDef", "boxNet"];
-const LINEUP = ["oSwing", "dSwing", "netSwing"];
-const OFFENSE = ["oTs", "oTov", "oReb"];
-const DEFENSE = ["dTs", "dTov", "dReb"];
-const SCORING = ["fga36", "rts", "stovPct", "tpar", "fg3Pct", "ftr"];
-const GLASS_OFF = ["ownMiss", "teamMiss"];
-const PLAYMAKING = ["potAst36", "astEfg", "passTov", "onBall", "pa1m", "rimAst36"];
-const CONTESTING = ["dfga36", "dfgDiff", "foulPct", "rimDfga36", "rimDiff"];
+const SCORING = ["fga36", "rts", "tpar", "fg3Pct", "ftr"];
+const GLASS_OFF = ["orebPct", "reb36"];
+const PLAYMAKING = ["potAst36", "astPct", "onBall", "pa1m", "astTo"];
+const CONTESTING = ["dfga36", "dfgDiff", "rimDfga36", "rimDiff"];
 const GLASS_DEF = ["drbPct", "lballs36"];
-const DPLAY = ["stl36", "offFouls36", "blk36", "stopPct", "rFtov", "defl36"];
+const DPLAY = ["stl36", "blk36", "stocks36", "defl36"];
 const PLAYTYPES = [
   { name: "CREATION", freq: "creationFreq", rts: "creationRts", glossaryId: "creation-playtypes" },
   { name: "SPACING", freq: "spacingFreq", rts: "spacingRts", glossaryId: "spacer" },
@@ -68,6 +66,7 @@ export default function NbaScoutCard({
   const peers = data.players.filter((row) => row.pos === player.pos && row.appeared !== false).length;
   const appeared = player.appeared !== false;
   const field = data.players.filter((row) => row.appeared !== false);
+  const live = data.mode === "live";
 
   function metric(key: string): MetricDef {
     return metrics.get(key) ?? { key, label: key, digits: 1, kind: "num", higherBetter: true };
@@ -103,7 +102,8 @@ export default function NbaScoutCard({
           onSeason={onSeason}
           onSplit={onSplit}
         />
-        <span className="sample-note">Sample data</span>
+        <span className="sample-note">{live ? data.modeLabel : "Sample data"}</span>
+        <LastUpdated at={data.updatedAt} />
         {appeared && (
           <div className="desk" role="group" aria-label="Percentile comparison group">
             <button type="button" className={scope === "league" ? "on" : ""} aria-pressed={scope === "league"} onClick={() => setScope("league")}>League %ile</button>
@@ -123,28 +123,28 @@ export default function NbaScoutCard({
         <div className="scout-row two">
           <PercentGroup title="Scoring" keys={["ts", "pts36", "efg", "ftr"]} metric={metric} player={player} scope={scope} />
           <PercentGroup title="Playmaking" keys={["ast36", "astTo", "tovPct", "tovEcon"]} metric={metric} player={player} scope={scope} />
-          <PercentGroup title="Rebounding" keys={["reb36", "drbPct"]} metric={metric} player={player} scope={scope} />
+          <PercentGroup title="Rebounding" keys={["reb36", "drbPct", "orebPct"]} metric={metric} player={player} scope={scope} />
           <PercentGroup title="Defense" keys={["stl36", "blk36", "stocks36"]} metric={metric} player={player} scope={scope} />
         </div>
       </section>
       <section className="card scout-panel">
-          <PanelHead title="Six-factor splits" sample />
+          <PanelHead title="Six-factor splits" />
           <div className="factor-grid">
             {[
               ["efg", "Shot making", showMetric(metric("efg"), player.values.efg ?? 0)],
               ["ballSecurity", "Ball security", `${((player.values.tovEcon ?? (1 - (player.values.tovPct ?? 0))) * 100).toFixed(1)}%`],
-              ["ownMiss", "Offensive glass", showMetric(metric("ownMiss"), player.values.ownMiss ?? player.values.teamMiss ?? 0)],
+              ["orebPct", "Offensive glass", showMetric(metric("orebPct"), player.values.orebPct)],
               ["ftr", "Free throws", showMetric(metric("ftr"), player.values.ftr ?? 0)],
-              ["rimPressure", "Rim pressure", (50 + (player.values.rimDiff ?? 0) * 100).toFixed(1)],
-              ["drbPct", "Defensive glass", showMetric(metric("drbPct"), player.values.drbPct ?? 0)],
+              ["rimPressure", "Rim pressure", player.values.rimDiff == null ? "—" : (50 + player.values.rimDiff * 100).toFixed(1)],
+              ["drbPct", "Defensive glass", showMetric(metric("drbPct"), player.values.drbPct)],
             ].map(([id, label, value]) => (
               <div key={id}><span className="muted"><MetricTooltip id={id} label={label} /></span><strong>{value}</strong></div>
             ))}
           </div>
-          <PanelHead title="Shot profile" sample />
-          <p><MetricTooltip id="tpar" label="Three-point rate" /> {showMetric(metric("tpar"), player.values.tpar ?? 0)}. <MetricTooltip id="rimDiff" label="Rim difference" /> {showMetric(metric("rimDiff"), player.values.rimDiff ?? 0)}. These shot-location figures are sample tracking.</p>
-          <PanelHead title="On/off and recent form" sample />
-          <p><MetricTooltip id="onOff" label="On/off" /> sample net swing <MetricTooltip id="netSwing" label="NET SWING" /> {showMetric(metric("netSwing"), player.values.netSwing ?? 0)}. Recent form versus the season line is a sample last-games read: <MetricTooltip id="ts" label="shooting efficiency" /> {showMetric(metric("ts"), (player.values.ts ?? 0) + ((player.id.length % 5) - 2) * 0.004)} against a season mark of {showMetric(metric("ts"), player.values.ts ?? 0)}.</p>
+          <PanelHead title="Shot profile" />
+          <p><MetricTooltip id="tpar" label="Three-point rate" /> {showMetric(metric("tpar"), player.values.tpar ?? 0)}. <MetricTooltip id="rimDiff" label="Rim difference" /> {showMetric(metric("rimDiff"), player.values.rimDiff)}. Rim difference appears only when BALLDONTLIE GOAT returns shot-defense figures.</p>
+          <PanelHead title="On/off" />
+          <p><MetricTooltip id="onOff" label="On/off" /> Open <Link href={`/nba/lineups?team=${player.team}&wowy=${player.id}`}>NBA Lineup Data</Link> for On/Offs built from BALLDONTLIE GOAT lineup rows. A dash on this card means a tracking or advanced figure was not returned.</p>
         </section>
       <p className="muted scout-scope">
         {scope === "league"
@@ -154,43 +154,35 @@ export default function NbaScoutCard({
       </p>
 
       <div className="scout-row two">
-        <Panel title="Box impact" sample keys={IMPACT} metric={metric} player={player} scope={scope} />
-        <Panel title="Lineup impact" sample keys={LINEUP} metric={metric} player={player} scope={scope} />
+        <Panel title="Ratings" keys={IMPACT} metric={metric} player={player} scope={scope} />
+        <Panel title="Usage" keys={["usgPct", "astPct", "onBall"]} metric={metric} player={player} scope={scope} />
       </div>
-
-      <section className="card scout-panel">
-        <PanelHead title="Offense vs. defense channels" sample />
-        <div className="channel-split">
-          <ChannelColumn title="Offense" keys={OFFENSE} metric={metric} player={player} scope={scope} />
-          <ChannelColumn title="Defense" keys={DEFENSE} metric={metric} player={player} scope={scope} />
-        </div>
-      </section>
 
       <div className="scout-row three">
-        <Panel title="Scoring" keys={SCORING} metric={metric} player={player} scope={scope} note="sTOV% is sample" />
-        <Panel title="Off. glass" sample keys={GLASS_OFF} metric={metric} player={player} scope={scope} />
-        <Panel title="Playmaking" sample keys={PLAYMAKING} metric={metric} player={player} scope={scope} />
+        <Panel title="Scoring" keys={SCORING} metric={metric} player={player} scope={scope} />
+        <Panel title="Off. glass" keys={GLASS_OFF} metric={metric} player={player} scope={scope} />
+        <Panel title="Playmaking" keys={PLAYMAKING} metric={metric} player={player} scope={scope} />
       </div>
 
       <section className="card scout-panel">
-        <PanelHead title="Playtype profile" sample />
+        <PanelHead title="Playtype profile" />
         <div className="playtype-head" aria-hidden="true">
           <span>FREQ</span>
           <span>Playtype</span>
           <MetricTooltip id="rts" label="rTS%" />
         </div>
         {PLAYTYPES.map((play) => {
-          const freq = player.values[play.freq] ?? 0;
-          const rts = player.values[play.rts] ?? 0;
-          const width = Math.min(50, (Math.abs(rts) / 0.08) * 50);
-          const side = Math.abs(rts) < 0.005 ? "neutral" : rts > 0 ? "pos" : "neg";
+          const freq = player.values[play.freq];
+          const rts = player.values[play.rts];
+          const width = Math.min(50, (Math.abs(rts ?? 0) / 0.08) * 50);
+          const side = rts == null || Math.abs(rts) < 0.005 ? "neutral" : rts > 0 ? "pos" : "neg";
           return (
             <div
               className="playtype-row"
               key={play.name}
               aria-label={`${play.name} frequency ${showMetric(metric(play.freq), freq)}, relative true shooting ${showMetric(metric(play.rts), rts)}`}
             >
-              <div className="freq-track" aria-hidden="true"><i style={{ width: `${Math.max(4, freq * 100)}%` }} /></div>
+              <div className="freq-track" aria-hidden="true"><i style={{ width: `${Math.max(4, (freq ?? 0) * 100)}%` }} /></div>
               <div className="playtype-name">
                 <MetricTooltip id={play.freq} label={play.name} />
                 <span className="num">{showMetric(metric(play.freq), freq)}</span>
@@ -205,14 +197,16 @@ export default function NbaScoutCard({
       </section>
 
       <div className="scout-row three">
-        <Panel title="Contesting" sample keys={CONTESTING} metric={metric} player={player} scope={scope} />
-        <Panel title="Def. glass" sample keys={GLASS_DEF} metric={metric} player={player} scope={scope} />
-        <Panel title="D-Playmaking" keys={DPLAY} metric={metric} player={player} scope={scope} note="Sample tracking cells marked" />
+        <Panel title="Contesting" keys={CONTESTING} metric={metric} player={player} scope={scope} />
+        <Panel title="Def. glass" keys={GLASS_DEF} metric={metric} player={player} scope={scope} />
+        <Panel title="D-Playmaking" keys={DPLAY} metric={metric} player={player} scope={scope} />
       </div>
 
       <p className="muted scout-note">
         Computed rates such as FGA/36, rTS%, 3PR, 3P%, FTR, STL/36, and BLK/36 come from the player box line.
-        Panels marked Sample Tracking & Impact Dataset are illustrative Pace & Pitch figures, not official tracking or lineup data.
+        {live
+          ? " Advanced, tracking, play-type, defense, and hustle figures appear only when BALLDONTLIE GOAT returns them. A dash means that figure is unavailable."
+          : " Advanced and tracking figures stay blank until live BALLDONTLIE GOAT data loads. Box rates on this fallback board are computed from the labeled sample counting lines."}
       </p>
         </>
       )}
@@ -233,8 +227,8 @@ export default function NbaScoutCard({
                     const item = metric(key);
                     return (
                       <div key={key}>
-                        <div className="muted">{item.label}{item.sample ? " · Sample" : ""}</div>
-                        <strong className="num">{showMetric(item, player.values[key] ?? 0)}</strong>
+                        <div className="muted">{item.label}</div>
+                        <strong className="num">{showMetric(item, player.values[key])}</strong>
                       </div>
                     );
                   })}
@@ -274,7 +268,7 @@ function PercentGroup({
         return (
           <div className="scout-pct-row" key={key}>
             <MetricTooltip id={key} label={metric(key).label} />
-            <strong className="num">{showMetric(metric(key), player.values[key] ?? 0)}</strong>
+            <strong className="num">{showMetric(metric(key), player.values[key])}</strong>
             <div className="pct-track" aria-hidden="true"><i className={percentileTier(pct)} style={{ width: `${Math.max(4, pct)}%` }} /></div>
             <PercentileBadge value={pct} />
           </div>
@@ -284,11 +278,10 @@ function PercentGroup({
   );
 }
 
-function PanelHead({ title, sample, note }: { title: string; sample?: boolean; note?: string }) {
+function PanelHead({ title, note }: { title: string; note?: string }) {
   return (
     <div className="scout-panel-head">
       <h2>{title}</h2>
-      {sample && <span className="sample-badge">Sample Tracking & Impact Dataset</span>}
       {note && <span className="sample-badge">{note}</span>}
     </div>
   );
@@ -296,7 +289,6 @@ function PanelHead({ title, sample, note }: { title: string; sample?: boolean; n
 
 function Panel({
   title,
-  sample,
   note,
   keys,
   metric,
@@ -304,7 +296,6 @@ function Panel({
   scope,
 }: {
   title: string;
-  sample?: boolean;
   note?: string;
   keys: string[];
   metric: (key: string) => MetricDef;
@@ -313,7 +304,7 @@ function Panel({
 }) {
   return (
     <section className="card scout-panel">
-      <PanelHead title={title} sample={sample} note={note} />
+      <PanelHead title={title} note={note} />
       <div className="scout-cells">
         {keys.map((key) => (
           <StatCell key={key} metric={metric(key)} player={player} scope={scope} />
@@ -323,54 +314,17 @@ function Panel({
   );
 }
 
-function ChannelColumn({
-  title,
-  keys,
-  metric,
-  player,
-  scope,
-}: {
-  title: string;
-  keys: string[];
-  metric: (key: string) => MetricDef;
-  player: PlayerRow;
-  scope: "league" | "position";
-}) {
-  return (
-    <div>
-      <h3>{title}</h3>
-      {keys.map((key) => {
-        const item = metric(key);
-        const pct = pctOf(player, key, scope);
-        const filled = Math.max(1, Math.round(pct / 20));
-        return (
-          <div className="channel-row" key={key} aria-label={`${item.label} ${showMetric(item, player.values[key] ?? 0)}, ${percentileOrdinal(pct)} percentile`}>
-            <MetricTooltip id={item.key} label={item.label} />
-            <strong className="num">{showMetric(item, player.values[key] ?? 0)}</strong>
-            <span className="pips" aria-hidden="true">
-              {Array.from({ length: 5 }, (_, index) => <i key={index} className={index < filled ? percentileTier(pct) : ""} />)}
-            </span>
-            <PercentileBadge value={pct} />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 function StatCell({ metric, player, scope }: { metric: MetricDef; player: PlayerRow; scope: "league" | "position" }) {
-  const value = player.values[metric.key] ?? 0;
+  const value = player.values[metric.key];
   const pct = pctOf(player, metric.key, scope);
   return (
     <div className="scout-cell">
       <MetricTooltip id={metric.key} label={metric.label} />
-      {metric.sample ? <span className="cell-sample">Sample</span> : null}
       <strong className="num">{showMetric(metric, value)}</strong>
       <div className="pct-bar" aria-hidden="true"><i className={percentileTier(pct)} style={{ width: `${pct}%` }} /></div>
       <PercentileBadge value={pct} />
       <span className="visually-hidden">
         {metric.label} {showMetric(metric, value)}, {percentileOrdinal(pct)} {scope === "league" ? "league" : "positional"} percentile
-        {metric.sample ? ", sample tracking figure" : ", computed from the box line"}
       </span>
     </div>
   );

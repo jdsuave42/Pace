@@ -122,6 +122,24 @@ test("every displayed NBA metric has a glossary definition, formula when compute
   assert.equal(METRIC_GLOSSARY.length >= displayed.size, true);
 });
 
+test("displayed NBA metrics are not filled from a simulated tracking dataset", () => {
+  const blobs = [
+    source("src/lib/metrics.ts"),
+    source("src/components/NbaScoutCard.tsx"),
+    source("src/components/QueryLab.tsx"),
+    source("src/lib/nba-search.ts"),
+    source("src/lib/metricGlossary.ts"),
+    source("src/lib/glossary.ts"),
+  ].join("\n");
+  assert.equal(blobs.includes("nba-tracking"), false);
+  assert.equal(blobs.includes("sampleTracking"), false);
+  for (const key of ["stovPct", "ownMiss", "teamMiss", "rimAst36", "stopPct", "oSwing", "foulPct", "rFtov"]) {
+    assert.equal(blobs.includes(key), false, key);
+  }
+  assert.equal(source("src/components/LineupLab.tsx").includes("Shot Profile"), false);
+  assert.equal(source("src/components/LineupLab.tsx").includes("Opponent 3PT luck"), false);
+});
+
 test("Top Lineups Sample column renders shared minutes as a number", () => {
   const lineup = source("src/components/LineupLab.tsx");
   assert.match(lineup, /lineupSample/);

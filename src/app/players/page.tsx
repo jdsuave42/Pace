@@ -8,6 +8,7 @@ import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge"
 import MetricTooltip from "@/components/MetricTooltip";
 import { initials } from "@/lib/format";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
+import LastUpdated from "@/components/LastUpdated";
 
 const PCT = new Set(["ts", "efg", "tovPct", "ftr", "tpar"]);
 function formatRate(key: string, value: number): string {
@@ -21,6 +22,8 @@ export default function PlayersPage() {
   const [players, setPlayers] = useState<PlayerRow[]>([]);
   const [q, setQ] = useState("");
   const [note, setNote] = useState("");
+  const [live, setLive] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<string | undefined>();
 
   useEffect(() => {
     fetch("/api/analytics?sport=nba")
@@ -28,6 +31,8 @@ export default function PlayersPage() {
       .then((payload: AnalyticsPayload) => {
         setPlayers(payload.players);
         setNote(payload.modeLabel);
+        setLive(payload.mode === "live");
+        setUpdatedAt(payload.updatedAt);
       })
       .catch(() => setPlayers([]));
   }, [sport]);
@@ -47,7 +52,10 @@ export default function PlayersPage() {
           <h1>Players</h1>
           <p>Rate and efficiency board. Open a name for the scouting card. Marks are initials, not photographs.</p>
         </div>
-        <span className="statusline sample">{note || "Sample Analytics Dataset"}</span>
+        <div>
+          <span className={`statusline ${live ? "live" : "sample"}`}>{note || "Sample Analytics Dataset"}</span>
+          <LastUpdated at={updatedAt} />
+        </div>
       </div>
       <div className="toolbar">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a name" aria-label="Filter the player board" />

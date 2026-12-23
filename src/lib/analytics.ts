@@ -17,7 +17,9 @@ import {
   type PitcherRaw,
 } from "./metrics";
 import { keyConfigured } from "./balldontlie";
-import { fetchGoatSeasonAverages, goatEnabled } from "./nba-goat";
+import { goatEnabled } from "./nba-goat";
+import { loadLiveDesk } from "./nba-live";
+import { cachedUpdatedAt, ensureFreshness } from "./nba-refresh";
 import {
   sampleCareerSeasons,
   sampleDeskPlayers,
@@ -43,23 +45,28 @@ const NBA_BOARD_METRICS = [
   { key: "tpar", label: "3PR", digits: 1, kind: "pct" as const, higherBetter: true, glossaryId: "three-point-rate" },
 ];
 
+function liveMetrics(metrics: typeof NBA_RATE_METRICS) {
+  return metrics.map((metric) => ({ ...metric, sample: false }));
+}
+
 function nbaPayload(players: PlayerRow[], league: Record<string, number>, season: number, split: SeasonSplit, live: boolean): AnalyticsPayload {
   return {
     sport: "nba",
     mode: live ? "live" : "sample",
-    modeLabel: live ? "Live season averages" : "Sample Analytics Dataset",
+    modeLabel: live ? `Live ${nbaSeasonLabel(season)}` : "Sample Analytics Dataset",
     note: live
-      ? "Season averages loaded from the BALLDONTLIE API. Rate stats are computed by Pace & Pitch."
-      : "Sample Analytics Dataset: illustrative figures so every tool works before the BALLDONTLIE GOAT tier is enabled. Not official league statistics.",
+      ? "Live BALLDONTLIE GOAT season averages. Rate stats are computed by Pace & Pitch from those fields. Tracking figures appear only when GOAT returns them."
+      : "Sample Analytics Dataset: illustrative figures so every tool works before live BALLDONTLIE GOAT data loads. Not official league statistics.",
     seasonLabel: live ? `${nbaSeasonLabel(season)} NBA season` : `Sample ${nbaSeasonLabel(season)}`,
     season,
     split,
     metrics: NBA_BOARD_METRICS,
-    rateMetrics: NBA_RATE_METRICS,
-    queryMetrics: NBA_QUERY_METRICS,
-    profileMetrics: NBA_PROFILE_METRICS,
+    rateMetrics: live ? liveMetrics(NBA_RATE_METRICS) : NBA_RATE_METRICS,
+    queryMetrics: live ? liveMetrics(NBA_QUERY_METRICS) : NBA_QUERY_METRICS,
+    profileMetrics: live ? liveMetrics(NBA_PROFILE_METRICS) : NBA_PROFILE_METRICS,
     players,
     league,
+    updatedAt: live ? cachedUpdatedAt() || new Date().toISOString() : undefined,
   };
 }
 
@@ -95,23 +102,34 @@ function absentNbaPlayer(id: string, season: number, split: SeasonSplit): Player
 }
 
 async function loadNbaDesk(season: number, split: SeasonSplit, playerId?: string): Promise<AnalyticsPayload> {
-  let live = false;
-  let raw = sampleSplitPlayers(season, split);
   if (goatEnabled()) {
-    const goat = await fetchGoatSeasonAverages(season, split, "general", "base");
-    if (goat) {
-      // GOAT rows are mapped here when the tier is enabled. Until a successful
-      // season-average response arrives, the sample desk remains the source.
-      live = false;
+    await ensureFreshness();
+    const live = await loadLiveDesk(season, split, playerId);
+    if (live) {
+      return {
+        ...live,
+        metrics: NBA_BOARD_METRICS,
+        rateMetrics: liveMetrics(NBA_RATE_METRICS),
+        queryMetrics: liveMetrics(NBA_QUERY_METRICS),
+        profileMetrics: liveMetrics(NBA_PROFILE_METRICS),
+        modeLabel: `Live ${nbaSeasonLabel(season)}`,
+        seasonLabel: `${nbaSeasonLabel(season)} NBA season`,
+      };
     }
+    return {
+      ...nbaPayload([], {}, season, split, true),
+      note: "Live BALLDONTLIE GOAT data is unavailable right now. Sample figures are not substituted.",
+      modeLabel: `Live ${nbaSeasonLabel(season)} unavailable`,
+    };
   }
+  const raw = sampleSplitPlayers(season, split);
   const built = buildNbaRows(raw, `${season}:${split}`);
   const players = attachNbaCareer(built.players);
   if (playerId && !players.some((player) => player.id === playerId)) {
     const absent = absentNbaPlayer(playerId, season, split);
     if (absent) players.push(absent);
   }
-  return nbaPayload(players, built.league, season, split, live);
+  return nbaPayload(players, built.league, season, split, false);
 }
 
 function careerBook(role: MlbRole, id: string): CareerBook | undefined {

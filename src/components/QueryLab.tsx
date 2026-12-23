@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { showMetric } from "@/lib/display";
 import { PLAIN_LABELS } from "@/lib/labels";
 import MetricTooltip from "@/components/MetricTooltip";
+import LastUpdated from "@/components/LastUpdated";
 import { mlbIsLocked } from "@/lib/launch";
 import { initials } from "@/lib/format";
 import { parseNbaQuery, QUERY_EXAMPLES, type SearchTeam } from "@/lib/nba-search";
@@ -77,13 +78,13 @@ const NBA_PRESETS: Preset[] = [
   {
     id: "hubs",
     label: "Playmaking hubs",
-    blurb: "Sample potential assists, rim assists, and defensive rebound rate for hub creators.",
+    blurb: "Potential assists, assist rate, and defensive rebound percentage for hub creators.",
     state: {
       ...NBA_DEFAULT,
       sort: "potAst36",
       rules: [
         { id: "h1", metric: "potAst36", op: "gte", value: "9" },
-        { id: "h2", metric: "rimAst36", op: "gte", value: "2" },
+        { id: "h2", metric: "ast36", op: "gte", value: "6" },
         { id: "h3", metric: "drbPct", op: "gte", value: "22" },
       ],
     },
@@ -91,14 +92,14 @@ const NBA_PRESETS: Preset[] = [
   {
     id: "rims",
     label: "Rim protectors",
-    blurb: "Sample rim difference and stop rate, with blocks per 36 from the box line.",
+    blurb: "Rim difference and defended-shot difference from GOAT shot defense, with blocks per 36 from the box line.",
     state: {
       ...NBA_DEFAULT,
       sort: "rimDiff",
       dir: "asc",
       rules: [
         { id: "r1", metric: "rimDiff", op: "lte", value: "-4" },
-        { id: "r2", metric: "stopPct", op: "gte", value: "15" },
+        { id: "r2", metric: "dfgDiff", op: "lte", value: "-2" },
         { id: "r3", metric: "blk36", op: "gte", value: "1.6" },
       ],
     },
@@ -345,7 +346,12 @@ export default function QueryLab({ sport }: { sport: Sport }) {
             {" "}Percent rules use percentage points, so 58 means 58%.
           </p>
         </div>
-        {data && <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>}
+        {data && (
+          <div>
+            <span className={`statusline ${data.mode === "sample" ? "sample" : "live"}`}>{data.modeLabel}</span>
+            <LastUpdated at={data.updatedAt} />
+          </div>
+        )}
       </div>
       <p className="query-cross">
         <Link href={otherHref}>{otherLabel}</Link>

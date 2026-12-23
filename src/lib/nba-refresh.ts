@@ -1,0 +1,220 @@
+import { cacheDeletePrefix, cacheGet, cacheSet, dedupe, TTL } from "./cache";
+import {
+  fetchGoatBoxScore,
+  fetchGoatGameLineups,
+  fetchGoatGames,
+  fetchGoatLineupStats,
+  fetchGoatLineupStatsSeason,
+  fetchGoatPlays,
+  fetchGoatSeasonAverages,
+  fetchGoatTeamSeasonAverages,
+  fetchGoatTeams,
+  goatEnabled,
+} from "./nba-goat";
+import {
+  dueSyncSlot,
+  etToday,
+  isFinalGame,
+  newlyFinalIds,
+  shiftDate,
+  type GameLike,
+  type SyncSlot,
+} from "./nba-goat-map";
+import { NBA_DESK_SEASON } from "./season";
+
+type RefreshState = {
+  ingested: Set<number>;
+  lineupReady: Set<number>;
+  lastPoll: number;
+  updatedAt: string;
+  seasonDirtyUntil: number;
+  syncDone: Partial<Record<SyncSlot, string>>;
+  backfillDone: boolean;
+  backfillCursor: number;
+  lineupBackfillCursor: number;
+};
+
+const store = globalThis as unknown as { ppRefresh?: RefreshState };
+
+const HISTORY_FIRST_SEASON = 2020;
+
+const SLOW_AVERAGES: Array<{ category: "tracking" | "playtype" | "defense" | "shooting" | "hustle" | "general"; type?: string }> = [
+  { category: "general", type: "base" },
+  { category: "general", type: "advanced" },
+  { category: "general", type: "usage" },
+  { category: "tracking", type: "passing" },
+  { category: "tracking", type: "possessions" },
+  { category: "playtype", type: "isolation" },
+  { category: "playtype", type: "spotup" },
+  { category: "playtype", type: "transition" },
+  { category: "playtype", type: "cut" },
+  { category: "playtype", type: "prrollman" },
+  { category: "playtype", type: "prballhandler" },
+  { category: "defense", type: "overall" },
+  { category: "defense", type: "less_than_6ft" },
+  { category: "shooting", type: "by_zone" },
+  { category: "hustle" },
+];
+
+function state(): RefreshState {
+  store.ppRefresh ??= {
+    ingested: new Set(),
+    lineupReady: new Set(),
+    lastPoll: 0,
+    updatedAt: "",
+    seasonDirtyUntil: 0,
+    syncDone: {},
+    backfillDone: false,
+    backfillCursor: 0,
+    lineupBackfillCursor: 0,
+  };
+  return store.ppRefresh;
+}
+
+export function lastUpdatedAt(): string {
+  return state().updatedAt;
+}
+
+export function markUpdated(at = new Date().toISOString()): void {
+  state().updatedAt = at;
+}
+
+export function ingestedFinalIds(): number[] {
+  return [...state().ingested];
+}
+
+function invalidateDerived(): void {
+  cacheDeletePrefix("desk:");
+  cacheDeletePrefix("avg:");
+  cacheDeletePrefix("power:");
+  cacheDeletePrefix("lineup:");
+  cacheDeletePrefix("goat:/nba/v1/season_averages");
+  cacheDeletePrefix("goat:/nba/v1/team_season_averages");
+  cacheDeletePrefix("goat:/nba/v1/lineup_stats");
+  cacheDeletePrefix("goat:/nba/v1/lineups");
+  cacheDeletePrefix("goat:/v1/standings");
+  cacheDeletePrefix("goat:/v1/games");
+  cacheDeletePrefix("goat:/v1/stats");
+  cacheDeletePrefix("goat:/v1/plays");
+}
+
+async function ingestFinal(gameId: number): Promise<void> {
+  const box = await fetchGoatBoxScore(gameId);
+  if (box) cacheSet(`box:${gameId}`, box, TTL.box);
+  const lineups = await fetchGoatLineupStats([gameId]);
+  if (lineups?.length) {
+    cacheSet(`lineup-game:${gameId}`, lineups, TTL.lineups);
+    state().lineupReady.add(gameId);
+  }
+  const gameLineups = await fetchGoatGameLineups([gameId]);
+  if (gameLineups) cacheSet(`game-lineups:${gameId}`, gameLineups, TTL.lineups);
+  const plays = await fetchGoatPlays(gameId);
+  if (plays) cacheSet(`plays:${gameId}`, plays, TTL.plays);
+  if (box) state().ingested.add(gameId);
+}
+
+async function syncSlowEndpoints(season: number): Promise<void> {
+  cacheDeletePrefix("goat:/nba/v1/season_averages");
+  cacheDeletePrefix("goat:/nba/v1/team_season_averages");
+  for (const split of ["rs", "ps"] as const) {
+    for (const item of SLOW_AVERAGES) {
+      await fetchGoatSeasonAverages(season, split, item.category, item.type);
+    }
+    await fetchGoatTeamSeasonAverages(season, split, "general", "base");
+    await fetchGoatTeamSeasonAverages(season, split, "general", "advanced");
+    await fetchGoatTeamSeasonAverages(season, split, "shooting", "by_zone_base");
+  }
+}
+
+async function backfillHistory(): Promise<void> {
+  const current = state();
+  if (current.backfillDone) return;
+  const seasons: number[] = [];
+  for (let season = HISTORY_FIRST_SEASON; season < NBA_DESK_SEASON; season += 1) seasons.push(season);
+  const jobs = seasons.flatMap((season) =>
+    (["rs", "ps"] as const).flatMap((split) => SLOW_AVERAGES.map((item) => ({ season, split, item }))),
+  );
+  const slice = jobs.slice(current.backfillCursor, current.backfillCursor + 8);
+  for (const job of slice) {
+    await fetchGoatSeasonAverages(job.season, job.split, job.item.category, job.item.type, undefined, TTL.history);
+  }
+  current.backfillCursor += slice.length;
+  if (current.backfillCursor < jobs.length) return;
+  const teams = ((await fetchGoatTeams()) ?? []) as Array<{ id?: number }>;
+  const lineupJobs = seasons.flatMap((season) =>
+    teams.filter((team) => team.id).flatMap((team) =>
+      (["rs", "ps"] as const).map((split) => ({ season, teamId: team.id as number, split })),
+    ),
+  );
+  const lineupSlice = lineupJobs.slice(current.lineupBackfillCursor, current.lineupBackfillCursor + 4);
+  for (const job of lineupSlice) {
+    await fetchGoatLineupStatsSeason(job.season, job.teamId, job.split);
+  }
+  current.lineupBackfillCursor += lineupSlice.length;
+  if (current.lineupBackfillCursor >= lineupJobs.length) {
+    current.backfillDone = true;
+    cacheSet("refresh:backfill", "done", TTL.history);
+  }
+}
+
+export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: string; refreshed: number[] }> {
+  if (!goatEnabled()) return { updatedAt: state().updatedAt, refreshed: [] };
+  const current = state();
+  const slot = dueSyncSlot(now, current.syncDone);
+  if (Date.now() - current.lastPoll < TTL.games && current.updatedAt && !slot && current.backfillDone) {
+    return { updatedAt: current.updatedAt, refreshed: [] };
+  }
+  return dedupe("refresh:poll", async () => {
+    const latest = state();
+    const due = dueSyncSlot(now, latest.syncDone);
+    if (Date.now() - latest.lastPoll < TTL.games && latest.updatedAt && !due && latest.backfillDone) {
+      return { updatedAt: latest.updatedAt, refreshed: [] };
+    }
+    const today = etToday(now);
+    const yesterday = shiftDate(today, -1);
+    const games = ((await fetchGoatGames([today, yesterday])) ?? []) as GameLike[];
+    const fresh = newlyFinalIds(games, latest.ingested);
+    const retryLineups = games
+      .filter((game) => isFinalGame(game))
+      .map((game) => Number(game.id))
+      .filter((id) => Number.isInteger(id) && latest.ingested.has(id) && !latest.lineupReady.has(id));
+    for (const id of [...fresh, ...retryLineups]) {
+      await ingestFinal(id);
+    }
+    if (fresh.length) {
+      cacheDeletePrefix("goat:/nba/v1/season_averages");
+      cacheDeletePrefix("goat:/nba/v1/team_season_averages");
+      cacheDeletePrefix("goat:/nba/v1/lineup_stats");
+      cacheDeletePrefix("goat:/nba/v1/lineups");
+      cacheDeletePrefix("goat:/v1/games");
+      cacheDeletePrefix("goat:/v1/stats");
+      cacheDeletePrefix("goat:/v1/plays");
+      for (const split of ["rs", "ps"] as const) {
+        await fetchGoatSeasonAverages(NBA_DESK_SEASON, split, "general", "base");
+        await fetchGoatSeasonAverages(NBA_DESK_SEASON, split, "general", "advanced");
+        await fetchGoatSeasonAverages(NBA_DESK_SEASON, split, "general", "usage");
+        await fetchGoatTeamSeasonAverages(NBA_DESK_SEASON, split, "general", "base");
+        await fetchGoatTeamSeasonAverages(NBA_DESK_SEASON, split, "general", "advanced");
+      }
+    }
+    if (due) {
+      await syncSlowEndpoints(NBA_DESK_SEASON);
+      latest.syncDone[due] = etToday(now);
+    }
+    if (!latest.backfillDone) {
+      void dedupe("refresh:backfill", () => backfillHistory());
+    }
+    if (fresh.length || retryLineups.length || due || Date.now() < latest.seasonDirtyUntil) {
+      invalidateDerived();
+    }
+    if (fresh.length) latest.seasonDirtyUntil = Date.now() + 6 * 60 * 60 * 1000;
+    latest.lastPoll = Date.now();
+    latest.updatedAt = new Date().toISOString();
+    cacheSet("refresh:updatedAt", latest.updatedAt, TTL.averages);
+    return { updatedAt: latest.updatedAt, refreshed: fresh };
+  });
+}
+
+export function cachedUpdatedAt(): string {
+  return state().updatedAt || cacheGet<string>("refresh:updatedAt") || "";
+}

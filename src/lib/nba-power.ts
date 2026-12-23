@@ -23,6 +23,23 @@ export type TeamPower = {
 const KEYS = ["net", "off", "def", "pace", "efg", "tov", "oreb", "ftr", "rim", "glass"] as const;
 const LOWER_BETTER = new Set(["def", "tov"]);
 
+export function rankTeamPower(rows: TeamPower[]): TeamPower[] {
+  const ranked = rows.map((row) => ({ ...row, ranks: { ...row.ranks } }));
+  for (const key of KEYS) {
+    const ordered = [...ranked].sort((a, b) => {
+      const left = Number.isFinite(a[key]) ? a[key] : LOWER_BETTER.has(key) ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+      const right = Number.isFinite(b[key]) ? b[key] : LOWER_BETTER.has(key) ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+      const delta = left - right;
+      const byKey = LOWER_BETTER.has(key) ? delta : -delta;
+      return byKey || a.name.localeCompare(b.name);
+    });
+    ordered.forEach((row, index) => {
+      row.ranks[key] = Number.isFinite(row[key]) ? index + 1 : 0;
+    });
+  }
+  return ranked.sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
+}
+
 function hash(text: string): number {
   let value = 0;
   for (let i = 0; i < text.length; i += 1) value = (value * 33 + text.charCodeAt(i)) >>> 0;
@@ -62,21 +79,14 @@ export function teamPowerRatings(): TeamPower[] {
       ranks: {} as Record<string, number>,
     };
   });
-  for (const key of KEYS) {
-    const ordered = [...rows].sort((a, b) => {
-      const delta = a[key] - b[key];
-      const byKey = LOWER_BETTER.has(key) ? delta : -delta;
-      return byKey || a.name.localeCompare(b.name);
-    });
-    ordered.forEach((row, index) => {
-      row.ranks[key] = index + 1;
-    });
-  }
-  return rows.sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
+  return rankTeamPower(rows);
 }
 
 export function leagueAverage(rows: TeamPower[]): TeamPower {
-  const avg = (key: (typeof KEYS)[number]) => round1(rows.reduce((sum, row) => sum + row[key], 0) / rows.length);
+  const avg = (key: (typeof KEYS)[number]) => {
+    const vals = rows.map((row) => row[key]).filter((value) => Number.isFinite(value));
+    return vals.length ? round1(vals.reduce((sum, value) => sum + value, 0) / vals.length) : Number.NaN;
+  };
   return {
     abbr: "AVG",
     name: "League Average",

@@ -122,11 +122,13 @@ const METRIC_ALIASES: { key: string; phrases: string[] }[] = [
   { key: "rts", phrases: ["shooting vs league", "relative true shooting", "rts%", "rts"] },
   { key: "stocks36", phrases: ["stocks per 36", "steals and blocks", "stocks"] },
   { key: "fga36", phrases: ["shot volume", "field goal attempts per 36", "fga/36", "fga36"] },
-  { key: "drbPct", phrases: ["defensive rebound rate", "defensive rebound percentage", "drb%", "drb"] },
-  { key: "stopPct", phrases: ["stop rate", "stop%"] },
+  { key: "drbPct", phrases: ["defensive rebound rate", "defensive rebound percentage", "drb%", "drb", "dreb%"] },
+  { key: "orebPct", phrases: ["offensive rebound rate", "offensive rebound percentage", "oreb%"] },
   { key: "rimDiff", phrases: ["rim difference", "rim diff"] },
   { key: "potAst36", phrases: ["potential assists", "pot assists", "potast/36"] },
-  { key: "boxNet", phrases: ["box net", "sample net"] },
+  { key: "boxNet", phrases: ["player net rating", "box net"] },
+  { key: "usgPct", phrases: ["usage rate", "usg%"] },
+  { key: "astPct", phrases: ["assist percentage", "ast%"] },
 ];
 
 const POSITIONS: { pos: string; phrases: string[] }[] = [
@@ -446,7 +448,7 @@ export function parseNbaQuery(input: string, context: SearchContext): ParsedQuer
   const notes: string[] = [];
   if (!text) return { state, summary, notes, understood: false };
 
-  if (/\busg%?\b|\busage rate\b|\busage\b/.test(text)) {
+  if (/\busg%?\b|\busage rate\b|\busage\b/.test(text) && !context.metrics.some((metric) => metric.key === "usgPct")) {
     notes.push("Usage rate is not on this desk, so that part of the question was left out.");
   }
 
@@ -588,7 +590,7 @@ export function answerNbaSearch(input: string, context: SearchContext): HomeAnsw
     return { kind: "shortcut", title: "Games & Matchups", href: "/scores", blurb: "Open the recent slate and side-by-side previews." };
   }
   if (/\blineup data\b/.test(text) && !team && !players.length) {
-    return { kind: "shortcut", title: "NBA Lineup Data", href: "/nba/lineups", blurb: "Open sample lineups, on/off groups, and On/Offs." };
+    return { kind: "shortcut", title: "NBA Lineup Data", href: "/nba/lineups", blurb: "Open lineup groups, shared minutes, and On/Offs." };
   }
 
   if (/\b(?:compare|versus|vs)\b/.test(text) && players.length >= 2) {

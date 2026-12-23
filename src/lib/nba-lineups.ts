@@ -1,5 +1,7 @@
 import sample from "@/data/nba-sample.json";
-import { fetchGoatGameLineups, goatEnabled } from "./nba-goat";
+import { goatEnabled } from "./nba-goat";
+import { loadLiveLineupPool, type LiveStint } from "./nba-live";
+import { cachedUpdatedAt } from "./nba-refresh";
 import { lineupRoster, type LineupPlayer } from "./nba-lineup-rosters";
 import { sampleTeamMadePlayoffs } from "./nba-sample-career";
 import { NBA_DESK_SEASON, NBA_LINEUP_FIRST_SEASON, nbaSeasonLabel, nbaSeasonYears, type SeasonSplit } from "./season";
@@ -95,7 +97,7 @@ export type WowyRead = {
 };
 
 export type LineupPayload = {
-  mode: "sample";
+  mode: "sample" | "live";
   modeLabel: string;
   note: string;
   team: string;
@@ -114,6 +116,7 @@ export type LineupPayload = {
   topLineups: TopLineup[];
   wowy: WowyRead | null;
   goatLineups: "unused" | "ready";
+  updatedAt?: string;
 };
 
 type Stint = {
@@ -483,11 +486,218 @@ function splitIds(value: string | null): string[] {
   return value.split(",").map((id) => id.trim()).filter(Boolean).slice(0, 5);
 }
 
+function liveRates(stints: LiveStint[], teamNet: number): LineupRates | null {
+  if (!stints.length) return null;
+  const poss = stints.reduce((sum, stint) => sum + stint.poss, 0);
+  const min = stints.reduce((sum, stint) => sum + stint.min, 0);
+  if (poss <= 0 || min <= 0) return null;
+  const weight = (pick: (stint: LiveStint) => number) => {
+    let sum = 0;
+    let used = 0;
+    for (const stint of stints) {
+      const value = pick(stint);
+      if (!Number.isFinite(value) || stint.poss <= 0) continue;
+      sum += value * stint.poss;
+      used += stint.poss;
+    }
+    return used > 0 ? sum / used : Number.NaN;
+  };
+  const off = weight((stint) => stint.off);
+  const def = weight((stint) => stint.def);
+  const net = off - def;
+  const blank = Number.NaN;
+  return {
+    poss: Math.round(poss),
+    min: Math.round(min * 10) / 10,
+    net: round1(net),
+    off: round1(off),
+    def: round1(def),
+    pace: round1(weight((stint) => stint.pace)),
+    ts: round1(weight((stint) => stint.ts)),
+    efg: round1(weight((stint) => stint.efg)),
+    netSwing: round1(net - teamNet),
+    oEfg: round1(weight((stint) => stint.efg)),
+    dEfg: blank,
+    oTov: round1(weight((stint) => stint.oTov)),
+    dTov: blank,
+    oOreb: round1(weight((stint) => stint.oOreb)),
+    dOreb: round1(weight((stint) => stint.dreb)),
+    oFtr: blank,
+    dFtr: blank,
+    rimFreq: blank,
+    rimFg: blank,
+    midFreq: blank,
+    midFg: blank,
+    c3Freq: blank,
+    c3Fg: blank,
+    ab3Freq: blank,
+    ab3Fg: blank,
+    oppRimFreq: blank,
+    oppRimFg: blank,
+    oppMidFreq: blank,
+    oppMidFg: blank,
+    oppC3Freq: blank,
+    oppC3Fg: blank,
+    oppAb3Freq: blank,
+    oppAb3Fg: blank,
+  };
+}
+
+function liveMatches(stint: LiveStint, query: LineupQuery): boolean {
+  if (query.location === "home" && !stint.home) return false;
+  if (query.location === "away" && stint.home) return false;
+  if (query.opponent !== "all" && stint.opponent !== query.opponent) return false;
+  return true;
+}
+
+function liveCombo(stint: LiveStint, on: string[], off: string[]): boolean {
+  return on.every((id) => stint.players.includes(id)) && off.every((id) => !stint.players.includes(id));
+}
+
+async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null> {
+  const seasons = nbaSeasonYears(query.from, query.to);
+  const pool = await loadLiveLineupPool(query.team, seasons, query.split);
+  if (!pool) return null;
+  const roster = pool.roster;
+  const known = new Set(roster.map((player) => player.id));
+  const on = query.on.filter((id) => known.has(id)).slice(0, 5);
+  const off = query.off.filter((id) => known.has(id) && !on.includes(id)).slice(0, 5 - on.length);
+  const selectedIds = [...new Set([...query.players, ...on, ...off].filter((id) => known.has(id)))].slice(0, 5);
+  const situational = query.garbage !== "all" || query.leverage !== "all" || query.luck > 0;
+  const filtered = pool.stints.filter((stint) => liveMatches(stint, query));
+  const teamRates = liveRates(filtered, 0);
+  const teamNet = teamRates?.net ?? 0;
+  const selectedStints = filtered.filter((stint) => liveCombo(stint, on, off));
+  const selected = liveRates(selectedStints, teamNet);
+  const summary = selected && selected.poss >= query.minPoss ? selected : null;
+  const masks = comboMasks(selectedIds.length);
+  const combos: LineupCombo[] = [
+    { id: "club", label: "Club overall", on: [], off: [], rates: teamRates && teamRates.poss >= query.minPoss ? { ...teamRates, netSwing: 0 } : null },
+  ];
+  for (const mask of masks) {
+    const comboOn = selectedIds.filter((_, index) => mask[index] === "on");
+    const comboOff = selectedIds.filter((_, index) => mask[index] === "off");
+    const rates = liveRates(filtered.filter((stint) => liveCombo(stint, comboOn, comboOff)), teamNet);
+    if (rates && rates.poss < query.minPoss) continue;
+    combos.push({
+      id: `${comboOn.join("+")}|${comboOff.join("+")}`,
+      label: labelFor(roster, comboOn, comboOff),
+      on: comboOn,
+      off: comboOff,
+      rates,
+    });
+  }
+  const anchor = on.length ? on : selectedIds.slice(0, 1);
+  const anchorStints = anchor.length ? filtered.filter((stint) => anchor.every((id) => stint.players.includes(id))) : filtered;
+  const anchorPoss = anchorStints.reduce((sum, stint) => sum + stint.poss, 0) || 1;
+  const teammates = roster
+    .filter((player) => !anchor.includes(player.id))
+    .map((player) => {
+      const shared = anchorStints.filter((stint) => stint.players.includes(player.id));
+      const rates = liveRates(shared, teamNet);
+      const timePct = round1((shared.reduce((sum, stint) => sum + stint.poss, 0) / anchorPoss) * 100);
+      return { id: player.id, name: player.name, timePct, support: rates?.net ?? 0 };
+    })
+    .filter((row) => row.timePct > 0)
+    .sort((a, b) => b.timePct - a.timePct)
+    .slice(0, 6);
+  const topLineups = liveTopGroups(roster, filtered, query, teamNet);
+  const wowyPlayer = roster.find((player) => player.id === query.wowy) ?? roster.find((player) => player.id === on[0]);
+  const wowy = wowyPlayer
+    ? {
+        id: wowyPlayer.id,
+        name: wowyPlayer.name,
+        on: liveRates(filtered.filter((stint) => stint.players.includes(wowyPlayer.id)), teamNet),
+        off: liveRates(filtered.filter((stint) => !stint.players.includes(wowyPlayer.id)), teamNet),
+      }
+    : null;
+  const club = roster[0]?.team ? teamName(query.team) : query.team;
+  return {
+    mode: "live",
+    modeLabel: `Live ${nbaSeasonLabel(query.from === query.to ? query.from : NBA_DESK_SEASON)}`,
+    note: situational
+      ? "Live BALLDONTLIE GOAT lineup stats. Shared minutes come from those five-player rows."
+      : "Live BALLDONTLIE GOAT lineup stats. Shared minutes and ratings are summed from five-player lineup rows. Four-factor columns use the GOAT lineup eFG%, turnover percentage, offensive rebound percentage, and defensive rebound percentage.",
+    team: query.team,
+    teamName: club,
+    from: query.from,
+    to: query.to,
+    split: query.split,
+    empty: pool.empty,
+    emptyReason: pool.empty
+      ? `${teamName(query.team)} did not play in the postseason in the selected ${query.from === query.to ? "season" : "seasons"}. This lineup view stays empty for that split.`
+      : "",
+    roster,
+    seasons: nbaSeasonYears(),
+    summary: pool.empty ? null : summary ?? (on.length || off.length ? null : teamRates),
+    takeaway: pool.empty ? "" : liveTakeaway(query, summary ?? (on.length || off.length ? null : teamRates), on, off, roster),
+    combos: pool.empty ? [] : combos,
+    teammates: pool.empty ? [] : teammates,
+    topLineups: pool.empty ? [] : topLineups,
+    wowy: pool.empty ? null : wowy,
+    goatLineups: "ready",
+    updatedAt: cachedUpdatedAt() || new Date().toISOString(),
+  };
+}
+
+function liveTakeaway(query: LineupQuery, rates: LineupRates | null, on: string[], off: string[], roster: LineupPlayer[]): string {
+  if (!rates) return "";
+  const club = teamName(query.team);
+  const window = query.from === query.to ? nbaSeasonLabel(query.from) : `${nbaSeasonLabel(query.from)} through ${nbaSeasonLabel(query.to)}`;
+  const splitWord = query.split === "ps" ? "postseason" : "regular season";
+  const name = (id: string) => roster.find((player) => player.id === id)?.name ?? "that group";
+  if (!on.length && !off.length) {
+    return `${club} posted a net rating of ${signed(rates.net)} in the ${splitWord} across ${window}.`;
+  }
+  const onText = on.length ? `${on.map(name).join(" and ")} on the floor` : "";
+  const offText = off.length ? `${off.map(name).join(" and ")} off the floor` : "";
+  const who = [onText, offText].filter(Boolean).join(" and ");
+  const swing = rates.netSwing === 0 ? "in line with" : rates.netSwing > 0 ? `${rates.netSwing.toFixed(1)} points better than` : `${Math.abs(rates.netSwing).toFixed(1)} points worse than`;
+  return `With ${who}, ${club} posted a net rating of ${signed(rates.net)} in the ${splitWord}, ${swing} the club’s overall mark in this window.`;
+}
+
+function liveTopGroups(roster: LineupPlayer[], pool: LiveStint[], query: LineupQuery, teamNet: number): TopLineup[] {
+  const ids = roster.map((player) => player.id);
+  const rows: TopLineup[] = [];
+  for (const group of combinations(ids, query.size)) {
+    const rates = liveRates(pool.filter((stint) => group.every((id) => stint.players.includes(id))), teamNet);
+    if (!rates || rates.min < query.minMin || rates.poss < query.minPoss) continue;
+    rows.push({
+      size: query.size,
+      names: group.map((id) => roster.find((player) => player.id === id)?.name ?? id),
+      rates,
+      smallSample: rates.min < 48 || rates.poss < 80,
+    });
+  }
+  return rows.sort((a, b) => b.rates.net - a.rates.net).slice(0, 8);
+}
+
 export async function loadLineups(query: LineupQuery): Promise<LineupPayload> {
   if (goatEnabled()) {
-    // GOAT game lineups identify starters and bench once a game begins.
-    // On/off rates stay on the sample stint model until a possession feed is mapped.
-    await fetchGoatGameLineups([]);
+    const live = await loadLiveLineups(query);
+    if (live && (live.roster.length > 0 || live.empty)) return live;
+    return {
+      mode: "live",
+      modeLabel: `Live ${nbaSeasonLabel(query.from === query.to ? query.from : NBA_DESK_SEASON)} unavailable`,
+      note: "Live BALLDONTLIE GOAT lineup stats are unavailable right now. Sample stints are not substituted.",
+      team: query.team,
+      teamName: teamName(query.team),
+      from: query.from,
+      to: query.to,
+      split: query.split,
+      empty: true,
+      emptyReason: "Live lineup stats from BALLDONTLIE GOAT are not available for this view yet.",
+      roster: [],
+      seasons: nbaSeasonYears(),
+      summary: null,
+      takeaway: "",
+      combos: [],
+      teammates: [],
+      topLineups: [],
+      wowy: null,
+      goatLineups: "ready",
+      updatedAt: cachedUpdatedAt() || new Date().toISOString(),
+    };
   }
   const seasons = nbaSeasonYears(query.from, query.to);
   const playoffSeasons = query.split === "ps" ? seasons.filter((season) => sampleTeamMadePlayoffs(query.team, season)) : seasons;

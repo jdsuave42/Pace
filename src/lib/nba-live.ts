@@ -1,0 +1,623 @@
+import { cacheGet, cacheSet, dedupe, TTL } from "./cache";
+import { buildNbaRows } from "./metrics";
+import {
+  fetchGoatActivePlayers,
+  fetchGoatSeasonAverages,
+  fetchGoatStandings,
+  fetchGoatTeamGames,
+  fetchGoatTeamSeasonAverages,
+  fetchGoatTeams,
+  fetchGoatLineupStatsSeason,
+  goatEnabled,
+} from "./nba-goat";
+import {
+  asPercentPoints,
+  bagOf,
+  livePlayerId,
+  mapSeasonLine,
+  normalizePos,
+  num,
+  parseLivePlayerId,
+  per36,
+  teamRate,
+  type SeasonAverageRow,
+  type StatBag,
+} from "./nba-goat-map";
+import { leagueAverage, rankTeamPower, type TeamPower } from "./nba-power";
+import { cachedUpdatedAt, ensureFreshness, markUpdated } from "./nba-refresh";
+import { NBA_DESK_SEASON, NBA_LINEUP_FIRST_SEASON, nbaSeasonYears, type SeasonSplit } from "./season";
+import type { AnalyticsPayload, NbaRaw, PlayerRow } from "./types";
+import type { LineupPlayer } from "./nba-lineup-rosters";
+
+type LiveTeam = {
+  id: number;
+  abbr: string;
+  city: string;
+  name: string;
+  fullName: string;
+  conference: string;
+};
+
+type ActivePlayer = {
+  id: number;
+  first_name?: string;
+  last_name?: string;
+  position?: string;
+  team?: { abbreviation?: string; full_name?: string };
+};
+
+type TeamAverageRow = {
+  team?: { id?: number; abbreviation?: string; full_name?: string; conference?: string };
+  stats?: StatBag;
+};
+
+type StandingRow = {
+  team?: { abbreviation?: string };
+  wins?: number;
+  losses?: number;
+};
+
+type LineupStatRow = {
+  game_id?: number;
+  team_id?: number;
+  player_ids?: number[];
+  stats?: StatBag;
+};
+
+type GameRow = {
+  id?: number;
+  date?: string;
+  status?: string;
+  status_state?: string;
+  postseason?: boolean;
+  home_team?: { id?: number; abbreviation?: string };
+  visitor_team?: { id?: number; abbreviation?: string };
+  home_team_id?: number;
+  visitor_team_id?: number;
+};
+
+export type LiveStint = {
+  players: string[];
+  names: string[];
+  poss: number;
+  min: number;
+  off: number;
+  def: number;
+  net: number;
+  pace: number;
+  ts: number;
+  efg: number;
+  oTov: number;
+  oOreb: number;
+  dreb: number;
+  home: boolean;
+  opponent: "top" | "middle" | "bottom" | "unknown";
+  gameId: number;
+};
+
+function extrasFromBags(
+  line: { min: number },
+  bags: {
+    advanced?: StatBag;
+    passing?: StatBag;
+    hustle?: StatBag;
+    defense?: StatBag;
+    rim?: StatBag;
+    possessions?: StatBag;
+    usage?: StatBag;
+    playtypes?: Record<string, StatBag>;
+  },
+  league: { off?: number; def?: number; ts?: number },
+): Record<string, number> {
+  const extras: Record<string, number> = {};
+  const adv = bags.advanced ?? {};
+  const off = num(adv, "off_rating", "offensive_rating");
+  const def = num(adv, "def_rating", "defensive_rating");
+  const net = num(adv, "net_rating");
+  if (off != null) extras.boxOff = off;
+  if (def != null) extras.boxDef = def;
+  if (net != null) extras.boxNet = net;
+  void league.off;
+  void league.def;
+  const dreb = num(adv, "dreb_pct", "defensive_rebound_percentage");
+  const oreb = num(adv, "oreb_pct", "offensive_rebound_percentage");
+  if (dreb != null) extras.drbPct = Math.abs(dreb) <= 1.5 ? dreb : dreb / 100;
+  if (oreb != null) extras.orebPct = Math.abs(oreb) <= 1.5 ? oreb : oreb / 100;
+  const timeOfPoss = num(bags.possessions ?? {}, "time_of_poss", "time_of_possession");
+  if (timeOfPoss != null && Math.abs(timeOfPoss) <= 1.5) extras.onBall = timeOfPoss;
+  else if (timeOfPoss != null && line.min > 0) {
+    const share = timeOfPoss / line.min;
+    if (share > 0 && share <= 1.5) extras.onBall = share;
+  }
+  const usage = num(bags.usage ?? {}, "usg_pct", "usage_pct", "usage_percentage") ?? num(adv, "usg_pct", "usage_pct", "usage_percentage");
+  if (usage != null) extras.usgPct = Math.abs(usage) <= 1.5 ? usage : usage / 100;
+  const astPct = num(bags.usage ?? {}, "ast_pct", "assist_percentage") ?? num(adv, "ast_pct", "assist_percentage");
+  if (astPct != null) extras.astPct = Math.abs(astPct) <= 1.5 ? astPct : astPct / 100;
+  const potential = num(bags.passing ?? {}, "potential_ast", "potential_assists");
+  const pot36 = per36(potential, line.min);
+  if (pot36 != null) extras.potAst36 = pot36;
+  if (potential != null && line.min > 0) extras.pa1m = potential / line.min;
+  const defl = per36(num(bags.hustle ?? {}, "deflections"), line.min);
+  if (defl != null) extras.defl36 = defl;
+  const loose = per36(num(bags.hustle ?? {}, "loose_balls_recovered_total", "loose_balls_recovered"), line.min);
+  if (loose != null) extras.lballs36 = loose;
+  const defended = per36(num(bags.defense ?? {}, "d_fga"), line.min);
+  if (defended != null) extras.dfga36 = defended;
+  const dfg = num(bags.defense ?? {}, "pct_plusminus", "plusminus");
+  if (dfg != null) extras.dfgDiff = Math.abs(dfg) <= 1.5 ? dfg : dfg / 100;
+  const rimDiff = num(bags.rim ?? {}, "plusminus", "pct_plusminus");
+  if (rimDiff != null) extras.rimDiff = Math.abs(rimDiff) <= 1.5 ? rimDiff : rimDiff / 100;
+  const rimFga = per36(num(bags.rim ?? {}, "fga_lt_06"), line.min);
+  if (rimFga != null) extras.rimDfga36 = rimFga;
+  const play = bags.playtypes ?? {};
+  const freq = (keys: string[]) => {
+    const values = keys.map((key) => num(play[key] ?? {}, "poss_pct", "freq", "frequency")).filter((value): value is number => value != null);
+    if (!values.length) return undefined;
+    const sum = values.reduce((total, value) => total + (Math.abs(value) <= 1.5 ? value : value / 100), 0);
+    return sum;
+  };
+  const creation = freq(["isolation", "prballhandler"]);
+  const spacing = freq(["spotup"]);
+  const transition = freq(["transition"]);
+  const finishing = freq(["cut", "prrollman", "offrebound"]);
+  if (creation != null) extras.creationFreq = creation;
+  if (spacing != null) extras.spacingFreq = spacing;
+  if (transition != null) extras.transitionFreq = transition;
+  if (finishing != null) extras.finishingFreq = finishing;
+  const playTs = (key: string) => {
+    const bag = play[key] ?? {};
+    const ts = num(bag, "ts_pct", "efg_pct");
+    if (ts == null || league.ts == null) return undefined;
+    const rate = Math.abs(ts) <= 1.5 ? ts : ts / 100;
+    return rate - league.ts;
+  };
+  const creationRts = playTs("isolation") ?? playTs("prballhandler");
+  const spacingRts = playTs("spotup");
+  const transitionRts = playTs("transition");
+  const finishingRts = playTs("cut") ?? playTs("prrollman");
+  if (creationRts != null) extras.creationRts = creationRts;
+  if (spacingRts != null) extras.spacingRts = spacingRts;
+  if (transitionRts != null) extras.transitionRts = transitionRts;
+  if (finishingRts != null) extras.finishingRts = finishingRts;
+  return extras;
+}
+
+function indexByPlayer(rows: unknown[] | null): Map<number, StatBag> {
+  const map = new Map<number, StatBag>();
+  for (const row of rows ?? []) {
+    const item = row as SeasonAverageRow;
+    const id = item.player?.id ?? item.player_id;
+    if (!id) continue;
+    map.set(id, bagOf(item));
+  }
+  return map;
+}
+
+async function liveTeams(): Promise<LiveTeam[]> {
+  const cached = cacheGet<LiveTeam[]>("live:teams");
+  if (cached) return cached;
+  const rows = (await fetchGoatTeams()) as Array<{
+    id: number;
+    abbreviation?: string;
+    city?: string;
+    name?: string;
+    full_name?: string;
+    conference?: string;
+  }> | null;
+  const teams = (rows ?? [])
+    .filter((team) => team.abbreviation && team.conference)
+    .map((team) => ({
+      id: team.id,
+      abbr: team.abbreviation ?? "",
+      city: team.city ?? "",
+      name: team.name ?? "",
+      fullName: team.full_name ?? "",
+      conference: team.conference ?? "",
+    }));
+  if (teams.length) cacheSet("live:teams", teams, TTL.directory);
+  return teams;
+}
+
+async function activeIndex(): Promise<Map<number, ActivePlayer>> {
+  const cached = cacheGet<Array<[number, ActivePlayer]>>("live:active");
+  if (cached) return new Map(cached);
+  const rows = ((await fetchGoatActivePlayers()) ?? []) as ActivePlayer[];
+  const map = new Map<number, ActivePlayer>();
+  for (const player of rows) {
+    if (player.id) map.set(player.id, player);
+  }
+  if (map.size) cacheSet("live:active", [...map.entries()], TTL.directory);
+  return map;
+}
+
+export async function loadLiveDesk(season: number, split: SeasonSplit, playerId?: string): Promise<AnalyticsPayload | null> {
+  if (!goatEnabled()) return null;
+  await ensureFreshness();
+  const key = `desk:${season}:${split}`;
+  const cached = cacheGet<AnalyticsPayload>(key);
+  if (cached && !playerId) return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
+  return dedupe(key, async () => {
+    const again = cacheGet<AnalyticsPayload>(key);
+    if (again && !playerId) return { ...again, updatedAt: cachedUpdatedAt() || again.updatedAt };
+    const base = await fetchGoatSeasonAverages(season, split, "general", "base");
+    if (!base) return null;
+    if (!base.length) {
+      const empty: AnalyticsPayload = {
+        sport: "nba",
+        mode: "live",
+        modeLabel: `Live ${season}-${String(season + 1).slice(2)}`,
+        note: "Live BALLDONTLIE GOAT season averages. No players have a line for this split yet.",
+        seasonLabel: `${season}-${String(season + 1).slice(2)} NBA season`,
+        season,
+        split,
+        metrics: [],
+        rateMetrics: [],
+        queryMetrics: [],
+        players: [],
+        league: {},
+        updatedAt: cachedUpdatedAt() || new Date().toISOString(),
+      };
+      return empty;
+    }
+    const [advanced, usage, passing, hustle, defense, rim, possessions, isolation, spotup, transition, cut, roll, ballhandler, active] = await Promise.all([
+      fetchGoatSeasonAverages(season, split, "general", "advanced"),
+      fetchGoatSeasonAverages(season, split, "general", "usage"),
+      fetchGoatSeasonAverages(season, split, "tracking", "passing"),
+      fetchGoatSeasonAverages(season, split, "hustle"),
+      fetchGoatSeasonAverages(season, split, "defense", "overall"),
+      fetchGoatSeasonAverages(season, split, "defense", "less_than_6ft"),
+      fetchGoatSeasonAverages(season, split, "tracking", "possessions"),
+      fetchGoatSeasonAverages(season, split, "playtype", "isolation"),
+      fetchGoatSeasonAverages(season, split, "playtype", "spotup"),
+      fetchGoatSeasonAverages(season, split, "playtype", "transition"),
+      fetchGoatSeasonAverages(season, split, "playtype", "cut"),
+      fetchGoatSeasonAverages(season, split, "playtype", "prrollman"),
+      fetchGoatSeasonAverages(season, split, "playtype", "prballhandler"),
+      activeIndex(),
+    ]);
+    const advMap = indexByPlayer(advanced);
+    const usageMap = indexByPlayer(usage);
+    const passMap = indexByPlayer(passing);
+    const hustleMap = indexByPlayer(hustle);
+    const defMap = indexByPlayer(defense);
+    const rimMap = indexByPlayer(rim);
+    const possMap = indexByPlayer(possessions);
+    const playMaps = {
+      isolation: indexByPlayer(isolation),
+      spotup: indexByPlayer(spotup),
+      transition: indexByPlayer(transition),
+      cut: indexByPlayer(cut),
+      prrollman: indexByPlayer(roll),
+      prballhandler: indexByPlayer(ballhandler),
+    };
+    const raw: NbaRaw[] = [];
+    const extras: Record<string, Record<string, number>> = {};
+    const offs: number[] = [];
+    const defs: number[] = [];
+    for (const row of base as SeasonAverageRow[]) {
+      const mapped = mapSeasonLine(row);
+      if (!mapped) continue;
+      const person = active.get(mapped.playerId);
+      if ((!mapped.team || mapped.team === "—") && person?.team?.abbreviation) {
+        mapped.team = person.team.abbreviation;
+        mapped.teamName = person.team.full_name ?? mapped.teamName;
+      }
+      if ((!mapped.name || mapped.name.startsWith("Player ")) && person) {
+        mapped.name = `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim() || mapped.name;
+      }
+      if (mapped.pos === "—" && person?.position) mapped.pos = normalizePos(person.position);
+      raw.push(mapped);
+      const adv = advMap.get(mapped.playerId);
+      const off = adv ? num(adv, "off_rating", "offensive_rating") : undefined;
+      const def = adv ? num(adv, "def_rating", "defensive_rating") : undefined;
+      if (off != null) offs.push(off);
+      if (def != null) defs.push(def);
+    }
+    if (raw.length < 20) return null;
+    const leagueOff = offs.length ? offs.reduce((a, b) => a + b, 0) / offs.length : undefined;
+    const leagueDef = defs.length ? defs.reduce((a, b) => a + b, 0) / defs.length : undefined;
+    const builtPreview = buildNbaRows(raw, `${season}:${split}`, { live: true });
+    for (const line of raw) {
+      const playerIdNum = parseLivePlayerId(line.id);
+      if (!playerIdNum) continue;
+      extras[line.id] = extrasFromBags(
+        line,
+        {
+          advanced: advMap.get(playerIdNum),
+          passing: passMap.get(playerIdNum),
+          hustle: hustleMap.get(playerIdNum),
+          defense: defMap.get(playerIdNum),
+          rim: rimMap.get(playerIdNum),
+          possessions: possMap.get(playerIdNum),
+          usage: usageMap.get(playerIdNum),
+          playtypes: {
+            isolation: playMaps.isolation.get(playerIdNum) ?? {},
+            spotup: playMaps.spotup.get(playerIdNum) ?? {},
+            transition: playMaps.transition.get(playerIdNum) ?? {},
+            cut: playMaps.cut.get(playerIdNum) ?? {},
+            prrollman: playMaps.prrollman.get(playerIdNum) ?? {},
+            prballhandler: playMaps.prballhandler.get(playerIdNum) ?? {},
+          },
+        },
+        { off: leagueOff, def: leagueDef, ts: builtPreview.league.ts },
+      );
+    }
+    const built = buildNbaRows(raw, `${season}:${split}`, { live: true, extras });
+    const seasons = await seasonIndex(split);
+    const players = built.players.map((player) => ({
+      ...player,
+      appeared: true,
+      seasons: seasons.get(player.id) ?? [season],
+    }));
+    if (!cachedUpdatedAt()) markUpdated();
+    const payload: AnalyticsPayload = {
+      sport: "nba",
+      mode: "live",
+      modeLabel: `Live ${season}-${String(season + 1).slice(2)}`,
+      note: "Live BALLDONTLIE GOAT season averages. Rate stats are computed by Pace & Pitch from those fields. Tracking figures appear only when GOAT returns them.",
+      seasonLabel: `${season}-${String(season + 1).slice(2)} NBA season`,
+      season,
+      split,
+      metrics: [],
+      rateMetrics: [],
+      queryMetrics: [],
+      players,
+      league: built.league,
+      updatedAt: cachedUpdatedAt() || new Date().toISOString(),
+    };
+    cacheSet(key, payload, TTL.averages);
+    return payload;
+  }).then(async (payload) => {
+    if (!payload) return null;
+    if (!playerId || payload.players.some((player) => player.id === playerId)) {
+      return { ...payload, updatedAt: cachedUpdatedAt() || payload.updatedAt };
+    }
+    const absent = await absentLivePlayer(playerId, season, split);
+    if (!absent) return { ...payload, updatedAt: cachedUpdatedAt() || payload.updatedAt };
+    return { ...payload, players: [...payload.players, absent], updatedAt: cachedUpdatedAt() || payload.updatedAt };
+  });
+}
+
+async function seasonIndex(split: SeasonSplit): Promise<Map<string, number[]>> {
+  const key = `live:seasons:${split}`;
+  const cached = cacheGet<Array<[string, number[]]>>(key);
+  if (cached) return new Map(cached);
+  const map = new Map<string, number[]>();
+  for (const season of nbaSeasonYears(Math.max(2020, NBA_LINEUP_FIRST_SEASON), NBA_DESK_SEASON)) {
+    const rows = await fetchGoatSeasonAverages(
+      season,
+      split,
+      "general",
+      "base",
+      undefined,
+      season < NBA_DESK_SEASON ? TTL.history : TTL.averages,
+    );
+    for (const row of (rows ?? []) as SeasonAverageRow[]) {
+      const mapped = mapSeasonLine(row);
+      if (!mapped) continue;
+      const list = map.get(mapped.id) ?? [];
+      if (!list.includes(season)) list.push(season);
+      map.set(mapped.id, list);
+    }
+  }
+  cacheSet(key, [...map.entries()], TTL.averages);
+  return map;
+}
+
+async function absentLivePlayer(id: string, season: number, split: SeasonSplit): Promise<PlayerRow | null> {
+  const playerId = parseLivePlayerId(id);
+  if (!playerId) return null;
+  const seasons = (await seasonIndex("rs")).get(id) ?? [];
+  const active = await activeIndex();
+  const person = active.get(playerId);
+  if (!person && !seasons.length) return null;
+  return {
+    id,
+    name: person ? `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim() : `Player ${playerId}`,
+    team: person?.team?.abbreviation ?? "—",
+    teamName: person?.team?.full_name ?? "—",
+    pos: normalizePos(person?.position),
+    values: {},
+    percentiles: {},
+    positionalPercentiles: {},
+    appeared: false,
+    seasons: seasons.length ? seasons : [season],
+  };
+  void split;
+}
+
+function teamBag(rows: unknown[] | null, abbr: string): StatBag {
+  for (const row of (rows ?? []) as TeamAverageRow[]) {
+    if (row.team?.abbreviation === abbr) return bagOf(row);
+  }
+  return {};
+}
+
+function findRim(bag: StatBag): number | undefined {
+  const direct = num(bag, "restricted_area_fg_pct", "rim_fg_pct", "less_than_5_ft._fg_pct", "fg_pct_ra");
+  if (direct != null) return asPercentPoints(direct);
+  for (const [key, value] of Object.entries(bag)) {
+    if (!/rim|restricted|less_than_5/i.test(key) || !/pct/i.test(key)) continue;
+    if (typeof value === "number") return asPercentPoints(value);
+  }
+  return undefined;
+}
+
+export async function loadLivePower(season = NBA_DESK_SEASON, split: SeasonSplit = "rs"): Promise<{
+  mode: "live";
+  modeLabel: string;
+  note: string;
+  teams: TeamPower[];
+  average: TeamPower;
+  updatedAt: string;
+} | null> {
+  if (!goatEnabled()) return null;
+  await ensureFreshness();
+  const key = `power:${season}:${split}`;
+  const cached = cacheGet<Awaited<ReturnType<typeof loadLivePower>>>(key);
+  if (cached) return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
+  return dedupe(key, async () => {
+    const [teams, base, advanced, opponent, shooting, standings] = await Promise.all([
+      liveTeams(),
+      fetchGoatTeamSeasonAverages(season, split, "general", "base"),
+      fetchGoatTeamSeasonAverages(season, split, "general", "advanced"),
+      fetchGoatTeamSeasonAverages(season, split, "general", "opponent"),
+      fetchGoatTeamSeasonAverages(season, split, "shooting", "by_zone_base"),
+      fetchGoatStandings(season),
+    ]);
+    if (!teams.length || !base?.length) return null;
+    const standingMap = new Map<string, StandingRow>();
+    for (const row of (standings ?? []) as StandingRow[]) {
+      if (row.team?.abbreviation) standingMap.set(row.team.abbreviation, row);
+    }
+    const rows: TeamPower[] = [];
+    for (const team of teams) {
+      const bag = teamBag(base, team.abbr);
+      const adv = teamBag(advanced, team.abbr);
+      const opp = teamBag(opponent, team.abbr);
+      const shoot = teamBag(shooting, team.abbr);
+      const off = num(adv, "off_rating", "offensive_rating");
+      const def = num(adv, "def_rating", "defensive_rating");
+      const net = num(adv, "net_rating") ?? (off != null && def != null ? off - def : undefined);
+      const pace = num(adv, "pace", "e_pace");
+      if (off == null || def == null || net == null || pace == null) continue;
+      const fgm = num(bag, "fgm");
+      const fga = num(bag, "fga");
+      const fg3m = num(bag, "fg3m");
+      const fta = num(bag, "fta");
+      const tov = num(bag, "tov", "turnover");
+      const oreb = num(adv, "oreb_pct", "offensive_rebound_percentage") ?? teamRate(num(bag, "oreb"), (num(bag, "oreb") ?? 0) + (num(opp, "dreb") ?? 0));
+      const dreb = num(adv, "dreb_pct", "defensive_rebound_percentage") ?? teamRate(num(bag, "dreb"), (num(bag, "dreb") ?? 0) + (num(opp, "oreb") ?? 0));
+      const efg = fgm != null && fga ? teamRate((fgm ?? 0) + 0.5 * (fg3m ?? 0), fga) : asPercentPoints(num(bag, "fg_pct"));
+      const tovPct = tov != null && fga != null ? teamRate(tov, fga + 0.44 * (fta ?? 0) + tov) : asPercentPoints(num(adv, "tm_tov_pct"));
+      const ftr = fta != null && fga ? teamRate(fta, fga) : undefined;
+      const standing = standingMap.get(team.abbr);
+      const wins = standing?.wins ?? num(bag, "w") ?? 0;
+      const losses = standing?.losses ?? num(bag, "l") ?? 0;
+      rows.push({
+        abbr: team.abbr,
+        name: team.fullName,
+        conference: team.conference,
+        wins,
+        losses,
+        record: `${wins}-${losses}`,
+        net: round1(net),
+        off: round1(off),
+        def: round1(def),
+        pace: round1(pace),
+        efg: round1(efg ?? Number.NaN),
+        tov: round1(tovPct ?? Number.NaN),
+        oreb: round1(asPercentPoints(oreb) ?? Number.NaN),
+        ftr: round1(ftr ?? Number.NaN),
+        rim: round1(findRim(shoot) ?? Number.NaN),
+        glass: round1(asPercentPoints(dreb) ?? Number.NaN),
+        ranks: {},
+      });
+    }
+    if (rows.length < 20) return null;
+    const ranked = rankTeamPower(rows);
+    if (!cachedUpdatedAt()) markUpdated();
+    const payload = {
+      mode: "live" as const,
+      modeLabel: `Live ${season}-${String(season + 1).slice(2)}`,
+      note: "Team Power Rankings use BALLDONTLIE GOAT team ratings and are ordered purely by Net Rating, highest first.",
+      teams: ranked,
+      average: leagueAverage(ranked),
+      updatedAt: cachedUpdatedAt() || new Date().toISOString(),
+    };
+    cacheSet(key, payload, TTL.averages);
+    return payload;
+  });
+}
+
+function round1(value: number): number {
+  return Number.isFinite(value) ? Math.round(value * 10) / 10 : Number.NaN;
+}
+
+export async function loadLiveLineupPool(
+  teamAbbr: string,
+  seasons: number[],
+  split: SeasonSplit,
+): Promise<{ roster: LineupPlayer[]; stints: LiveStint[]; empty: boolean } | null> {
+  if (!goatEnabled()) return null;
+  await ensureFreshness();
+  const teams = await liveTeams();
+  const team = teams.find((row) => row.abbr === teamAbbr);
+  if (!team) return null;
+  const key = `lineup:${teamAbbr}:${seasons.join("-")}:${split}`;
+  const cached = cacheGet<{ roster: LineupPlayer[]; stints: LiveStint[]; empty: boolean }>(key);
+  if (cached) return cached;
+  return dedupe(key, async () => {
+    const power = await loadLivePower(NBA_DESK_SEASON, "rs");
+    const rank = new Map((power?.teams ?? []).map((row) => [row.abbr, row.ranks.net]));
+    const rosterMap = new Map<string, LineupPlayer>();
+    const stints: LiveStint[] = [];
+    let gamesSeen = 0;
+    for (const season of seasons) {
+      const games = ((await fetchGoatTeamGames(season, team.id, split === "ps")) ?? []) as GameRow[];
+      const finals = games.filter((game) => (game.status_state ?? game.status ?? "").toLowerCase().includes("final") || game.status_state === "final");
+      gamesSeen += finals.length;
+      const gameById = new Map(finals.map((game) => [Number(game.id), game]));
+      const rows = ((await fetchGoatLineupStatsSeason(season, team.id, split)) ?? []) as LineupStatRow[];
+      for (const row of rows) {
+        const idsOn = (row.player_ids ?? []).filter((id) => Number.isInteger(id));
+        if (idsOn.length < 2) continue;
+        const bag = bagOf(row);
+        const min = num(bag, "min") ?? 0;
+        const poss = num(bag, "poss", "possessions") ?? 0;
+        const off = num(bag, "off_rating", "e_off_rating");
+        const def = num(bag, "def_rating", "e_def_rating");
+        const net = num(bag, "net_rating", "e_net_rating") ?? (off != null && def != null ? off - def : undefined);
+        if (min <= 0 || poss <= 0 || off == null || def == null || net == null) continue;
+        const game = gameById.get(Number(row.game_id));
+        const home = game?.home_team?.abbreviation === teamAbbr || game?.home_team_id === team.id;
+        const oppAbbr = home
+          ? game?.visitor_team?.abbreviation
+          : game?.home_team?.abbreviation;
+        const oppRank = oppAbbr ? rank.get(oppAbbr) : undefined;
+        const players = idsOn.map((id) => livePlayerId(id));
+        for (const id of idsOn) {
+          const liveId = livePlayerId(id);
+          if (!rosterMap.has(liveId)) {
+            rosterMap.set(liveId, { id: liveId, name: `Player ${id}`, team: teamAbbr, pos: "—", start: season });
+          }
+        }
+        stints.push({
+          players,
+          names: players,
+          poss,
+          min,
+          off,
+          def,
+          net,
+          pace: num(bag, "pace", "e_pace") ?? (min > 0 ? (48 * poss) / min : 0),
+          ts: asPercentPoints(num(bag, "ts_pct")) ?? Number.NaN,
+          efg: asPercentPoints(num(bag, "efg_pct")) ?? Number.NaN,
+          oTov: asPercentPoints(num(bag, "tm_tov_pct")) ?? Number.NaN,
+          oOreb: asPercentPoints(num(bag, "oreb_pct")) ?? Number.NaN,
+          dreb: asPercentPoints(num(bag, "dreb_pct")) ?? Number.NaN,
+          home: Boolean(home),
+          opponent: oppRank == null ? "unknown" : oppRank <= 10 ? "top" : oppRank <= 20 ? "middle" : "bottom",
+          gameId: Number(row.game_id) || 0,
+        });
+      }
+    }
+    const active = await activeIndex();
+    for (const player of rosterMap.values()) {
+      const person = active.get(parseLivePlayerId(player.id) ?? 0);
+      if (!person) continue;
+      player.name = `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim() || player.name;
+      player.pos = normalizePos(person.position);
+    }
+    const empty = split === "ps" && gamesSeen === 0;
+    const payload = { roster: [...rosterMap.values()].sort((a, b) => a.name.localeCompare(b.name)), stints, empty };
+    if (stints.length || empty) cacheSet(key, payload, TTL.lineups);
+    return payload;
+  });
+}
+
+export function liveModeLabel(season: number, updatedAt?: string): string {
+  const label = `Live ${season}-${String(season + 1).slice(2)}`;
+  if (!updatedAt) return label;
+  return label;
+}

@@ -7,17 +7,26 @@ import { initials } from "@/lib/format";
 import type { TeamPower } from "@/lib/nba-power";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
 import MetricTooltip from "@/components/MetricTooltip";
+import LastUpdated from "@/components/LastUpdated";
 
 export default function TeamPage() {
   const params = useParams<{ abbr: string }>();
   const abbr = String(params.abbr ?? "").toUpperCase();
   const [team, setTeam] = useState<TeamPower | null>(null);
   const [roster, setRoster] = useState<PlayerRow[]>([]);
+  const [mode, setMode] = useState<"sample" | "live">("sample");
+  const [modeLabel, setModeLabel] = useState("Sample Team Power Ratings");
+  const [updatedAt, setUpdatedAt] = useState<string | undefined>();
 
   useEffect(() => {
     fetch("/api/power")
       .then((r) => r.json())
-      .then((payload: { teams: TeamPower[] }) => setTeam(payload.teams.find((row) => row.abbr === abbr) ?? null));
+      .then((payload: { teams: TeamPower[]; mode?: "sample" | "live"; modeLabel?: string; updatedAt?: string }) => {
+        setTeam(payload.teams.find((row) => row.abbr === abbr) ?? null);
+        setMode(payload.mode === "live" ? "live" : "sample");
+        setModeLabel(payload.modeLabel ?? "Sample Team Power Ratings");
+        setUpdatedAt(payload.updatedAt);
+      });
     fetch("/api/analytics?sport=nba")
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => setRoster(payload.players.filter((player) => player.team === abbr)));
@@ -42,9 +51,12 @@ export default function TeamPage() {
         <div>
           <p className="kicker">{team.conference} · {team.abbr}</p>
           <h1>{team.name}</h1>
-          <p>Sample record {team.record}. Ratings are illustrative and labeled sample.</p>
+          <p>{mode === "live" ? `Record ${team.record}. Ratings come from BALLDONTLIE GOAT team figures.` : `Sample record ${team.record}. Ratings are illustrative and labeled sample.`}</p>
         </div>
-        <span className="statusline sample">Sample Team Power Ratings</span>
+        <div>
+          <span className={`statusline ${mode === "live" ? "live" : "sample"}`}>{modeLabel}</span>
+          <LastUpdated at={updatedAt} />
+        </div>
       </div>
       <div className="actions">
         <Link className="btn" href={`/nba/lineups?team=${team.abbr}`}>NBA Lineup Data</Link>
@@ -56,7 +68,7 @@ export default function TeamPage() {
           {factors.map(([id, label, value, rank]) => (
             <div key={id}>
               <span className="muted"><MetricTooltip id={id} label={label} /></span>
-              <strong>{value.toFixed(1)} <small className="rank-inline">{rank}</small></strong>
+              <strong>{Number.isFinite(value) ? value.toFixed(1) : "—"} <small className="rank-inline">{rank || "—"}</small></strong>
             </div>
           ))}
         </div>

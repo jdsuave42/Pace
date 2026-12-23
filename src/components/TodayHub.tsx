@@ -7,12 +7,13 @@ import { mlbIsLocked } from "@/lib/launch";
 import type { AnalyticsPayload, NbaGame } from "@/lib/types";
 import type { TeamPower } from "@/lib/nba-power";
 import MetricTooltip from "@/components/MetricTooltip";
+import LastUpdated from "@/components/LastUpdated";
 
 const HUB = [
   { href: "/nba", label: "NBA Dashboard", blurb: "Sort the league by rate and efficiency." },
   { href: "/players", label: "Players", blurb: "Open a scouting card or scan the rate board." },
   { href: "/teams", label: "Teams", blurb: "Power ratings, team pages, and team compare." },
-  { href: "/nba/lineups", label: "NBA Lineup Data", blurb: "On/off groups, On/Offs, and sample lineups." },
+  { href: "/nba/lineups", label: "NBA Lineup Data", blurb: "On/off groups, On/Offs, and shared lineup minutes." },
   { href: "/scores", label: "Games & Matchups", blurb: "The slate, plus a side-by-side preview." },
   { href: "/nba/query", label: "NBA Query Lab", blurb: "Stack rate rules and share the result." },
   { href: "/learn", label: "Learn", blurb: "Plain-English notes on the NBA numbers." },
@@ -23,20 +24,30 @@ export default function TodayHub() {
   const [gameNote, setGameNote] = useState("Reading the recent slate…");
   const [players, setPlayers] = useState<AnalyticsPayload | null>(null);
   const [teams, setTeams] = useState<TeamPower[]>([]);
+  const [live, setLive] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<string | undefined>();
+  const [modeLabel, setModeLabel] = useState("Sample Data · BALLDONTLIE-ready");
 
   useEffect(() => {
     document.title = "Today · Pace & Pitch";
     const date = new Date().toISOString().slice(0, 10);
     fetch(`/api/games?date=${date}`)
       .then((r) => r.json())
-      .then((payload: { games: NbaGame[]; note: string }) => {
+      .then((payload: { games: NbaGame[]; note: string; live?: boolean; updatedAt?: string }) => {
         setGames(payload.games.slice(0, 6));
         setGameNote(payload.note);
+        if (payload.live) setLive(true);
+        if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
       })
       .catch(() => setGameNote("The slate could not be loaded."));
     fetch("/api/analytics?sport=nba")
       .then((r) => r.json())
-      .then((payload: AnalyticsPayload) => setPlayers(payload))
+      .then((payload: AnalyticsPayload) => {
+        setPlayers(payload);
+        setLive(payload.mode === "live");
+        setModeLabel(payload.mode === "live" ? payload.modeLabel : "Sample Data · BALLDONTLIE-ready");
+        if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
+      })
       .catch(() => setPlayers(null));
     fetch("/api/power")
       .then((r) => r.json())
@@ -54,9 +65,12 @@ export default function TodayHub() {
         <div>
           <p className="kicker">Hardwood desk</p>
           <h1>Today</h1>
-          <p>A first read of the NBA night: the slate, the standout rates, and the clubs at the top of the sample power board.</p>
+          <p>A first read of the NBA night: the slate, the standout rates, and the clubs at the top of the power board.</p>
         </div>
-        <span className="statusline sample">Sample Data · BALLDONTLIE-ready</span>
+        <div>
+          <span className={`statusline ${live ? "live" : "sample"}`}>{modeLabel}</span>
+          <LastUpdated at={updatedAt} />
+        </div>
       </div>
 
       {mlbIsLocked() && (
@@ -78,10 +92,10 @@ export default function TodayHub() {
       </section>
 
       <section className="card">
-        <div className="section-label"><span>Today and recent slate</span><span>Sample scoreboard</span></div>
+        <div className="section-label"><span>Today and recent slate</span><span>{live ? "Live scoreboard" : "Sample scoreboard"}</span></div>
         <p className="muted">{gameNote}</p>
         <div className="games">
-          {games.length === 0 && <p className="muted">No games on today’s sample slate. Open Games & Matchups to move the date.</p>}
+          {games.length === 0 && <p className="muted">No games on today’s slate. Open Games & Matchups to move the date.</p>}
           {games.map((game) => (
             <Link className="card game" key={game.id} href={`/scores?game=${encodeURIComponent(game.id)}`}>
               <div className="muted">{game.status}</div>
@@ -95,7 +109,7 @@ export default function TodayHub() {
       <div className="hub-split">
         <section className="card">
           <h2><MetricTooltip id="ts" label="Standout shooting efficiency" /></h2>
-          <p className="muted">Highest shooting efficiency on the sample desk. Rates only.</p>
+          <p className="muted">Highest shooting efficiency on the desk. Rates only.</p>
           <ol className="hub-list">
             {standouts.map((player) => (
               <li key={player.id}>
