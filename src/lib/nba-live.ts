@@ -599,6 +599,69 @@ function hydrateDesk(season: number, split: SeasonSplit): void {
   });
 }
 
+const PLAYTYPE_KEYS = ["creationFreq", "spacingFreq", "transitionFreq", "finishingFreq", "creationRts", "spacingRts", "transitionRts", "finishingRts"];
+const DEFENSE_KEYS = ["dfga36", "dfgDiff", "rimDfga36", "rimDiff"];
+
+function hasAny(player: PlayerRow, keys: string[]): boolean {
+  return keys.some((key) => player.values[key] != null && Number.isFinite(player.values[key]));
+}
+
+/** Fetch this player's play-type and defense rows now, ahead of the background desk hydrate. */
+export async function ensurePlayerSplits(season: number, split: SeasonSplit, playerId: string): Promise<AnalyticsPayload["splitsStatus"]> {
+  const numeric = parseLivePlayerId(playerId);
+  if (!numeric || !goatEnabled()) return "unavailable";
+  const deskKey = `desk:${season}:${split}`;
+  const marker = `player-splits:${season}:${split}:${playerId}`;
+  const marked = cachePeek<"ready" | "unavailable">(marker);
+  const desk = cachePeek<AnalyticsPayload>(deskKey);
+  const current = desk?.players.find((player) => player.id === playerId);
+  if (current && hasAny(current, PLAYTYPE_KEYS) && hasAny(current, DEFENSE_KEYS)) return "ready";
+  if (marked === "unavailable" && current && !hasAny(current, PLAYTYPE_KEYS) && !hasAny(current, DEFENSE_KEYS)) return "unavailable";
+
+  const fetched = await dedupe(marker, () => withGoatPriority("core", async () => {
+    const ids = [numeric];
+    const [defense, rim, isolation, spotup, transition, cut, roll, ballhandler] = await Promise.all([
+      fetchGoatSeasonAverages(season, split, "defense", "overall", ids),
+      fetchGoatSeasonAverages(season, split, "defense", "less_than_6ft", ids),
+      fetchGoatSeasonAverages(season, split, "playtype", "isolation", ids),
+      fetchGoatSeasonAverages(season, split, "playtype", "spotup", ids),
+      fetchGoatSeasonAverages(season, split, "playtype", "transition", ids),
+      fetchGoatSeasonAverages(season, split, "playtype", "cut", ids),
+      fetchGoatSeasonAverages(season, split, "playtype", "prrollman", ids),
+      fetchGoatSeasonAverages(season, split, "playtype", "prballhandler", ids),
+    ]);
+    if ([defense, rim, isolation, spotup, transition, cut, roll, ballhandler].some((rows) => rows == null)) return null;
+    return { defense, rim, isolation, spotup, transition, cut, roll, ballhandler };
+  }));
+  if (!fetched) return "warming";
+
+  const latest = cachePeek<AnalyticsPayload>(deskKey);
+  const player = latest?.players.find((row) => row.id === playerId);
+  if (!latest || !player) return "warming";
+  const extra = extrasFromBags(
+    { min: player.values.min ?? 0 },
+    {
+      defense: indexByPlayer(fetched.defense).get(numeric),
+      rim: indexByPlayer(fetched.rim).get(numeric),
+      playtypes: {
+        isolation: indexByPlayer(fetched.isolation).get(numeric) ?? {},
+        spotup: indexByPlayer(fetched.spotup).get(numeric) ?? {},
+        transition: indexByPlayer(fetched.transition).get(numeric) ?? {},
+        cut: indexByPlayer(fetched.cut).get(numeric) ?? {},
+        prrollman: indexByPlayer(fetched.roll).get(numeric) ?? {},
+        prballhandler: indexByPlayer(fetched.ballhandler).get(numeric) ?? {},
+      },
+    },
+    { ts: latest.league.ts },
+  );
+  const players = latest.players.map((row) => row.id === playerId ? { ...row, values: { ...row.values, ...extra } } : row);
+  cacheSet(deskKey, { ...latest, players }, TTL.averages);
+  const updated = players.find((row) => row.id === playerId);
+  const status = updated && (hasAny(updated, PLAYTYPE_KEYS) || hasAny(updated, DEFENSE_KEYS)) ? "ready" : "unavailable";
+  cacheSet(marker, status, TTL.averages);
+  return status;
+}
+
 export async function loadLiveDesk(season: number, split: SeasonSplit, playerId?: string): Promise<AnalyticsPayload | null> {
   if (!goatEnabled()) return null;
   kickFreshness();

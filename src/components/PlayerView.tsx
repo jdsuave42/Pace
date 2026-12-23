@@ -36,7 +36,9 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
     setData(null);
     setPlayer(null);
     setMissing(false);
-    (async () => {
+    let cancelled = false;
+    let tries = 0;
+    const load = async () => {
       for (const role of roles) {
         const params = new URLSearchParams({ sport, player: id, season: String(season), split });
         if (role) params.set("role", role);
@@ -50,17 +52,30 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
             writeFilters(seasons[seasons.length - 1] ?? fallbackSeason, split);
             return;
           }
+          if (cancelled) return;
           setData(payload);
           setPlayer(found);
+          if (payload.splitsStatus === "warming" && tries < 8) {
+            tries += 1;
+            window.setTimeout(() => { void load(); }, 2000);
+          }
           return;
         }
       }
-      setMissing(true);
-      setPlayer(null);
-    })().catch(() => {
-      setMissing(true);
-      setPlayer(null);
+      if (!cancelled) {
+        setMissing(true);
+        setPlayer(null);
+      }
+    };
+    void load().catch(() => {
+      if (!cancelled) {
+        setMissing(true);
+        setPlayer(null);
+      }
     });
+    return () => {
+      cancelled = true;
+    };
   }, [sport, id, season, split]);
 
   useEffect(() => {

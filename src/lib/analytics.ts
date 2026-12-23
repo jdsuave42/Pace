@@ -18,7 +18,7 @@ import {
 } from "./metrics";
 import { keyConfigured } from "./balldontlie";
 import { goatEnabled, goatFailureMessage, withGoatPriority } from "./nba-goat";
-import { cachedCareerSeasons, liveQueryEligibility, loadLiveDesk, loadLiveQueryBoard, peekQueryBoard } from "./nba-live";
+import { cachedCareerSeasons, ensurePlayerSplits, liveQueryEligibility, loadLiveDesk, loadLiveQueryBoard, peekQueryBoard } from "./nba-live";
 import { keepEligibleRows } from "./query-eligibility";
 import { namedPlayers } from "./nba-roster";
 import { cachedUpdatedAt } from "./nba-refresh";
@@ -108,13 +108,17 @@ async function loadNbaDesk(season: number, split: SeasonSplit, playerId?: string
     const live = await loadLiveDesk(season, split, playerId);
     if (live?.players.length) {
       const used = live.season ?? season;
-      const players = namedPlayers(live.players.map((player) => {
+      const splitsStatus = playerId ? await ensurePlayerSplits(used, split, playerId) : undefined;
+      const hydrated = playerId ? await loadLiveDesk(used, split, playerId) : live;
+      const source = hydrated?.players.length ? hydrated : live;
+      const players = namedPlayers(source.players.map((player) => {
         const seasons = [...new Set([...(player.seasons ?? []), ...cachedCareerSeasons(player.id, split), used])].sort((a, b) => a - b);
         return { ...player, seasons };
       }));
       return {
-        ...live,
+        ...source,
         players,
+        splitsStatus,
         metrics: NBA_BOARD_METRICS,
         rateMetrics: liveMetrics(NBA_RATE_METRICS),
         queryMetrics: liveMetrics(NBA_QUERY_METRICS),

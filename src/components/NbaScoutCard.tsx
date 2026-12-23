@@ -234,7 +234,7 @@ export default function NbaScoutCard({
       <section className="card scout-panel">
         <PanelHead title="Playtype profile" />
         {PLAYTYPES.every((play) => player.values[play.freq] == null && player.values[play.rts] == null) ? (
-          <p className="muted">Not available for this season.</p>
+          <p className="muted">{data.splitsStatus === "warming" ? "Loading play-type figures…" : "Not available for this season."}</p>
         ) : (
         <>
         <div className="playtype-head" aria-hidden="true">
@@ -274,7 +274,7 @@ export default function NbaScoutCard({
       {CONTESTING.every((key) => player.values[key] == null) ? (
         <section className="card scout-panel">
           <PanelHead title="Contesting" />
-          <p className="muted">Not available for this season.</p>
+          <p className="muted">{data.splitsStatus === "warming" ? "Loading contesting figures…" : "Not available for this season."}</p>
         </section>
       ) : null}
 

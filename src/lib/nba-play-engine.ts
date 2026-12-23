@@ -439,15 +439,15 @@ async function parseAndStore(game: { id: number; homeId: number; awayId: number 
   });
 }
 
-/** Parse a few uncached games on the background lane. Core page loads do not wait. */
+/** Parse uncached games for the team a visitor just opened, ahead of background warming. */
 export function kickPlayWarm(token: string, games: Array<{ id: number; homeId: number; awayId: number; season: number }>): void {
   if (!goatEnabled()) return;
   const pending = games.filter((game) => game.season >= 2025 && !readParsedGame(game.id));
   if (!pending.length || warmSet().has(token)) return;
   warmSet().add(token);
-  void withGoatPriority("background", async () => {
+  void withGoatPriority("core", async () => {
     try {
-      for (const game of pending.slice(0, 3)) {
+      for (const game of pending) {
         await parseAndStore(game);
       }
     } finally {

@@ -70,6 +70,7 @@ export type AnalyticsPayload = {
   updatedAt?: string;
   careerWarming?: boolean;
   deskSeason?: number;
+  splitsStatus?: "ready" | "warming" | "unavailable";
 };
 
 export type NbaTeam = {

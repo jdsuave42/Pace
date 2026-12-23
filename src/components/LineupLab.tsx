@@ -82,7 +82,7 @@ export default function LineupLab() {
         .then((payload: LineupPayload) => {
           if (cancelled) return;
           setData(payload);
-          if (payload.playEngine?.status === "warming" && tries < 12) {
+          if (payload.playEngine?.status === "warming" && tries < 48) {
             tries += 1;
             window.setTimeout(load, 2500);
           }
@@ -352,6 +352,10 @@ export default function LineupLab() {
             ))}
           </div>
 
+          {data.playEngine?.status === "warming" && (
+            <p className="muted" role="status">Loading play-by-play Four Factors…</p>
+          )}
+
           {tab !== "Supporting Cast" ? (
             <div className="tablewrap panel">
               <table>
@@ -538,6 +542,9 @@ export default function LineupLab() {
                 />
               </label>
             </div>
+            {data.playEngine?.status === "warming" && (
+              <p className="muted" role="status">Loading play-by-play Four Factors…</p>
+            )}
             <p className="muted top-lineups-hint">Swipe sideways to compare every metric beside the lineup name.</p>
             <div className="tablewrap top-lineups">
               <table>
