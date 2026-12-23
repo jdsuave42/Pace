@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { TeamPower } from "@/lib/nba-power";
+import MetricTooltip from "@/components/MetricTooltip";
+import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
 
 export default function TeamComparePage() {
   return (
@@ -69,7 +71,7 @@ function TeamCompare() {
                 const gap = left[key] - right[key];
                 return (
                   <tr key={key}>
-                    <td className="left">{label}</td>
+                    <td className="left"><MetricTooltip id={TEAM_METRIC_IDS[key] ?? key} label={label} /></td>
                     <td className="stat">{left[key].toFixed(1)} <small className="rank-inline">{left.ranks[key]}</small></td>
                     <td className="stat">{right[key].toFixed(1)} <small className="rank-inline">{right.ranks[key]}</small></td>
                     <td className="stat">{gap > 0 ? "+" : ""}{gap.toFixed(1)}</td>

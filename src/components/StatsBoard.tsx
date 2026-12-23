@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSport } from "./AppShell";
+import { MetricSortLabel } from "@/components/MetricTooltip";
+import MetricTooltip from "@/components/MetricTooltip";
 import { mlbIsLocked } from "@/lib/launch";
 import { showMetric, leagueSpan } from "@/lib/display";
 import { initials } from "@/lib/format";
@@ -112,7 +114,7 @@ export default function StatsBoard() {
         <div className="callouts" aria-label="League averages for the names currently listed">
           {callouts.map(({ metric, avg }) => (
             <div className="callout" key={metric.key}>
-              <span>Listed average · {metric.label}</span>
+              <span>Listed average · {sport === "nba" ? <MetricTooltip id={metric.key} label={metric.label} /> : metric.label}</span>
               <strong>{showMetric(metric, avg)}</strong>
             </div>
           ))}
@@ -133,9 +135,17 @@ export default function StatsBoard() {
                 <th scope="col">Pos</th>
                 {data?.metrics.map((m) => (
                   <th key={m.key} scope="col" className={sortKey === m.key ? "sorted" : ""} aria-sort={sortKey === m.key ? (sortDir === "desc" ? "descending" : "ascending") : "none"}>
-                    <button type="button" onClick={() => onHeader(m.key)}>
-                      {m.label}{sortKey === m.key ? (sortDir === "desc" ? " ↓" : " ↑") : ""}
-                    </button>
+                    {sport === "nba" ? (
+                      <MetricSortLabel id={m.key}>
+                        <button type="button" onClick={() => onHeader(m.key)}>
+                          {m.label}{sortKey === m.key ? (sortDir === "desc" ? " ↓" : " ↑") : ""}
+                        </button>
+                      </MetricSortLabel>
+                    ) : (
+                      <button type="button" onClick={() => onHeader(m.key)}>
+                        {m.label}{sortKey === m.key ? (sortDir === "desc" ? " ↓" : " ↑") : ""}
+                      </button>
+                    )}
                   </th>
                 ))}
               </tr>

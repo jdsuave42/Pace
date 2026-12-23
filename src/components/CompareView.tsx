@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSport } from "./AppShell";
 import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
+import MetricTooltip from "@/components/MetricTooltip";
 import { leagueSpan, showMetric } from "@/lib/display";
 import { percentileTier } from "@/lib/percentile";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
@@ -67,15 +68,15 @@ export default function CompareView() {
               <div className="mirror-row" key={metric.key}>
                 <PercentileBadge value={leftPct} />
                 <div className="leftbar"><div className={`fill ${percentileTier(leftPct)}`} style={{ width: `${leftPct}%` }} /></div>
-                <strong>{metric.label}</strong>
+                <strong>{sport === "nba" ? <MetricTooltip id={metric.key} label={metric.label} /> : metric.label}</strong>
                 <div className="rightbar"><div className={`fill ${percentileTier(rightPct)}`} style={{ width: `${rightPct}%` }} /></div>
                 <PercentileBadge value={rightPct} />
               </div>
               );
             })}
           </section>
-          <Side player={left} metrics={data.metrics} players={data.players} />
-          <Side player={right} metrics={data.metrics} players={data.players} />
+          <Side player={left} metrics={data.metrics} players={data.players} sport={sport} />
+          <Side player={right} metrics={data.metrics} players={data.players} sport={sport} />
           <section className="card" style={{ gridColumn: "1 / -1" }}>
             <h2 style={{ marginTop: 0 }}>Split comparison</h2>
             {data.metrics.slice(0, 8).map((m) => {
@@ -89,7 +90,7 @@ export default function CompareView() {
                     <div className="muted">{showMetric(m, left.values[m.key] ?? 0)}</div>
                     <div className="leftbar"><div className="fill" style={{ width: `${Math.min(100, lw)}%` }} /></div>
                   </div>
-                  <div style={{ textAlign: "center" }}>{m.label}</div>
+                  <div style={{ textAlign: "center" }}>{sport === "nba" ? <MetricTooltip id={m.key} label={m.label} /> : m.label}</div>
                   <div>
                     <div className="muted">{showMetric(m, right.values[m.key] ?? 0)}</div>
                     <div className="rightbar"><div className="fill" style={{ width: `${Math.min(100, rw)}%`, background: "var(--ink)" }} /></div>
@@ -110,7 +111,7 @@ export default function CompareView() {
                   const better = m.higherBetter ? diff : -diff;
                   return (
                     <tr key={m.key}>
-                      <td className="left">{m.label}</td>
+                      <td className="left">{sport === "nba" ? <MetricTooltip id={m.key} label={m.label} /> : m.label}</td>
                       <td className="stat">{showMetric(m, lv)}</td>
                       <td className="stat">{showMetric(m, rv)}</td>
                       <td className={`stat ${better >= 0 ? "diffpos" : "diffneg"}`}>{gapLabel(m, diff)}</td>
@@ -133,7 +134,7 @@ function gapLabel(metric: MetricDef, diff: number): string {
   return text;
 }
 
-function Side({ player, metrics, players }: { player: PlayerRow; metrics: MetricDef[]; players: PlayerRow[] }) {
+function Side({ player, metrics, players, sport }: { player: PlayerRow; metrics: MetricDef[]; players: PlayerRow[]; sport: string }) {
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>{player.name}</h2>
@@ -146,7 +147,7 @@ function Side({ player, metrics, players }: { player: PlayerRow; metrics: Metric
           const left = ((value - span.min) / width) * 100;
           return (
             <div className="rangestrip" key={m.key}>
-              <span>{m.label}</span>
+              <span>{sport === "nba" ? <MetricTooltip id={m.key} label={m.label} /> : m.label}</span>
               <div className="rangestrip-track" aria-hidden="true">
                 <b className="dot" style={{ left: `${Math.max(0, Math.min(100, left))}%` }} />
               </div>

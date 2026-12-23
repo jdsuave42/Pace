@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import ScatterPlot from "@/components/ScatterPlot";
 import { useSport } from "@/components/AppShell";
 import type { AnalyticsPayload, MlbRole } from "@/lib/types";
+import MetricTooltip from "@/components/MetricTooltip";
 
 export default function ChartLabPage() {
   const [sport] = useSport();
@@ -64,6 +65,12 @@ export default function ChartLabPage() {
             <select value={yKey} onChange={(e) => setYKey(e.target.value)} aria-label="Vertical axis">
               {chartMetrics.map((m) => <option key={m.key} value={m.key}>Up: {m.label}{m.sample ? " · Sample" : ""}</option>)}
             </select>
+            {sport === "nba" && (
+              <>
+                <MetricTooltip id={xKey} label={chartMetrics.find((metric) => metric.key === xKey)?.label ?? xKey} />
+                <MetricTooltip id={yKey} label={chartMetrics.find((metric) => metric.key === yKey)?.label ?? yKey} />
+              </>
+            )}
           </>
         )}
       </div>

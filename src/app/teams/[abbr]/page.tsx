@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { initials } from "@/lib/format";
 import type { TeamPower } from "@/lib/nba-power";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
+import MetricTooltip from "@/components/MetricTooltip";
 
 export default function TeamPage() {
   const params = useParams<{ abbr: string }>();
@@ -25,14 +26,14 @@ export default function TeamPage() {
   if (!team) return <main><p className="muted">Opening the team page…</p></main>;
 
   const factors = [
-    ["Offense Rating", team.off, team.ranks.off],
-    ["Defense Rating", team.def, team.ranks.def],
-    ["Net Rating", team.net, team.ranks.net],
-    ["Pace", team.pace, team.ranks.pace],
-    ["Shot Making", team.efg, team.ranks.efg],
-    ["Turnover Rate", team.tov, team.ranks.tov],
-    ["Offensive Glass", team.oreb, team.ranks.oreb],
-    ["Free-Throw Rate", team.ftr, team.ranks.ftr],
+    ["teamOff", "Offense Rating", team.off, team.ranks.off],
+    ["teamDef", "Defense Rating", team.def, team.ranks.def],
+    ["teamNet", "Net Rating", team.net, team.ranks.net],
+    ["teamPace", "Pace", team.pace, team.ranks.pace],
+    ["teamEfg", "Shot Making", team.efg, team.ranks.efg],
+    ["teamTov", "Turnover Rate", team.tov, team.ranks.tov],
+    ["teamOreb", "Offensive Glass", team.oreb, team.ranks.oreb],
+    ["teamFtr", "Free-Throw Rate", team.ftr, team.ranks.ftr],
   ] as const;
 
   return (
@@ -52,9 +53,9 @@ export default function TeamPage() {
       <section className="card">
         <h2>Offense and defense profile</h2>
         <div className="factor-grid">
-          {factors.map(([label, value, rank]) => (
-            <div key={label}>
-              <span className="muted">{label}</span>
+          {factors.map(([id, label, value, rank]) => (
+            <div key={id}>
+              <span className="muted"><MetricTooltip id={id} label={label} /></span>
               <strong>{value.toFixed(1)} <small className="rank-inline">{rank}</small></strong>
             </div>
           ))}
@@ -67,10 +68,10 @@ export default function TeamPage() {
             <thead>
               <tr>
                 <th className="left">Player</th>
-                <th>Shooting Efficiency</th>
-                <th>Scoring per 36</th>
-                <th>Playmaking per 36</th>
-                <th>Rebounding per 36</th>
+                <th><MetricTooltip id="ts" label="Shooting Efficiency" /></th>
+                <th><MetricTooltip id="pts36" label="Scoring per 36" /></th>
+                <th><MetricTooltip id="ast36" label="Playmaking per 36" /></th>
+                <th><MetricTooltip id="reb36" label="Rebounding per 36" /></th>
               </tr>
             </thead>
             <tbody>

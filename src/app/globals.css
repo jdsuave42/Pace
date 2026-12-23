@@ -91,7 +91,7 @@ button { cursor: pointer; }
 }
 .scout-pct-row {
   display: grid;
-  grid-template-columns: minmax(78px, 1.1fr) 64px minmax(64px, 1.3fr) 36px;
+  grid-template-columns: minmax(118px, 1.3fr) 64px minmax(64px, 1.3fr) 36px;
   gap: 8px;
   align-items: center;
   margin-bottom: 6px;
@@ -684,6 +684,70 @@ footer .inner { display: grid; gap: 10px; }
 .held-back ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
 .held-back li { display: grid; grid-template-columns: 88px 1fr; gap: 10px; }
 .held-back a { color: var(--accent-ink); }
+.metric-tip { display: inline-flex; align-items: center; gap: 4px; }
+.metric-tip-trigger {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.metric-tip-trigger.compact {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 14px;
+  text-decoration: none;
+  color: var(--muted);
+}
+.metric-sort-label { display: inline-flex; align-items: center; gap: 4px; }
+.metric-sort-label > button { text-decoration: underline dotted; text-underline-offset: 3px; }
+.metric-tip-pop {
+  position: fixed;
+  z-index: 80;
+  width: min(380px, calc(100vw - 16px));
+  background: var(--white);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 10px 24px rgba(20, 24, 31, 0.12);
+  padding: 12px 14px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.metric-tip-pop strong { display: block; margin-bottom: 4px; font-size: 15px; }
+.metric-tip-pop p { margin: 0; }
+.metric-tip-pop code {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+.metric-tip-sample { display: inline-block; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.glossary-formula {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  background: var(--paper);
+  padding: 8px 10px;
+}
 .metric-hint { position: relative; display: inline-block; }
 .hint-btn {
   border: 0;

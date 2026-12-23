@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import type { TeamPower } from "@/lib/nba-power";
 import type { AnalyticsPayload, NbaGame, PlayerRow } from "@/lib/types";
+import MetricTooltip from "@/components/MetricTooltip";
+import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
 
 function shift(date: string, days: number): string {
   const d = new Date(`${date}T12:00:00Z`);
@@ -98,7 +100,7 @@ function Matchups() {
                   ["FTR", "ftr"],
                 ] as const).map(([label, key]) => (
                   <tr key={key}>
-                    <td className="left">{label}</td>
+                    <td className="left"><MetricTooltip id={TEAM_METRIC_IDS[key] ?? key} label={label} /></td>
                     <td className="stat">{away[key].toFixed(1)} <small className="rank-inline">{away.ranks[key]}</small></td>
                     <td className="stat">{home[key].toFixed(1)} <small className="rank-inline">{home.ranks[key]}</small></td>
                   </tr>
@@ -126,7 +128,7 @@ function PlayerRates({ title, players }: { title: string; players: PlayerRow[] }
       {players.map((player) => (
         <p key={player.id}>
           <Link href={`/player/nba/${player.id}`}>{player.name}</Link>
-          {" · "}Shooting efficiency {((player.values.ts ?? 0) * 100).toFixed(1)}% · Scoring per 36 {(player.values.pts36 ?? 0).toFixed(1)}
+          {" · "}<MetricTooltip id="ts" label="Shooting efficiency" /> {((player.values.ts ?? 0) * 100).toFixed(1)}% · <MetricTooltip id="pts36" label="Scoring per 36" /> {(player.values.pts36 ?? 0).toFixed(1)}
         </p>
       ))}
     </div>

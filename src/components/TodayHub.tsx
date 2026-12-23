@@ -6,12 +6,13 @@ import HomeSearch from "@/components/HomeSearch";
 import { mlbIsLocked } from "@/lib/launch";
 import type { AnalyticsPayload, NbaGame } from "@/lib/types";
 import type { TeamPower } from "@/lib/nba-power";
+import MetricTooltip from "@/components/MetricTooltip";
 
 const HUB = [
   { href: "/nba", label: "NBA Dashboard", blurb: "Sort the league by rate and efficiency." },
   { href: "/players", label: "Players", blurb: "Open a scouting card or scan the rate board." },
   { href: "/teams", label: "Teams", blurb: "Power ratings, team pages, and team compare." },
-  { href: "/nba/lineups", label: "NBA Lineup Data", blurb: "On/off groups, WOWY, and sample lineups." },
+  { href: "/nba/lineups", label: "NBA Lineup Data", blurb: "On/off groups, On/Offs, and sample lineups." },
   { href: "/scores", label: "Games & Matchups", blurb: "The slate, plus a side-by-side preview." },
   { href: "/nba/query", label: "NBA Query Lab", blurb: "Stack rate rules and share the result." },
   { href: "/learn", label: "Learn", blurb: "Plain-English notes on the NBA numbers." },
@@ -93,7 +94,7 @@ export default function TodayHub() {
 
       <div className="hub-split">
         <section className="card">
-          <h2>Standout shooting efficiency</h2>
+          <h2><MetricTooltip id="ts" label="Standout shooting efficiency" /></h2>
           <p className="muted">Highest shooting efficiency on the sample desk. Rates only.</p>
           <ol className="hub-list">
             {standouts.map((player) => (
@@ -105,7 +106,7 @@ export default function TodayHub() {
           </ol>
         </section>
         <section className="card">
-          <h2>League scoring rate leaders</h2>
+          <h2><MetricTooltip id="pts36" label="League scoring rate leaders" /></h2>
           <p className="muted">Scoring per 36 minutes, not season point totals.</p>
           <ol className="hub-list">
             {scorers.map((player) => (
@@ -127,10 +128,10 @@ export default function TodayHub() {
               <tr>
                 <th>Rank</th>
                 <th className="left">Team</th>
-                <th>Record</th>
-                <th>Net Rating</th>
-                <th>Offense Rating</th>
-                <th>Defense Rating</th>
+                <th><MetricTooltip id="teamRecord" label="Record" /></th>
+                <th><MetricTooltip id="teamNet" label="Net Rating" /></th>
+                <th><MetricTooltip id="teamOff" label="Offense Rating" /></th>
+                <th><MetricTooltip id="teamDef" label="Defense Rating" /></th>
               </tr>
             </thead>
             <tbody>
@@ -148,7 +149,7 @@ export default function TodayHub() {
           </table>
         </div>
       </section>
-      <p className="muted">Net Rating stays the headline. Offense Rating and Defense Rating sit beside it.</p>
+      <p className="muted"><MetricTooltip id="teamNet" label="Net Rating" /> stays the headline. <MetricTooltip id="teamOff" label="Offense Rating" /> and <MetricTooltip id="teamDef" label="Defense Rating" /> sit beside it.</p>
     </main>
   );
 }

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { MetricSortLabel } from "@/components/MetricTooltip";
+import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
 import type { TeamPower } from "@/lib/nba-power";
 
 type SortKey = "net" | "off" | "def" | "pace" | "efg" | "tov" | "oreb" | "ftr" | "rim" | "glass" | "wins";
@@ -29,13 +31,15 @@ export default function TeamsPage() {
   function header(key: SortKey, label: string) {
     return (
       <th className={sortKey === key ? "sorted" : ""}>
-        <button type="button" onClick={() => {
-          if (sortKey === key) setDir((value) => (value === "desc" ? "asc" : "desc"));
-          else {
-            setSortKey(key);
-            setDir(key === "def" || key === "tov" ? "asc" : "desc");
-          }
-        }}>{label}</button>
+        <MetricSortLabel id={TEAM_METRIC_IDS[key] ?? key}>
+          <button type="button" onClick={() => {
+            if (sortKey === key) setDir((value) => (value === "desc" ? "asc" : "desc"));
+            else {
+              setSortKey(key);
+              setDir(key === "def" || key === "tov" ? "asc" : "desc");
+            }
+          }}>{label}</button>
+        </MetricSortLabel>
       </th>
     );
   }

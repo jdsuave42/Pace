@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSport } from "@/components/AppShell";
 import { PLAIN_LABELS } from "@/lib/labels";
 import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
+import MetricTooltip from "@/components/MetricTooltip";
 import { initials } from "@/lib/format";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
 
@@ -62,7 +63,7 @@ export default function PlayersPage() {
               <tr>
                 <th className="left">Player</th>
                 <th>Club</th>
-                {COLUMNS.map((key) => <th key={key}>{PLAIN_LABELS[key] ?? key}</th>)}
+                {COLUMNS.map((key) => <th key={key}><MetricTooltip id={key} label={PLAIN_LABELS[key] ?? key} /></th>)}
               </tr>
             </thead>
             <tbody>

@@ -12,6 +12,12 @@ const files = [
   "src/lib/query.ts",
   "src/lib/nba-search.ts",
   "src/lib/nba-search.test.ts",
+  "src/lib/nba-tracking.ts",
+  "src/lib/metrics.ts",
+  "src/lib/metricGlossary.ts",
+  "src/lib/glossary.ts",
+  "src/lib/glossaryPage.ts",
+  "src/lib/glossary-coverage.test.ts",
 ];
 
 mkdirSync(out, { recursive: true });
@@ -28,11 +34,14 @@ for (const file of files) {
     },
     fileName: file,
   });
-  const dest = join(out, file.replace(/^src\/lib\//, "").replace(/\.ts$/, ".js"));
+  const dest = join(out, file.replace(/^src\//, "").replace(/\.ts$/, ".js"));
   mkdirSync(dirname(dest), { recursive: true });
   writeFileSync(dest, result.outputText);
 }
 writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }));
 
-const run = spawnSync(process.execPath, ["--test", join(out, "nba-search.test.js")], { stdio: "inherit" });
+const run = spawnSync(process.execPath, ["--test", join(out, "lib/nba-search.test.js"), join(out, "lib/glossary-coverage.test.js")], {
+  stdio: "inherit",
+  env: { ...process.env, PP_ROOT: root },
+});
 process.exit(run.status ?? 1);

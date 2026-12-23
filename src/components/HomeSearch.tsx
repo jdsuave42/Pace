@@ -8,6 +8,7 @@ import { initials } from "@/lib/format";
 import { answerNbaSearch, SEARCH_EXAMPLES, type HomeAnswer, type SearchContext, type SearchTeam } from "@/lib/nba-search";
 import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
 import type { TeamPower } from "@/lib/nba-power";
+import MetricTooltip from "@/components/MetricTooltip";
 
 function previewMetric(metrics: MetricDef[], key: string): MetricDef {
   return metrics.find((metric) => metric.key === key) ?? { key, label: key, digits: 1, kind: "num", higherBetter: true };
@@ -104,16 +105,16 @@ export default function HomeSearch() {
         <div className="search-results">
           <h3>{answer.title}</h3>
           {answer.players.map((player) => (
-            <Link className="search-hit" key={player.id} href={`/player/nba/${player.id}`}>
+            <div className="search-hit" key={player.id}>
               <span className="mono">{initials(player.name)}</span>
               <span>
-                <strong>{player.name}</strong>
+                <Link href={`/player/nba/${player.id}`}><strong>{player.name}</strong></Link>
                 <em>{player.team} · {player.pos}</em>
               </span>
-              <span className="num">{showMetric(previewMetric(metrics, "ts"), player.values.ts ?? 0)} TS%</span>
-              <span className="num">{(player.values.pts36 ?? 0).toFixed(1)} PTS/36</span>
-              <span className="num">{(player.values.ast36 ?? 0).toFixed(1)} AST/36</span>
-            </Link>
+              <span className="num">{showMetric(previewMetric(metrics, "ts"), player.values.ts ?? 0)} <MetricTooltip id="ts" label="TS%" /></span>
+              <span className="num">{(player.values.pts36 ?? 0).toFixed(1)} <MetricTooltip id="pts36" label="PTS/36" /></span>
+              <span className="num">{(player.values.ast36 ?? 0).toFixed(1)} <MetricTooltip id="ast36" label="AST/36" /></span>
+            </div>
           ))}
         </div>
       )}
@@ -121,16 +122,16 @@ export default function HomeSearch() {
         <div className="search-results">
           <h3>{answer.title}</h3>
           {answer.teams.map((team) => (
-            <Link className="search-hit" key={team.abbr} href={`/teams/${team.abbr}`}>
+            <div className="search-hit" key={team.abbr}>
               <span className="mono">{team.ranks.net}</span>
               <span>
-                <strong>{team.abbr} · {team.name}</strong>
+                <Link href={`/teams/${team.abbr}`}><strong>{team.abbr} · {team.name}</strong></Link>
                 <em>Net Rating rank</em>
               </span>
-              <span className="num">{team.net > 0 ? "+" : ""}{team.net.toFixed(1)} Net</span>
-              <span className="num">{team.off.toFixed(1)} ORTG</span>
-              <span className="num">{team.def.toFixed(1)} DRTG</span>
-            </Link>
+              <span className="num">{team.net > 0 ? "+" : ""}{team.net.toFixed(1)} <MetricTooltip id="teamNet" label="Net" /></span>
+              <span className="num">{team.off.toFixed(1)} <MetricTooltip id="teamOff" label="ORTG" /></span>
+              <span className="num">{team.def.toFixed(1)} <MetricTooltip id="teamDef" label="DRTG" /></span>
+            </div>
           ))}
           <p><Link href="/teams">Open Power Rankings</Link></p>
         </div>
@@ -139,7 +140,7 @@ export default function HomeSearch() {
         <div className="search-results">
           <h3>{answer.title}</h3>
           {answer.players.map((player) => (
-            <p key={player.id}>{player.name} · {player.team} · {showMetric(previewMetric(metrics, "ts"), player.values.ts ?? 0)} TS% · {(player.values.pts36 ?? 0).toFixed(1)} PTS/36</p>
+            <p key={player.id}>{player.name} · {player.team} · {showMetric(previewMetric(metrics, "ts"), player.values.ts ?? 0)} <MetricTooltip id="ts" label="TS%" /> · {(player.values.pts36 ?? 0).toFixed(1)} <MetricTooltip id="pts36" label="PTS/36" /></p>
           ))}
           <Link className="btn primary" href={answer.href}>Open Player Compare</Link>
         </div>
@@ -163,7 +164,7 @@ export default function HomeSearch() {
                   <th className="left">Player</th>
                   <th>Club</th>
                   <th>Pos</th>
-                  {answer.metrics.map((metric) => <th key={metric.key}>{PLAIN_LABELS[metric.key] ?? metric.label}</th>)}
+                  {answer.metrics.map((metric) => <th key={metric.key}><MetricTooltip id={metric.key} label={PLAIN_LABELS[metric.key] ?? metric.label} /></th>)}
                 </tr>
               </thead>
               <tbody>

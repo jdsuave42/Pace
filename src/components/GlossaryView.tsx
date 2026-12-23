@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { glossaryFor, type GlossaryDesk } from "@/lib/glossary";
+import { glossaryPage } from "@/lib/glossaryPage";
+import type { GlossaryDesk } from "@/lib/glossary";
 
 export default function GlossaryView() {
   const [desk, setDesk] = useState<GlossaryDesk>("nba");
   const [q, setQ] = useState("");
-  const book = glossaryFor(desk);
+  const [category, setCategory] = useState("all");
+  const book = glossaryPage(desk);
 
   useEffect(() => {
     const hash = window.location.hash.replace("#", "");
@@ -17,12 +19,13 @@ export default function GlossaryView() {
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return book.terms;
     return book.terms.filter((term) => {
-      const hay = `${term.term} ${term.aliases.join(" ")} ${term.definition}`.toLowerCase();
+      if (category !== "all" && term.category !== category) return false;
+      if (!needle) return true;
+      const hay = `${term.term} ${term.aliases.join(" ")} ${term.definition} ${term.formula ?? ""}`.toLowerCase();
       return hay.includes(needle);
     });
-  }, [book.terms, q]);
+  }, [book.terms, q, category]);
 
   return (
     <main>
@@ -30,11 +33,11 @@ export default function GlossaryView() {
         <div>
           <p className="kicker">Desk reference</p>
           <h1>Glossary</h1>
-          <p>Original Pace & Pitch definitions for the numbers and basketball ideas used around this almanac. Tracking terms stay educational when this desk cannot score them.</p>
+          <p>Pace & Pitch definitions for the numbers and basketball ideas used around this almanac. Metric explanations and formulas on this page are the same entries the hover and tap notes use.</p>
         </div>
       </div>
       <div className="toolbar" role="tablist" aria-label="Glossary desk">
-        <button type="button" role="tab" className={`chip ${desk === "nba" ? "on" : ""}`} aria-selected={desk === "nba"} onClick={() => setDesk("nba")}>NBA glossary</button>
+        <button type="button" role="tab" className={`chip ${desk === "nba" ? "on" : ""}`} aria-selected={desk === "nba"} onClick={() => { setDesk("nba"); setCategory("all"); }}>NBA glossary</button>
         <button type="button" role="tab" className={`chip ${desk === "mlb" ? "on" : ""}`} aria-selected={desk === "mlb"} onClick={() => setDesk("mlb")}>MLB glossary</button>
       </div>
       {desk === "mlb" ? (
@@ -45,25 +48,46 @@ export default function GlossaryView() {
       ) : (
         <>
           <div className="toolbar">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search terms, abbreviations, or definitions" aria-label="Search the NBA glossary" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search terms, abbreviations, formulas, or definitions" aria-label="Search the NBA glossary" />
+            <label className="season-select">
+              <span>Section</span>
+              <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter the glossary by section">
+                <option value="all">All sections</option>
+                {book.categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
           </div>
           <nav className="pill-row" aria-label="Glossary categories">
-            {book.categories.map((category) => (
-              <a key={category.id} className="chip" href={`#${category.id}`}>{category.label}</a>
+            <button type="button" className={`chip ${category === "all" ? "on" : ""}`} onClick={() => setCategory("all")}>All sections</button>
+            {book.categories.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`chip ${category === item.id ? "on" : ""}`}
+                onClick={() => {
+                  setCategory(item.id);
+                  document.getElementById(item.id)?.scrollIntoView({ block: "start" });
+                }}
+              >
+                {item.label}
+              </button>
             ))}
           </nav>
-          {book.categories.map((category) => {
-            const terms = visible.filter((term) => term.category === category.id);
+          {book.categories.map((item) => {
+            const terms = visible.filter((term) => term.category === item.id);
             if (!terms.length) return null;
             return (
-              <section className="glossary-section" id={category.id} key={category.id}>
-                <h2>{category.label}</h2>
+              <section className="glossary-section" id={item.id} key={item.id}>
+                <h2>{item.label}</h2>
                 <div className="glossary-list">
                   {terms.map((term) => (
                     <article className="glossary-term" id={term.id} key={term.id}>
                       <h3>{term.term}</h3>
-                      <p className="term-meta">{term.scored ? "Scored on NBA player ledgers when the box line supports it." : "Reference term. This desk does not invent player values for it."}</p>
+                      <p className="term-meta">
+                        {term.sample ? "Sample figure on this desk." : term.scored ? "Used on this desk when the figure is shown." : "Reference term. This desk does not invent a player value for it."}
+                      </p>
                       <p>{term.definition}</p>
+                      {term.formula ? <code className="glossary-formula">{term.formula}</code> : null}
                     </article>
                   ))}
                 </div>

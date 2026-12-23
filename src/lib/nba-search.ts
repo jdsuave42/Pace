@@ -588,7 +588,7 @@ export function answerNbaSearch(input: string, context: SearchContext): HomeAnsw
     return { kind: "shortcut", title: "Games & Matchups", href: "/scores", blurb: "Open the recent slate and side-by-side previews." };
   }
   if (/\blineup data\b/.test(text) && !team && !players.length) {
-    return { kind: "shortcut", title: "NBA Lineup Data", href: "/nba/lineups", blurb: "Open sample lineups, on/off groups, and WOWY." };
+    return { kind: "shortcut", title: "NBA Lineup Data", href: "/nba/lineups", blurb: "Open sample lineups, on/off groups, and On/Offs." };
   }
 
   if (/\b(?:compare|versus|vs)\b/.test(text) && players.length >= 2) {
@@ -614,7 +614,7 @@ export function answerNbaSearch(input: string, context: SearchContext): HomeAnsw
       kind: "lineups",
       title: `${club} lineup data`,
       href: `/nba/lineups?${params.toString()}`,
-      blurb: "Open NBA Lineup Data for this club, including on/off and WOWY.",
+      blurb: "Open NBA Lineup Data for this club, including on/off groups and On/Offs.",
     };
   }
 

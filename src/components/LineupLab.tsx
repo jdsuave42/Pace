@@ -3,6 +3,8 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { NBA_DESK_SEASON, NBA_LINEUP_FIRST_SEASON, nbaSeasonLabel, nbaSeasonYears, type SeasonSplit } from "@/lib/season";
+import MetricTooltip from "@/components/MetricTooltip";
+import { LINEUP_METRIC_IDS } from "@/lib/metricGlossary";
 import type { LineupCombo, LineupPayload, LineupRates, LineupSide } from "@/lib/nba-lineups";
 
 const TABS = ["Overview", "Four Factors", "Shot Profile", "Supporting Cast"] as const;
@@ -284,7 +286,11 @@ export default function LineupLab() {
                 <thead>
                   <tr>
                     <th className="left">Combination</th>
-                    {columns(tab).map((column) => <th key={column.key}>{column.label}</th>)}
+                    {columns(tab).map((column) => (
+                      <th key={column.key}>
+                        <MetricTooltip id={LINEUP_METRIC_IDS[column.key] ?? column.key} label={column.label} />
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -320,8 +326,8 @@ export default function LineupLab() {
                 <thead>
                   <tr>
                     <th className="left">Teammate</th>
-                    <th>% of Time</th>
-                    <th>Teammate Support</th>
+                    <th><MetricTooltip id="lineupTime" label="% of Time" /></th>
+                    <th><MetricTooltip id="lineupSupport" label="Teammate Support" /></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -337,11 +343,11 @@ export default function LineupLab() {
             </div>
           )}
           <section className="card">
-            <h2>WOWY · With or Without You</h2>
+            <h2><MetricTooltip id="wowy" label="On/Offs" /></h2>
             <p className="muted">Pick one player and compare the club’s sample net, offense, and defense rating with that player on the floor and off it. Sample stint data.</p>
             <label className="season-select">
               <span>Player</span>
-              <select aria-label="WOWY player" value={data.wowy?.id ?? ""} onChange={(event) => write({ wowy: event.target.value })}>
+              <select aria-label="On/Offs player" value={data.wowy?.id ?? ""} onChange={(event) => write({ wowy: event.target.value })}>
                 <option value="">Choose a player</option>
                 {data.roster.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
               </select>
@@ -350,11 +356,11 @@ export default function LineupLab() {
               <div className="hub-split">
                 <div>
                   <h3>With {data.wowy.name}</h3>
-                  <p>Net {signed(data.wowy.on.net)} · Offense {data.wowy.on.off.toFixed(1)} · Defense {data.wowy.on.def.toFixed(1)}</p>
+                  <p><MetricTooltip id="lineupNet" label="Net" /> {signed(data.wowy.on.net)} · <MetricTooltip id="lineupOff" label="Offense" /> {data.wowy.on.off.toFixed(1)} · <MetricTooltip id="lineupDef" label="Defense" /> {data.wowy.on.def.toFixed(1)}</p>
                 </div>
                 <div>
                   <h3>Without {data.wowy.name}</h3>
-                  <p>Net {signed(data.wowy.off.net)} · Offense {data.wowy.off.off.toFixed(1)} · Defense {data.wowy.off.def.toFixed(1)}</p>
+                  <p><MetricTooltip id="lineupNet" label="Net" /> {signed(data.wowy.off.net)} · <MetricTooltip id="lineupOff" label="Offense" /> {data.wowy.off.off.toFixed(1)} · <MetricTooltip id="lineupDef" label="Defense" /> {data.wowy.off.def.toFixed(1)}</p>
                 </div>
               </div>
             )}
@@ -400,9 +406,16 @@ export default function LineupLab() {
             </div>
             <div className="tablewrap">
               <table>
-                <caption>Top sample lineups by net rating. A small-sample warning appears when minutes or possessions are thin.</caption>
+                <caption>Top sample lineups by net rating. Sample is the total minutes that lineup shared on the floor.</caption>
                 <thead>
-                  <tr><th className="left">Lineup</th><th>MIN</th><th>NET RTG</th><th>OFF RTG</th><th>DEF RTG</th><th>Sample</th></tr>
+                  <tr>
+                    <th className="left">Lineup</th>
+                    <th><MetricTooltip id="lineupMin" label="MIN" /></th>
+                    <th><MetricTooltip id="lineupNet" label="NET RTG" /></th>
+                    <th><MetricTooltip id="lineupOff" label="OFF RTG" /></th>
+                    <th><MetricTooltip id="lineupDef" label="DEF RTG" /></th>
+                    <th><MetricTooltip id="lineupSample" label="Sample" /></th>
+                  </tr>
                 </thead>
                 <tbody>
                   {data.topLineups.length === 0 && (
@@ -415,7 +428,7 @@ export default function LineupLab() {
                       <td className="stat">{signed(row.rates.net)}</td>
                       <td className="stat">{row.rates.off.toFixed(1)}</td>
                       <td className="stat">{row.rates.def.toFixed(1)}</td>
-                      <td>{row.smallSample ? "Small sample" : "Sample"}</td>
+                      <td className="stat">{row.rates.min.toFixed(1)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -518,6 +531,15 @@ function formatRate(value: number, column: { signed?: boolean; pct?: boolean; ke
   return value.toFixed(1);
 }
 
+const CHIP_IDS: Record<string, string> = {
+  "NET RTG": "lineupNet",
+  "OFF RTG": "lineupOff",
+  "DEF RTG": "lineupDef",
+  PACE: "lineupPace",
+  "eFG%": "lineupEfg",
+  POSS: "lineupPoss",
+};
+
 function RateChips({ rates }: { rates: LineupRates }) {
   const chips = [
     ["NET RTG", signed(rates.net)],
@@ -531,7 +553,7 @@ function RateChips({ rates }: { rates: LineupRates }) {
     <div className="lineup-chips">
       {chips.map(([label, value]) => (
         <div className="callout" key={label}>
-          <span>{label}</span>
+          <span><MetricTooltip id={CHIP_IDS[label] ?? label} label={label} /></span>
           <strong>{value}</strong>
         </div>
       ))}

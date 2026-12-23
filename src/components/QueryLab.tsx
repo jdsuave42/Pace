@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { showMetric } from "@/lib/display";
 import { PLAIN_LABELS } from "@/lib/labels";
+import MetricTooltip from "@/components/MetricTooltip";
 import { mlbIsLocked } from "@/lib/launch";
 import { initials } from "@/lib/format";
 import { parseNbaQuery, QUERY_EXAMPLES, type SearchTeam } from "@/lib/nba-search";
@@ -433,6 +434,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
           <select value={state.sort} onChange={(e) => update({ sort: e.target.value })} aria-label="Sort column">
             {metrics.map((metric) => <option key={metric.key} value={metric.key}>Sort: {metricLabel(metric)}</option>)}
           </select>
+          {sport === "nba" && <MetricTooltip id={state.sort} label={PLAIN_LABELS[state.sort] ?? state.sort} />}
           <select value={state.dir} onChange={(e) => update({ dir: e.target.value === "asc" ? "asc" : "desc" })} aria-label="Sort direction">
             <option value="desc">High to low</option>
             <option value="asc">Low to high</option>
@@ -452,6 +454,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
               <select value={rule.metric} onChange={(e) => updateRule(rule.id, { metric: e.target.value })} aria-label={`Rule ${index + 1} metric`}>
                 {metrics.map((metric) => <option key={metric.key} value={metric.key}>{metricLabel(metric)}</option>)}
               </select>
+              {sport === "nba" && <MetricTooltip id={rule.metric} compact />}
               <select value={rule.op} onChange={(e) => updateRule(rule.id, { op: e.target.value as QueryRule["op"] })} aria-label={`Rule ${index + 1} operator`}>
                 {QUERY_OPS.map((op) => <option key={op.id} value={op.id}>{op.label}</option>)}
               </select>
@@ -488,7 +491,11 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                 <th className="left" scope="col">Player</th>
                 <th scope="col">Club</th>
                 <th scope="col">Pos</th>
-                {resultMetrics.map((metric) => <th key={metric.key} scope="col">{metricLabel(metric)}</th>)}
+                {resultMetrics.map((metric) => (
+                  <th key={metric.key} scope="col">
+                    {sport === "nba" ? <MetricTooltip id={metric.key} label={metricLabel(metric)} /> : metricLabel(metric)}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
