@@ -45,6 +45,31 @@ export default function ScatterPlot({
   const B = 48;
   const x = (v: number) => L + ((v - chart.minX) / (chart.maxX - chart.minX || 1)) * (W - L - 24);
   const y = (v: number) => 24 + (1 - (v - chart.minY) / (chart.maxY - chart.minY || 1)) * (H - B - 24);
+  // Label highlighted names first, then outliers, and skip any label that would sit on top of
+  // one already placed or on a quadrant caption.
+  const labelled = (() => {
+    const wanted = plotted.filter((p) => highlightIds.includes(p.id) || hover?.id === p.id || plotted.length <= 40 || isOutlier(p, plotted, xMetric.key, yMetric.key));
+    wanted.sort((a, b) => Number(highlightIds.includes(b.id) || hover?.id === b.id) - Number(highlightIds.includes(a.id) || hover?.id === a.id));
+    const boxes: Array<[number, number, number, number]> = [
+      [L, 24, L + 230, 48],
+      [W - 214, 24, W - 24, 48],
+      [L, H - B - 24, L + 230, H - B],
+      [W - 214, H - B - 24, W - 24, H - B],
+    ];
+    const placed = new Set<string>();
+    for (const p of wanted) {
+      const name = p.name.split(" ").slice(-1)[0] ?? "";
+      const left = x(p.values[xMetric.key]) + 7;
+      const base = y(p.values[yMetric.key]) - 6;
+      const box: [number, number, number, number] = [left, base - 11, left + name.length * 6.4, base + 2];
+      const pinned = highlightIds.includes(p.id) || hover?.id === p.id;
+      const clash = boxes.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
+      if (clash && !pinned) continue;
+      boxes.push(box);
+      placed.add(p.id);
+    }
+    return placed;
+  })();
   const gridX = [0.25, 0.5, 0.75].map((t) => chart.minX + (chart.maxX - chart.minX) * t);
   const gridY = [0.25, 0.5, 0.75].map((t) => chart.minY + (chart.maxY - chart.minY) * t);
 
@@ -72,7 +97,7 @@ export default function ScatterPlot({
           return (
             <g key={p.id} onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}>
               <circle cx={cx} cy={cy} r={hover?.id === p.id || highlightIds.includes(p.id) ? 7 : 4} fill={highlightIds.includes(p.id) ? "var(--ink)" : "var(--accent)"} />
-              {(highlightIds.includes(p.id) || plotted.length <= 40 || hover?.id === p.id || isOutlier(p, plotted, xMetric.key, yMetric.key)) && (
+              {labelled.has(p.id) && (
                 <text className="scatter-label" x={cx + 7} y={cy - 6} fontSize="11">
                   {p.name.split(" ").slice(-1)[0]}
                 </text>

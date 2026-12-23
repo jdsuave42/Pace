@@ -45,22 +45,30 @@ function Matchups() {
   const [teams, setTeams] = useState<TeamPower[]>([]);
   const [players, setPlayers] = useState<PlayerRow[]>([]);
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
+  const [gamesLoaded, setGamesLoaded] = useState(false);
 
   useEffect(() => {
+    setGamesLoaded(false);
     fetch(`/api/games?date=${date}`)
       .then((r) => r.json())
-      .then((payload: { games: NbaGame[]; live: boolean; note: string; updatedAt?: string }) => {
-        setGames(payload.games);
-        setLive(payload.live);
-        setNote(payload.note);
+      .then((payload: { games?: NbaGame[]; live?: boolean; note?: string; updatedAt?: string; error?: string }) => {
+        const list = payload.games ?? [];
+        setGames(list);
+        setLive(Boolean(payload.live));
+        setNote(payload.note ?? payload.error ?? "");
         setUpdatedAt(payload.updatedAt);
-        setSelected((current) => current || payload.games[0]?.id || "");
-      });
+        setSelected((current) => (current && list.some((game) => game.id === current) ? current : list[0]?.id || ""));
+      })
+      .catch(() => {
+        setGames([]);
+        setNote("The scoreboard could not be loaded. Refresh the page to try again.");
+      })
+      .finally(() => setGamesLoaded(true));
   }, [date]);
 
   useEffect(() => {
-    fetch(`/api/power?${seasonQuery}`).then((r) => r.json()).then((payload: { teams: TeamPower[] }) => setTeams(payload.teams ?? []));
-    fetch(`/api/analytics?sport=nba&${seasonQuery}`).then((r) => r.json()).then((payload: AnalyticsPayload) => setPlayers(payload.players ?? []));
+    fetch(`/api/power?${seasonQuery}`).then((r) => r.json()).then((payload: { teams?: TeamPower[] }) => setTeams(payload.teams ?? [])).catch(() => setTeams([]));
+    fetch(`/api/analytics?sport=nba&${seasonQuery}`).then((r) => r.json()).then((payload: AnalyticsPayload) => setPlayers(payload.players ?? [])).catch(() => setPlayers([]));
   }, [seasonQuery]);
 
   const game = games.find((row) => row.id === selected) ?? games[0];
@@ -101,7 +109,8 @@ function Matchups() {
       </div>
       <p className="muted">{note}</p>
       <div className="games">
-        {games.length === 0 && <p className="muted">No games on this date.</p>}
+        {!gamesLoaded && <p className="muted" role="status">Loading the scoreboard…</p>}
+        {gamesLoaded && games.length === 0 && <p className="muted">No games on this date.</p>}
         {games.map((row) => (
           <button type="button" className={`card game ${game?.id === row.id ? "on" : ""}`} key={row.id} onClick={() => setSelected(row.id)}>
             <div className="muted tip-time">{scoreTip(row)}</div>

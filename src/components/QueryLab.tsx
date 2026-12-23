@@ -634,7 +634,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
           </div>
         )}
         <div className="section-label">
-          <span>Showing {rows.length} of {matched.length}</span>
+          <span>{data ? `Showing ${rows.length} of ${matched.length}` : "Loading players…"}</span>
           <span>{sport === "nba" ? "Rates and percentiles" : "Ballpark query ledger"}</span>
         </div>
         {data?.careerWarming && <p className="muted">Earlier career seasons are still loading. Current results are ready now.</p>}
