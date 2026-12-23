@@ -607,6 +607,36 @@ function hasAny(player: PlayerRow, keys: string[]): boolean {
   return keys.some((key) => player.values[key] != null && Number.isFinite(player.values[key]));
 }
 
+async function ensureContestingPool(season: number, split: SeasonSplit, deskKey: string): Promise<void> {
+  const desk = cachePeek<AnalyticsPayload>(deskKey);
+  if (!desk?.players.length) return;
+  const covered = desk.players.filter((player) => Number.isFinite(player.values.dfga36)).length;
+  if (covered >= 20 && desk.players.some((player) => player.percentiles.dfga36 != null)) return;
+  const [defense, rim] = await Promise.all([
+    fetchGoatSeasonAverages(season, split, "defense", "overall"),
+    fetchGoatSeasonAverages(season, split, "defense", "less_than_6ft"),
+  ]);
+  if (!defense?.length && !rim?.length) return;
+  const defenseMap = indexByPlayer(defense);
+  const rimMap = indexByPlayer(rim);
+  const players = desk.players.map((player) => {
+    const id = parseLivePlayerId(player.id);
+    if (!id) return player;
+    const extra = extrasFromBags(
+      { min: player.values.min ?? 0 },
+      { defense: defenseMap.get(id), rim: rimMap.get(id) },
+      { ts: desk.league.ts },
+    );
+    return { ...player, values: { ...player.values, ...extra } };
+  });
+  recomputeNbaPercentiles(players);
+  await cacheSetAndWait(deskKey, { ...desk, players }, TTL.averages);
+  await cacheSetAndWait(`meta:counts:${season}:${split}`, {
+    players: players.length,
+    contesting: players.filter((player) => Number.isFinite(player.values.dfga36)).length,
+  }, TTL.averages);
+}
+
 /** Fetch this player's play-type and defense rows now, ahead of the background desk hydrate. */
 export async function ensurePlayerSplits(season: number, split: SeasonSplit, playerId: string): Promise<AnalyticsPayload["splitsStatus"]> {
   const numeric = parseLivePlayerId(playerId);
@@ -618,11 +648,13 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
   const marked = cachePeek<"ready" | "unavailable">(marker);
   const desk = cachePeek<AnalyticsPayload>(deskKey);
   const current = desk?.players.find((player) => player.id === playerId);
-  if (current && hasAny(current, PLAYTYPE_KEYS) && hasAny(current, DEFENSE_KEYS)) {
-    if (desk && DEFENSE_KEYS.some((key) => current.values[key] != null && current.percentiles[key] == null)) {
-      recomputeNbaPercentiles(desk.players);
-      await cacheSetAndWait(deskKey, desk, TTL.averages);
-    }
+  if (desk) await ensureContestingPool(season, split, deskKey);
+  const pooled = cachePeek<AnalyticsPayload>(deskKey);
+  const pooledPlayer = pooled?.players.find((player) => player.id === playerId);
+  if (pooledPlayer && hasAny(pooledPlayer, PLAYTYPE_KEYS) && hasAny(pooledPlayer, DEFENSE_KEYS) && pooledPlayer.percentiles.dfga36 != null) {
+    return "ready";
+  }
+  if (current && hasAny(current, PLAYTYPE_KEYS) && hasAny(current, DEFENSE_KEYS) && current.percentiles.dfga36 != null) {
     return "ready";
   }
   if (marked === "unavailable" && current && !hasAny(current, PLAYTYPE_KEYS) && !hasAny(current, DEFENSE_KEYS)) return "unavailable";
@@ -666,7 +698,8 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
   const players = latest.players.map((row) => row.id === playerId ? { ...row, values: { ...row.values, ...extra } } : row);
   recomputeNbaPercentiles(players);
   await cacheSetAndWait(deskKey, { ...latest, players }, TTL.averages);
-  const updated = players.find((row) => row.id === playerId);
+  await ensureContestingPool(season, split, deskKey);
+  const updated = cachePeek<AnalyticsPayload>(deskKey)?.players.find((row) => row.id === playerId);
   const status = updated && (hasAny(updated, PLAYTYPE_KEYS) || hasAny(updated, DEFENSE_KEYS)) ? "ready" : "unavailable";
   cacheSet(marker, status, TTL.averages);
   return status;
@@ -704,6 +737,7 @@ async function refreshDesk(season: number, split: SeasonSplit): Promise<Analytic
   const payload = await buildCoreDesk(found.season, split, found.rows);
   if (!payload) return null;
   await cacheSetAndWait(`desk:${found.season}:${split}`, payload, TTL.averages);
+  await cacheSetAndWait(`meta:counts:${found.season}:${split}`, { players: payload.players.length }, TTL.averages);
   if (found.season === season) await cacheSetAndWait(`desk:${season}:${split}`, payload, TTL.averages);
   hydrateDesk(found.season, split);
   return payload;
@@ -1038,6 +1072,7 @@ async function refreshPower(season: number, split: SeasonSplit): Promise<{
   };
   if (active === season) await cacheSetAndWait(key, payload, TTL.averages);
   else await cacheSetAndWait(`power:dtov:${active}:${split}`, payload, TTL.averages);
+  await cacheSetAndWait(`meta:power:${active}:${split}`, { teams: payload.teams.length }, TTL.averages);
   return payload;
 }
 

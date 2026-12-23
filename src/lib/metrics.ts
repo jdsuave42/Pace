@@ -157,6 +157,7 @@ function applyPercentiles(rows: PlayerRow[], metrics: MetricDef[], target: "perc
     for (const row of rows) {
       const value = row.values[metric.key];
       if (!Number.isFinite(value) || !vals.length) continue;
+      if (["dfga36", "dfgDiff", "rimDfga36", "rimDiff"].includes(metric.key) && vals.length < 20) continue;
       const bucket = target === "percentiles" ? row.percentiles : (row.positionalPercentiles ??= {});
       bucket[metric.key] = percentileRank(vals, value, metric.higherBetter);
     }
