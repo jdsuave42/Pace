@@ -81,7 +81,7 @@ export default function TodayHub() {
         <div>
           <p className="kicker">NBA analytics desk</p>
           <h1>Today</h1>
-          <p>The {nbaSeasonLabel(season)} slate, standout rates, and the clubs at the top of the power board.</p>
+          <p>Tonight’s {nbaSeasonLabel(season)} games, the league’s most efficient scorers, and the best teams by Net Rating. New to a stat? Tap its name for a plain explanation.</p>
         </div>
         <div>
           <span className={`statusline ${live ? "live" : "sample"}`}>{modeLabel}</span>
@@ -93,6 +93,13 @@ export default function TodayHub() {
         <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />
         <HomeSearch seasonQuery={seasonQuery} initialQuery={search.get("q") ?? ""} />
       </div>
+
+      <nav className="start-here" aria-label="Start here">
+        <Link href="/compare"><strong>Compare two players</strong><span>Side by side, stat by stat</span></Link>
+        <Link href="/chart-lab"><strong>Chart Lab</strong><span>Plot any two stats against each other</span></Link>
+        <Link href="/teams"><strong>Team rankings</strong><span>All 30 teams by Net Rating</span></Link>
+        <Link href="/glossary"><strong>What the stats mean</strong><span>Every metric in plain words</span></Link>
+      </nav>
 
       <section className="card slate-card">
         <div className="section-label"><span>Tonight’s slate</span><span>{live ? "Live scoreboard" : "Scoreboard"}</span></div>
@@ -140,9 +147,10 @@ export default function TodayHub() {
 
       {!(players && players.players.length === 0) && <div className="hub-split">
         <section className="card">
-          <h2><MetricTooltip id="pts36" label="Leaders" /></h2>
-          <p className="muted">Players over 15 minutes per game. Rates only.</p>
+          <h2>Leaders</h2>
+          <p className="muted">Players averaging over 15 minutes a game.</p>
           <h3><MetricTooltip id="ts" label="TS%" /></h3>
+          <p className="muted hub-explain">Scoring efficiency, with threes and free throws counted.</p>
           <ol className="hub-list">
             {standouts.map((player) => (
               <li key={player.id}>
@@ -155,6 +163,7 @@ export default function TodayHub() {
             ))}
           </ol>
           <h3><MetricTooltip id="pts36" label="PTS/36" /></h3>
+          <p className="muted hub-explain">Points per 36 minutes, so starters and bench players compare fairly.</p>
           <ol className="hub-list">
             {scorers.map((player) => (
               <li key={`pts-${player.id}`}>
