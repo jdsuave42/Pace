@@ -30,8 +30,9 @@ const store = globalThis as unknown as {
   ppDiskReady?: boolean;
 };
 
-const MAX_IN_FLIGHT = 2;
-const MIN_START_GAP_MS = 150;
+/** Four parallel reads with a 110 ms start gap stays under the per-minute ceiling below. */
+const MAX_IN_FLIGHT = 4;
+const MIN_START_GAP_MS = 110;
 const DISK_TTL_FLOOR = 6 * 60 * 60 * 1000;
 
 function cacheMap(): Map<string, Entry<unknown>> {
@@ -186,6 +187,26 @@ export function cacheDeletePrefix(prefix: string): void {
   void upstashDeletePrefix(prefix);
 }
 
+/**
+ * Mark entries stale without throwing them away. Pages keep serving the old value through
+ * cachePeek while a refresh rebuilds it, so nobody ever sees an empty board.
+ */
+export function cacheExpire(key: string): void {
+  const hit = cacheMap().get(key);
+  if (!hit) return;
+  const expires = Date.now() - 1;
+  cacheMap().set(key, { value: hit.value, expires });
+  if (readDisk(key)) writeDisk(key, hit.value, expires);
+}
+
+export async function cacheExpirePrefixAsync(prefix: string): Promise<void> {
+  for (const key of [...cacheMap().keys()]) {
+    if (key.startsWith(prefix)) cacheExpire(key);
+  }
+  // Other server instances keep their own stale copy and rebuild it on their next read.
+  await upstashDeletePrefix(prefix);
+}
+
 export async function cacheDeletePrefixAsync(prefix: string): Promise<void> {
   const keys = [...cacheMap().keys()].filter((key) => key.startsWith(prefix));
   for (const key of keys) {
@@ -265,6 +286,7 @@ async function pump(): Promise<void> {
       if (!job) break;
       const gap = MIN_START_GAP_MS - (Date.now() - (store.ppLastStart ?? 0));
       if (gap > 0) await sleep(gap);
+      while (!takeUpstreamSlot()) await sleep(250);
       if ((store.ppInFlight ?? 0) >= MAX_IN_FLIGHT) {
         queue().unshift(job);
         break;

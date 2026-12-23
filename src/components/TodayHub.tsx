@@ -19,6 +19,7 @@ export default function TodayHub() {
   const { season, seasons, setSeason, seasonQuery } = useNbaSeason();
   const [games, setGames] = useState<NbaGame[]>([]);
   const [gameNote, setGameNote] = useState("Reading the recent slate…");
+  const [gamesLoaded, setGamesLoaded] = useState(false);
   const [players, setPlayers] = useState<AnalyticsPayload | null>(null);
   const [power, setPower] = useState<TeamPower[]>([]);
   const [live, setLive] = useState(false);
@@ -32,12 +33,16 @@ export default function TodayHub() {
     fetch(`/api/games?date=${date}`)
       .then((r) => r.json())
       .then((payload: { games: NbaGame[]; note: string; live?: boolean; updatedAt?: string }) => {
-        setGames(payload.games);
+        setGames(payload.games ?? []);
         setGameNote(payload.note);
+        setGamesLoaded(true);
         if (payload.live) setLive(true);
         if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
       })
-      .catch(() => setGameNote("The slate could not be loaded."));
+      .catch(() => {
+        setGameNote("The slate could not be loaded.");
+        setGamesLoaded(true);
+      });
     fetch(`/api/analytics?sport=nba&${seasonQuery}`)
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
@@ -93,7 +98,7 @@ export default function TodayHub() {
         <div className="section-label"><span>Tonight’s slate</span><span>{live ? "Live scoreboard" : "Scoreboard"}</span></div>
         <p className="muted slate-note">{gameNote}</p>
         <div className="slate-scroll">
-          {games.length === 0 && <p className="muted">No games on today’s slate. Open Games to move the date.</p>}
+          {gamesLoaded && games.length === 0 && <p className="muted">No games on today’s slate. Open Games to move the date.</p>}
           {games.map((game) => {
             const awayNet = netByAbbr.get(game.awayAbbr);
             const homeNet = netByAbbr.get(game.homeAbbr);

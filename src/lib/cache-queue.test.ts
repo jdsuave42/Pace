@@ -5,20 +5,20 @@ import { join } from "node:path";
 import test from "node:test";
 import { cachePeek, cacheSet, enqueueGoat, goatQueueState, pauseBackground, TTL } from "./cache";
 
-test("BALLDONTLIE queue keeps at most two requests in flight and spaces starts", async () => {
+test("BALLDONTLIE queue keeps at most four requests in flight and spaces starts", async () => {
   let inFlight = 0;
   let maxInFlight = 0;
   const starts: number[] = [];
-  await Promise.all(Array.from({ length: 4 }, () => enqueueGoat("core", async () => {
+  await Promise.all(Array.from({ length: 8 }, () => enqueueGoat("core", async () => {
     starts.push(Date.now());
     inFlight += 1;
     maxInFlight = Math.max(maxInFlight, inFlight);
     await new Promise((resolve) => setTimeout(resolve, 40));
     inFlight -= 1;
   })));
-  assert.ok(maxInFlight <= 2, `max in flight ${maxInFlight}`);
+  assert.ok(maxInFlight <= 4, `max in flight ${maxInFlight}`);
   const gaps = starts.slice(1).map((start, index) => start - starts[index]);
-  assert.ok(gaps.every((gap) => gap >= 140), `start gaps ${gaps.join(",")}`);
+  assert.ok(gaps.every((gap) => gap >= 100), `start gaps ${gaps.join(",")}`);
   assert.equal(goatQueueState().inFlight, 0);
 });
 

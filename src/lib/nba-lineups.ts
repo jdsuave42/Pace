@@ -5,7 +5,6 @@ import { loadLiveLineupPool, type LiveStint } from "./nba-live";
 import {
   collectParsed,
   engineCoverage,
-  advancePlayWarm,
   hydrateParsedGames,
   kickLeaguePlayWarm,
   kickPlayWarm,
@@ -869,7 +868,7 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
   const teamId = NBA_TEAMS.find((team) => team.abbr === query.team)?.id ?? 0;
   const playGames = (pool.games ?? []).filter((game) => game.season >= NBA_PLAYS_FIRST_SEASON);
   await hydrateParsedGames(playGames.map((game) => game.id));
-  await advancePlayWarm(playGames);
+  // Play-by-play parsing runs in the background. The page shows "warming" and polls until it lands.
   kickPlayWarm(`plays:${query.team}:${query.from}:${query.to}:${query.split}`, playGames);
   kickLeaguePlayWarm(playGames);
   void warmLeagueSeason(query.from, query.split);

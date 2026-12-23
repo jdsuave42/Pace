@@ -26,7 +26,7 @@ function TeamsBoard() {
   const [teams, setTeams] = useState<TeamPower[]>([]);
   const [average, setAverage] = useState<TeamPower | null>(null);
   const [mode, setMode] = useState<"sample" | "live">("sample");
-  const [modeLabel, setModeLabel] = useState("Sample Team Power Ratings");
+  const [modeLabel, setModeLabel] = useState("Loading ratings…");
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
   const [loadNote, setLoadNote] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("net");

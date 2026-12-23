@@ -1,4 +1,4 @@
-import { cacheDeletePrefixAsync, cacheGet, cacheSet, dedupe, TTL } from "./cache";
+import { cacheDeletePrefixAsync, cacheExpirePrefixAsync, cacheGet, cacheSet, dedupe, TTL } from "./cache";
 import {
   fetchGoatBoxScore,
   fetchGoatGameLineups,
@@ -31,6 +31,7 @@ type RefreshState = {
   lastPoll: number;
   updatedAt: string;
   seasonDirtyUntil: number;
+  lastExpire: number;
   syncDone: Partial<Record<SyncSlot, string>>;
   backfillDone: boolean;
   backfillCursor: number;
@@ -40,6 +41,7 @@ type RefreshState = {
 const store = globalThis as unknown as { ppRefresh?: RefreshState };
 
 const HISTORY_FIRST_SEASON = 2020;
+const DIRTY_RECHECK_MS = 15 * 60 * 1000;
 
 const SLOW_AVERAGES: Array<{ category: "tracking" | "playtype" | "defense" | "shooting" | "hustle" | "general"; type?: string }> = [
   { category: "general", type: "base" },
@@ -66,6 +68,7 @@ function state(): RefreshState {
     lastPoll: 0,
     updatedAt: "",
     seasonDirtyUntil: 0,
+    lastExpire: 0,
     syncDone: {},
     backfillDone: false,
     backfillCursor: 0,
@@ -86,12 +89,17 @@ export function ingestedFinalIds(): number[] {
   return [...state().ingested];
 }
 
+/**
+ * Built boards are only marked stale, never deleted, so pages keep showing the last good
+ * board while a new one is built. Raw BALLDONTLIE pages are deleted so the rebuild reads new data.
+ */
 async function invalidateDerived(): Promise<void> {
+  state().lastExpire = Date.now();
   await Promise.all([
-    cacheDeletePrefixAsync("desk:"),
-    cacheDeletePrefixAsync("avg:"),
-    cacheDeletePrefixAsync("power:"),
-    cacheDeletePrefixAsync("lineup:"),
+    cacheExpirePrefixAsync("desk:"),
+    cacheExpirePrefixAsync("avg:"),
+    cacheExpirePrefixAsync("power:"),
+    cacheExpirePrefixAsync("lineup:"),
     cacheDeletePrefixAsync("goat:/nba/v1/season_averages"),
     cacheDeletePrefixAsync("goat:/nba/v1/team_season_averages"),
     cacheDeletePrefixAsync("goat:/nba/v1/lineup_stats"),
@@ -229,7 +237,10 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
     if (!latest.backfillDone) {
       void dedupe("refresh:backfill", () => backfillHistory());
     }
-    if (fresh.length || retryLineups.length || due || Date.now() < latest.seasonDirtyUntil) {
+    // After games go final, BALLDONTLIE keeps correcting box scores for a while. Recheck every
+    // 15 minutes in that window instead of on every 2.5-minute poll.
+    const dirtyRecheck = Date.now() < latest.seasonDirtyUntil && Date.now() - latest.lastExpire >= DIRTY_RECHECK_MS;
+    if (fresh.length || retryLineups.length || due || dirtyRecheck) {
       await invalidateDerived();
     }
     if (fresh.length) latest.seasonDirtyUntil = Date.now() + 6 * 60 * 60 * 1000;
