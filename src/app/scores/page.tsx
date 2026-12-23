@@ -72,7 +72,14 @@ function Matchups() {
       </div>
       <div className="toolbar">
         <button type="button" className="btn" onClick={() => setDate((d) => shift(d, -1))}>Previous night</button>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Score date" />
+        <input
+          type="date"
+          value={date}
+          min={shift(new Date().toISOString().slice(0, 10), -400)}
+          max={shift(new Date().toISOString().slice(0, 10), 14)}
+          onChange={(e) => setDate(e.target.value)}
+          aria-label="Score date"
+        />
         <button type="button" className="btn" onClick={() => setDate((d) => shift(d, 1))}>Next night</button>
       </div>
       <p className="muted">{note}</p>

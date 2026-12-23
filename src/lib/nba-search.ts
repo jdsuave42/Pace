@@ -279,6 +279,20 @@ function relativeRule(window: string, metric: MetricDef, players: PlayerRow[]): 
   if (/\b(?:above|over) average\b/.test(window)) {
     return { op: "gt", value: shown, note: `${labelFor(metric, metric.key)} above average (${shown})` };
   }
+  if (/\b(?:high|good|strong|solid)\b/.test(window)) {
+    return {
+      op: metric.higherBetter ? "gt" : "lt",
+      value: shown,
+      note: `${labelFor(metric, metric.key)} ${metric.higherBetter ? "above" : "below"} average (${shown})`,
+    };
+  }
+  if (/\b(?:low|poor|weak)\b/.test(window)) {
+    return {
+      op: metric.higherBetter ? "lt" : "gt",
+      value: shown,
+      note: `${labelFor(metric, metric.key)} ${metric.higherBetter ? "below" : "above"} average (${shown})`,
+    };
+  }
   if (/\bbetter than average\b/.test(window)) {
     return {
       op: metric.higherBetter ? "gt" : "lt",
@@ -497,6 +511,9 @@ export function parseNbaQuery(input: string, context: SearchContext): ParsedQuer
     } else if (numeric) {
       rules.push({ id: `${found.key}-${rules.length + 1}`, metric: found.key, op: numeric.op, value: numeric.value });
       summary.push(`${labelFor(metric, found.key)} ${numeric.op === "gt" ? ">" : numeric.op === "gte" ? ">=" : numeric.op === "lt" ? "<" : numeric.op === "lte" ? "<=" : "="} ${numeric.value}`);
+    } else {
+      rules.push({ id: `${found.key}-${rules.length + 1}`, metric: found.key, op: "gte", value: "" });
+      summary.push(labelFor(metric, found.key));
     }
   }
   state.rules = rules;

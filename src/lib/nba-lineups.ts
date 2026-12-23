@@ -664,7 +664,7 @@ function liveTopGroups(roster: LineupPlayer[], pool: LiveStint[], query: LineupQ
     if (!rates || rates.min < query.minMin || rates.poss < query.minPoss) continue;
     rows.push({
       size: query.size,
-      names: group.map((id) => roster.find((player) => player.id === id)?.name ?? id),
+      names: group.map((id) => roster.find((player) => player.id === id)?.name ?? "—"),
       rates,
       smallSample: rates.min < 48 || rates.poss < 80,
     });
@@ -815,7 +815,7 @@ function topGroups(roster: LineupPlayer[], pool: Stint[], query: LineupQuery, te
     if (!rates || rates.min < query.minMin || rates.poss < query.minPoss) continue;
     rows.push({
       size: query.size,
-      names: group.map((id) => roster.find((player) => player.id === id)?.name ?? id),
+      names: group.map((id) => roster.find((player) => player.id === id)?.name ?? "—"),
       rates,
       smallSample: rates.min < 48 || rates.poss < 80,
     });

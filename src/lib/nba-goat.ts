@@ -17,6 +17,7 @@ export const GOAT_ENDPOINTS = {
   games: "/v1/games",
   teams: "/v1/teams",
   stats: "/v1/stats",
+  players: "/v1/players",
   plays: "/v1/plays",
   standings: "/v1/standings",
   activePlayers: "/v1/players/active",
@@ -136,7 +137,8 @@ export async function goatGet<T>(path: string, ttlMs = TTL.averages): Promise<T 
   });
 }
 
-export async function goatPages(path: string, ttlMs = TTL.averages, maxPages = 20): Promise<unknown[] | null> {
+/** Follow `meta.next_cursor` until it is absent. The page ceiling only stops a broken cursor loop. */
+export async function goatPages(path: string, ttlMs = TTL.averages, maxPages = 200): Promise<unknown[] | null> {
   const rows: unknown[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < maxPages; page += 1) {
@@ -153,6 +155,7 @@ export async function goatPages(path: string, ttlMs = TTL.averages, maxPages = 2
     cursor = next == null || next === "" ? null : String(next);
     if (!cursor) break;
   }
+  if (cursor) rememberFailure(200, path, "pagination stopped before next_cursor was empty");
   return rows;
 }
 
@@ -176,7 +179,7 @@ export async function fetchGoatSeasonAverages(
 ): Promise<unknown[] | null> {
   const params = new URLSearchParams(seasonQuery(season, split, type));
   for (const id of playerIds ?? []) params.append("player_ids[]", String(id));
-  return goatPages(`${GOAT_ENDPOINTS.seasonAverages}/${category}?${params}`, ttlMs);
+  return goatPages(`${GOAT_ENDPOINTS.seasonAverages}/${category}?${params}`, ttlMs, 200);
 }
 
 export async function fetchGoatTeamSeasonAverages(
@@ -257,7 +260,45 @@ export async function fetchGoatTeams(): Promise<unknown[] | null> {
 }
 
 export async function fetchGoatActivePlayers(): Promise<unknown[] | null> {
-  return goatPages(`${GOAT_ENDPOINTS.activePlayers}?per_page=100`, TTL.directory, 8);
+  return goatPages(`${GOAT_ENDPOINTS.activePlayers}?per_page=100`, TTL.directory, 200);
+}
+
+export async function fetchGoatPlayersByIds(ids: number[]): Promise<unknown[] | null> {
+  const unique = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))];
+  if (!unique.length) return [];
+  const rows: unknown[] = [];
+  for (let index = 0; index < unique.length; index += 100) {
+    const chunk = unique.slice(index, index + 100);
+    const params = new URLSearchParams({ per_page: "100" });
+    for (const id of chunk) params.append("player_ids[]", String(id));
+    const page = await goatPages(`${GOAT_ENDPOINTS.players}?${params}`, TTL.directory, 20);
+    if (!page) return rows.length ? rows : null;
+    rows.push(...page);
+  }
+  return rows;
+}
+
+export async function probeGoatSeason(season: number): Promise<"yes" | "no" | "fail"> {
+  const params = new URLSearchParams({
+    season: String(season),
+    season_type: "regular",
+    type: "base",
+    per_page: "1",
+  });
+  const body = await goatGet<PageBody>(`${GOAT_ENDPOINTS.seasonAverages}/general?${params}`, TTL.averages);
+  if (!body) return "fail";
+  return body.data?.length ? "yes" : "no";
+}
+
+export async function fetchGoatStatsWindow(season: number, start: string, end: string): Promise<unknown[] | null> {
+  const params = new URLSearchParams({
+    per_page: "100",
+    season_type: "regular",
+    start_date: start,
+    end_date: end,
+  });
+  params.append("seasons[]", String(season));
+  return goatPages(`${GOAT_ENDPOINTS.stats}?${params}`, TTL.averages, 200);
 }
 
 export async function fetchGoatAdvancedV2(season: number, split: SeasonSplit): Promise<unknown[] | null> {

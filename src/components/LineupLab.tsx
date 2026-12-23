@@ -150,7 +150,7 @@ export default function LineupLab() {
           <p className="muted">Add up to 5 players. Each name can be on, off, or left as any.</p>
         </div>
         <div className="lineup-roster">
-          {(data?.roster ?? []).map((player) => {
+          {(data?.roster ?? []).filter((player) => /[A-Za-z]/.test(player.name) && !/^player\s*#?\d+$/i.test(player.name.trim())).map((player) => {
             const active = picked.includes(player.id);
             return (
               <button

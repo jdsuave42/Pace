@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { mlbIsLocked } from "@/lib/launch";
 import { playerMatchesQuery } from "@/lib/player-search";
+import { namedPlayers } from "@/lib/nba-roster";
 import type { AnalyticsPayload, PlayerRow, Sport } from "@/lib/types";
 
 const LINKS = [
@@ -96,7 +97,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     const load = async () => {
       if (sport === "nba") {
         const data = (await fetch("/api/analytics?sport=nba").then((r) => r.json())) as AnalyticsPayload;
-        setPool(data.players);
+        setPool(namedPlayers(data.players));
         return;
       }
       const [hitters, pitchers] = await Promise.all([

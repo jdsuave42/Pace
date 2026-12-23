@@ -6,6 +6,7 @@ import { showMetric } from "@/lib/display";
 import { PLAIN_LABELS } from "@/lib/labels";
 import { initials } from "@/lib/format";
 import { answerNbaSearch, SEARCH_EXAMPLES, type HomeAnswer, type SearchContext, type SearchTeam } from "@/lib/nba-search";
+import { namedPlayers } from "@/lib/nba-roster";
 import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
 import type { TeamPower } from "@/lib/nba-power";
 import MetricTooltip from "@/components/MetricTooltip";
@@ -29,7 +30,7 @@ export default function HomeSearch() {
       fetch("/api/power").then((response) => response.json() as Promise<{ teams: TeamPower[] }>),
     ])
       .then(([analytics, power]) => {
-        setPlayers(analytics.players);
+        setPlayers(namedPlayers(analytics.players));
         setMetrics(analytics.queryMetrics);
         setTeams(power.teams.map((team) => ({
           abbr: team.abbr,

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { initials } from "@/lib/format";
 import type { TeamPower } from "@/lib/nba-power";
+import { onSeasonRoster } from "@/lib/nba-roster";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
 import MetricTooltip from "@/components/MetricTooltip";
 import LastUpdated from "@/components/LastUpdated";
@@ -29,7 +30,7 @@ export default function TeamPage() {
       });
     fetch("/api/analytics?sport=nba")
       .then((r) => r.json())
-      .then((payload: AnalyticsPayload) => setRoster(payload.players.filter((player) => player.team === abbr)));
+      .then((payload: AnalyticsPayload) => setRoster(payload.players.filter((player) => onSeasonRoster(player, abbr))));
   }, [abbr]);
 
   if (!team) return <main><p className="muted">Opening the team page…</p></main>;
@@ -95,10 +96,10 @@ export default function TeamPage() {
                       {player.name}
                     </Link>
                   </td>
-                  <td className="stat">{((player.values.ts ?? 0) * 100).toFixed(1)}%</td>
-                  <td className="stat">{(player.values.pts36 ?? 0).toFixed(1)}</td>
-                  <td className="stat">{(player.values.ast36 ?? 0).toFixed(1)}</td>
-                  <td className="stat">{(player.values.reb36 ?? 0).toFixed(1)}</td>
+                  <td className="stat">{player.values.ts == null ? "—" : `${(player.values.ts * 100).toFixed(1)}%`}</td>
+                  <td className="stat">{player.values.pts36 == null ? "—" : player.values.pts36.toFixed(1)}</td>
+                  <td className="stat">{player.values.ast36 == null ? "—" : player.values.ast36.toFixed(1)}</td>
+                  <td className="stat">{player.values.reb36 == null ? "—" : player.values.reb36.toFixed(1)}</td>
                 </tr>
               ))}
             </tbody>

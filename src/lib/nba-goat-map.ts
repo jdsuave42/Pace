@@ -102,6 +102,15 @@ export function livePlayerId(id: number): string {
   return `bdl-${id}`;
 }
 
+/** A display name must contain letters and must not be a numeric placeholder. */
+export function hasRealPlayerName(name: string | undefined | null): boolean {
+  const value = (name ?? "").trim();
+  if (!value) return false;
+  if (/^player\s*#?\d+$/i.test(value)) return false;
+  if (/^#?\d+$/.test(value)) return false;
+  return /[A-Za-z]/.test(value);
+}
+
 export function parseLivePlayerId(id: string): number | null {
   const match = /^bdl-(\d+)$/.exec(id);
   return match ? Number(match[1]) : null;
@@ -134,12 +143,13 @@ export function mapSeasonLine(row: SeasonAverageRow): MappedSeasonLine | null {
   const fga = num(bag, "fga") ?? 0;
   if (gp < 1 && min <= 0 && pts <= 0 && fga <= 0) return null;
   const name = player ? `${player.first_name ?? ""} ${player.last_name ?? ""}`.trim() : "";
+  const team = row.team?.abbreviation?.trim() || "—";
   return {
     id: livePlayerId(playerId),
     playerId,
-    name: name || `Player ${playerId}`,
-    team: row.team?.abbreviation ?? "—",
-    teamName: row.team?.full_name ?? "—",
+    name,
+    team,
+    teamName: row.team?.full_name?.trim() || "—",
     pos: normalizePos(player?.position),
     gp,
     min,

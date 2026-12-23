@@ -1,5 +1,10 @@
 import { getRoster, samplePlayers } from "@/lib/balldontlie";
+import { goatEnabled } from "@/lib/nba-goat";
+import { hasRealPlayerName } from "@/lib/nba-goat-map";
+import { liveClubAbbr, loadLiveDesk } from "@/lib/nba-live";
+import { onSeasonRoster } from "@/lib/nba-roster";
 import { parseTeamId } from "@/lib/request-guards";
+import { nbaLatestSeason } from "@/lib/season";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +14,27 @@ export async function GET(request: Request) {
   const abbr = (url.searchParams.get("abbr") ?? "").toUpperCase();
   if (abbr && !/^[A-Z]{2,3}$/.test(abbr)) {
     return Response.json({ error: "abbr must be a club abbreviation" }, { status: 400 });
+  }
+  if (goatEnabled()) {
+    let club = abbr;
+    if (!club && teamIdRaw != null) {
+      const teamId = parseTeamId(teamIdRaw);
+      if (teamId == null) {
+        return Response.json({ error: "teamId must be an NBA club id" }, { status: 400 });
+      }
+      club = (await liveClubAbbr(teamId)) ?? "";
+    }
+    if (club) {
+      const desk = await loadLiveDesk(nbaLatestSeason(), "rs");
+      const players = (desk?.players ?? [])
+        .filter((player) => onSeasonRoster(player, club) && hasRealPlayerName(player.name))
+        .map((player) => ({ id: player.id, name: player.name, pos: player.pos, team: player.team }));
+      return Response.json({
+        players,
+        live: true,
+        note: "Current club comes from this season’s most recent game, then season averages, then the active roster.",
+      });
+    }
   }
   if (teamIdRaw != null) {
     const teamId = parseTeamId(teamIdRaw);

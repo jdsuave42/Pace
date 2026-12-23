@@ -20,6 +20,7 @@ import { keyConfigured } from "./balldontlie";
 import { goatEnabled, goatFailureMessage } from "./nba-goat";
 import { cachedCareerSeasons, liveQueryEligibility, loadLiveDesk, loadLiveQueryBoard, peekQueryBoard } from "./nba-live";
 import { keepEligibleRows } from "./query-eligibility";
+import { namedPlayers } from "./nba-roster";
 import { cachedUpdatedAt } from "./nba-refresh";
 import {
   sampleCareerSeasons,
@@ -107,10 +108,10 @@ async function loadNbaDesk(season: number, split: SeasonSplit, playerId?: string
     const live = await loadLiveDesk(season, split, playerId);
     if (live?.players.length) {
       const used = live.season ?? season;
-      const players = live.players.map((player) => {
+      const players = namedPlayers(live.players.map((player) => {
         const seasons = [...new Set([...(player.seasons ?? []), ...cachedCareerSeasons(player.id, split), used])].sort((a, b) => a - b);
         return { ...player, seasons };
-      });
+      }));
       return {
         ...live,
         players,
@@ -307,7 +308,7 @@ export async function loadNbaQueryDesk(from: number, to: number, split: SeasonSp
   const players = keepEligibleRows(
     boards.flatMap((board) =>
       board.players
-        .filter((player) => player.appeared !== false)
+        .filter((player) => player.appeared !== false || (board.season ?? end) >= deskSeason)
         .map((player) => ({ ...player, season: board.season ?? end, split })),
     ),
     eligible,

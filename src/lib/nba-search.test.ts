@@ -104,6 +104,15 @@ test("reads thresholds written after the metric and relative bounds", () => {
   assert.equal(bottom.state.rules[0]?.op, "lte");
 });
 
+test("high and good metric wording becomes above-average rules", () => {
+  const parsed = parseNbaQuery("centers with high free throw rate, high three point rate, and good turnover economy", context);
+  assert.equal(parsed.state.pos, "C");
+  assert.equal(parsed.state.rules.find((rule) => rule.metric === "ftr")?.op, "gt");
+  assert.equal(parsed.state.rules.find((rule) => rule.metric === "tpar")?.op, "gt");
+  assert.equal(parsed.state.rules.find((rule) => rule.metric === "tovEcon")?.op, "gt");
+  assert.ok(parsed.state.rules.every((rule) => rule.value !== ""));
+});
+
 test("rejects off-topic home questions and keeps NBA lookups", () => {
   const weather = answerNbaSearch("what is the weather in denver tomorrow", context);
   const recipe = answerNbaSearch("best chocolate chip cookie recipe", context);

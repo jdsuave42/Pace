@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import HomeSearch from "@/components/HomeSearch";
 import { mlbIsLocked } from "@/lib/launch";
+import { namedPlayers } from "@/lib/nba-roster";
 import type { AnalyticsPayload, NbaGame } from "@/lib/types";
 import type { TeamPower } from "@/lib/nba-power";
 import MetricTooltip from "@/components/MetricTooltip";
@@ -43,7 +44,7 @@ export default function TodayHub() {
     fetch("/api/analytics?sport=nba")
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
-        setPlayers(payload);
+        setPlayers({ ...payload, players: namedPlayers(payload.players ?? []) });
         setLive(payload.mode === "live");
         setModeLabel(payload.mode === "live" ? payload.modeLabel : "Sample Data · BALLDONTLIE-ready");
         if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
@@ -55,8 +56,9 @@ export default function TodayHub() {
       .catch(() => setTeams([]));
   }, []);
 
-  const standouts = [...(players?.players ?? [])].sort((a, b) => (b.values.ts ?? 0) - (a.values.ts ?? 0)).slice(0, 5);
-  const scorers = [...(players?.players ?? [])].sort((a, b) => (b.values.pts36 ?? 0) - (a.values.pts36 ?? 0)).slice(0, 5);
+  const qualified = (players?.players ?? []).filter((player) => (player.values.min ?? 0) > 15);
+  const standouts = [...qualified].sort((a, b) => (b.values.ts ?? 0) - (a.values.ts ?? 0)).slice(0, 5);
+  const scorers = [...qualified].sort((a, b) => (b.values.pts36 ?? 0) - (a.values.pts36 ?? 0)).slice(0, 5);
 
   return (
     <main className="today">
@@ -109,7 +111,7 @@ export default function TodayHub() {
       <div className="hub-split">
         <section className="card">
           <h2><MetricTooltip id="ts" label="Standout shooting efficiency" /></h2>
-          <p className="muted">Highest shooting efficiency on the desk. Rates only.</p>
+          <p className="muted">Highest shooting efficiency among players over 15 minutes per game. Rates only.</p>
           <ol className="hub-list">
             {standouts.map((player) => (
               <li key={player.id}>
@@ -121,7 +123,7 @@ export default function TodayHub() {
         </section>
         <section className="card">
           <h2><MetricTooltip id="pts36" label="League scoring rate leaders" /></h2>
-          <p className="muted">Scoring per 36 minutes, not season point totals.</p>
+          <p className="muted">Scoring per 36 minutes among players over 15 minutes per game, not season point totals.</p>
           <ol className="hub-list">
             {scorers.map((player) => (
               <li key={player.id}>

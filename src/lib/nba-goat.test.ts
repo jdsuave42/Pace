@@ -37,6 +37,8 @@ test("season averages map GOAT base fields into a player line", () => {
   });
   assert.ok(line);
   assert.equal(line?.id, "bdl-246");
+  assert.equal(line?.name, "Nikola Jokic");
+  assert.equal(line?.team, "DEN");
   assert.equal(line?.gp, 70);
   assert.equal(line?.min, 34.5);
   assert.equal(line?.tov, 3.1);

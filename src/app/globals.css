@@ -294,6 +294,7 @@ main { margin-top: 28px; margin-bottom: 56px; flex: 1; }
   background: var(--white);
   color: var(--ink);
 }
+.query-hit { background: #f3e4d8; font-weight: 650; }
 .statusline { color: var(--muted); font-size: 14px; }
 .statusline.live { color: var(--forest); }
 .statusline.sample { color: var(--amber-ink); }

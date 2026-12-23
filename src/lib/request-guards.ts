@@ -11,6 +11,16 @@ export function isCalendarDate(value: string): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Scores may look back one season and a few days ahead, not across the whole archive. */
+export function isAllowedScoreDate(value: string, now = new Date()): boolean {
+  if (!isCalendarDate(value)) return false;
+  const stamp = Date.parse(`${value}T12:00:00Z`);
+  const today = Date.parse(`${now.toISOString().slice(0, 10)}T12:00:00Z`);
+  return stamp >= today - 400 * DAY_MS && stamp <= today + 14 * DAY_MS;
+}
+
 /** BALLDONTLIE NBA club ids are small positive integers. */
 export function parseTeamId(value: string | null): number | null {
   if (!value || !/^\d+$/.test(value)) return null;

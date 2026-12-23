@@ -7,6 +7,7 @@ import { PLAIN_LABELS } from "@/lib/labels";
 import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
 import MetricTooltip from "@/components/MetricTooltip";
 import { initials } from "@/lib/format";
+import { namedPlayers } from "@/lib/nba-roster";
 import { playerMatchesQuery } from "@/lib/player-search";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
 import LastUpdated from "@/components/LastUpdated";
@@ -31,7 +32,7 @@ export default function PlayersPage() {
     fetch("/api/analytics?sport=nba")
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
-        setPlayers(payload.players ?? []);
+        setPlayers(namedPlayers(payload.players ?? []));
         setNote(payload.modeLabel);
         setLive(payload.mode === "live");
         setUpdatedAt(payload.updatedAt);
@@ -92,7 +93,7 @@ export default function PlayersPage() {
                   <td>{player.team}</td>
                   {COLUMNS.map((key) => (
                     <td className="stat" key={key}>
-                      {formatRate(key, player.values[key] ?? 0)}
+                      {player.values[key] == null ? "—" : formatRate(key, player.values[key])}
                       {player.percentiles[key] != null ? <> <PercentileBadge value={player.percentiles[key]} /></> : null}
                     </td>
                   ))}

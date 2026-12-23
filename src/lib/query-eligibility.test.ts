@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { eligibleIds, keepEligibleRows } from "./query-eligibility";
-import { isCalendarDate, parseTeamId } from "./request-guards";
+import { isAllowedScoreDate, isCalendarDate, parseTeamId } from "./request-guards";
 
 test("Query Lab keeps active roster players and players with minutes this season", () => {
   const ids = eligibleIds([
@@ -30,4 +30,8 @@ test("score dates must be real calendar days and roster ids must be club ids", (
   assert.equal(parseTeamId("0"), null);
   assert.equal(parseTeamId("1.5"), null);
   assert.equal(parseTeamId("9999"), null);
+  const now = new Date("2026-12-23T12:00:00Z");
+  assert.equal(isAllowedScoreDate("2026-12-23", now), true);
+  assert.equal(isAllowedScoreDate("2025-01-01", now), false);
+  assert.equal(isAllowedScoreDate("2027-02-01", now), false);
 });

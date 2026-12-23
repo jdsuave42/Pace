@@ -22,6 +22,8 @@ import {
   type QueryRule,
   type QueryState,
 } from "@/lib/query";
+import { namedPlayers } from "@/lib/nba-roster";
+import { queryResultKeys } from "@/lib/query-columns";
 import type { AnalyticsPayload, MlbRole, Sport } from "@/lib/types";
 
 type Preset = {
@@ -202,7 +204,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
         return r.json();
       })
       .then((payload: AnalyticsPayload) => {
-        setData(payload);
+        setData({ ...payload, players: namedPlayers(payload.players ?? []) });
         const keys = new Set(payload.queryMetrics.map((metric) => metric.key));
         setState((current) => ({
           ...current,
@@ -227,7 +229,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
       });
       fetch(`/api/analytics?${next}`)
         .then((response) => response.json())
-        .then((payload: AnalyticsPayload) => setData(payload))
+        .then((payload: AnalyticsPayload) => setData({ ...payload, players: namedPlayers(payload.players ?? []) }))
         .catch(() => undefined);
     }, 1200);
     return () => window.clearTimeout(timer);
@@ -265,9 +267,11 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   );
 
   const resultMetrics = useMemo(() => {
-    const keys = [state.sort, ...state.rules.map((rule) => rule.metric), sport === "nba" ? "pts36" : role === "pitchers" ? "era" : "ops"];
-    const unique = keys.filter((key, index, all) => all.indexOf(key) === index);
-    return unique.map((key) => metrics.find((metric) => metric.key === key)).filter((metric): metric is NonNullable<typeof metric> => Boolean(metric));
+    const unique = queryResultKeys(state.sort, state.rules.map((rule) => rule.metric), sport, role);
+    return unique.map((key) => {
+      if (key === "min") return { key: "min", label: "MPG", digits: 1, kind: "num" as const, higherBetter: true };
+      return metrics.find((metric) => metric.key === key);
+    }).filter((metric): metric is NonNullable<typeof metric> => Boolean(metric));
   }, [metrics, state, sport, role]);
 
   function update(patch: Partial<QueryState>) {
@@ -311,6 +315,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
     if (!payload || String(payload.season ?? season) !== nextSeason || (payload.split ?? split) !== nextSplit || from !== nextFrom) {
       const params = new URLSearchParams({ sport: "nba", season: nextSeason, from: nextFrom, to: nextSeason, split: nextSplit });
       payload = await fetch(`/api/analytics?${params}`).then((response) => response.json()) as AnalyticsPayload;
+      payload = { ...payload, players: namedPlayers(payload.players ?? []) };
       setData(payload);
     }
     const parsed = parseNbaQuery(query, {
@@ -560,8 +565,8 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                 <th scope="col">Club</th>
                 <th scope="col">Pos</th>
                 {resultMetrics.map((metric) => (
-                  <th key={metric.key} scope="col">
-                    {sport === "nba" ? <MetricTooltip id={metric.key} label={metricLabel(metric)} /> : metricLabel(metric)}
+                  <th key={metric.key} scope="col" className={state.rules.some((rule) => rule.metric === metric.key) || state.sort === metric.key ? "query-hit" : undefined}>
+                    {sport === "nba" && metric.key !== "min" ? <MetricTooltip id={metric.key} label={metricLabel(metric)} /> : metric.key === "min" ? <MetricTooltip id="min" label="MPG" /> : metricLabel(metric)}
                   </th>
                 ))}
               </tr>
@@ -585,7 +590,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                   <td>{player.team}</td>
                   <td>{player.pos}</td>
                   {resultMetrics.map((metric) => (
-                    <td className="stat" key={metric.key}>{showMetric(metric, player.values[metric.key])}</td>
+                    <td className={state.rules.some((rule) => rule.metric === metric.key) || state.sort === metric.key ? "stat query-hit" : "stat"} key={metric.key}>{showMetric(metric, player.values[metric.key])}</td>
                   ))}
                 </tr>
                 );
