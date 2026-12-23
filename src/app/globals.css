@@ -1852,3 +1852,7 @@ a.btn, a.btn:hover, a.chip, a.chip:hover { text-decoration: none; }
 .start-here a:hover strong { color: var(--accent-ink); }
 .hub-explain { margin: -4px 0 6px; font-size: 13px; }
 @media (max-width: 900px) { .start-here { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.start-here a { align-content: start; }
+@media (max-width: 720px) {
+  .team-cards-sort select { min-height: 38px; font-size: 14px; padding: 6px 10px; border-radius: var(--radius-control); }
+}
