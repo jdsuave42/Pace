@@ -1519,3 +1519,269 @@ th button { display: inline-flex; align-items: center; gap: 4px; }
 .scatter-tick, .scatter-axis, .scatter-label { fill: var(--ink); }
 .mirror-row strong { justify-self: center; text-align: center; }
 
+
+/* ==========================================================================
+   Pace & Pitch v2 look: "arena at night"
+   Dark-first graphite surfaces, one electric cyan-teal accent with a violet
+   second tone, geometric sans headings, tabular mono numbers, and a cool-to-hot
+   percentile scale (indigo, violet, teal) in place of red, yellow and green.
+   Every rule here overrides the older theme above by coming later.
+   ========================================================================== */
+
+:root,
+html[data-theme="light"] {
+  --newsprint: #f2f5fa;
+  --paper: #e9eef6;
+  --white: #ffffff;
+  --ink: #0b1120;
+  --muted: #566176;
+  --hairline: #dce3ee;
+  --accent: #0b9e8d;
+  --accent-ink: #087d70;
+  --accent-soft: #d8f5f0;
+  --violet: #6a5cf6;
+  --amber: var(--accent);
+  --amber-ink: var(--accent-ink);
+  --forest: var(--violet);
+  --elevated: #ffffff;
+  --pct-low: #4a63f0;
+  --pct-mid: #8a6cf5;
+  --pct-high: #0b9e8d;
+  --better: #0b9e8d;
+  --worse: #e0456b;
+  --on-accent: #ffffff;
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-bar: 999px;
+  --shadow-card: 0 0 0 1px rgba(11, 17, 32, 0.06), 0 12px 32px -18px rgba(11, 17, 32, 0.22);
+  --shadow-pop: 0 0 0 1px rgba(11, 17, 32, 0.08), 0 24px 48px -16px rgba(11, 17, 32, 0.28);
+  --glow: 0 0 0 1px rgba(11, 158, 141, 0.25), 0 8px 24px -8px rgba(11, 158, 141, 0.35);
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  --newsprint: #06090f;
+  --paper: #0c111b;
+  --white: #0e1420;
+  --ink: #e8edf6;
+  --muted: #8f9ab0;
+  --hairline: rgba(148, 163, 184, 0.14);
+  --accent: #2de2c9;
+  --accent-ink: #66f0dc;
+  --accent-soft: rgba(45, 226, 201, 0.12);
+  --violet: #9a8bff;
+  --amber: var(--accent);
+  --amber-ink: var(--accent-ink);
+  --forest: var(--violet);
+  --elevated: #121a2a;
+  --pct-low: #5470ff;
+  --pct-mid: #a08cff;
+  --pct-high: #2de2c9;
+  --better: #2de2c9;
+  --worse: #ff6b8e;
+  --on-accent: #03131a;
+  --shadow-card: 0 0 0 1px rgba(148, 163, 184, 0.10), 0 24px 48px -28px rgba(0, 0, 0, 0.9);
+  --shadow-pop: 0 0 0 1px rgba(148, 163, 184, 0.16), 0 28px 60px -20px rgba(0, 0, 0, 0.85);
+  --glow: 0 0 0 1px rgba(45, 226, 201, 0.35), 0 0 28px -6px rgba(45, 226, 201, 0.45);
+  color-scheme: dark;
+}
+
+.shell[data-sport="mlb"] {
+  --accent: var(--violet);
+  --accent-ink: var(--violet);
+  --accent-soft: color-mix(in srgb, var(--violet) 14%, transparent);
+}
+
+/* Page backdrop: a faint court grid under a soft accent glow. */
+html, body { background-color: var(--newsprint); }
+body {
+  background-image:
+    radial-gradient(1200px 520px at 50% -180px, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    linear-gradient(color-mix(in srgb, var(--ink) 4%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ink) 4%, transparent) 1px, transparent 1px);
+  background-size: 100% 700px, 40px 40px, 40px 40px;
+  background-repeat: no-repeat, repeat, repeat;
+  background-attachment: fixed, fixed, fixed;
+  letter-spacing: -0.005em;
+}
+
+/* Headings move from serif to a geometric display face. */
+h1, h2, h3,
+.site-search h2, .preset strong, .glossary-term h3, .mlb-lock h1, .mlb-lock h2,
+.lineup-builder-head h2, .lineup-takeaway h2, .profile-name {
+  font-family: var(--font-serif), var(--font-sans), system-ui, sans-serif;
+  letter-spacing: -0.025em;
+}
+h1 { font-weight: 700; }
+.kicker {
+  color: var(--accent-ink);
+  letter-spacing: 0.16em;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+}
+
+/* Frosted sticky header. */
+.masthead {
+  background: color-mix(in srgb, var(--newsprint) 74%, transparent);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border-bottom: 1px solid var(--hairline);
+}
+.mast-nav a[aria-current="page"], .mast-nav a.on { color: var(--accent-ink); }
+
+/* Panels: thin luminous edge instead of a drop shadow on paper. */
+.card, .panel, .callout {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--white) 100%, transparent), color-mix(in srgb, var(--white) 88%, var(--newsprint)));
+  border: 0;
+  box-shadow: var(--shadow-card);
+}
+.card:hover, .panel:hover { box-shadow: var(--shadow-card), 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
+.slate-game { border-top: 0 !important; }
+.slate-game:hover, .card.game.on { box-shadow: var(--glow); }
+
+/* Controls. */
+.chip, .btn, .toolbar input, .toolbar select, input, select, textarea {
+  background: color-mix(in srgb, var(--white) 92%, var(--newsprint));
+  border: 1px solid var(--hairline);
+}
+.chip:hover, .btn:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--hairline)); }
+.chip.on, .btn.primary, .desk button.on,
+.shell[data-sport="nba"] .desk button.on,
+.shell[data-sport="mlb"] .desk button.on,
+html[data-theme="dark"] .chip.on,
+html[data-theme="dark"] .btn.primary,
+html[data-theme="dark"] .desk button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--glow);
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Numbers read as instrument readouts. */
+.num, td.stat, .score, .scout-stat, .callouts strong, .factor-grid strong {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-feature-settings: "tnum" 1, "zero" 1;
+  letter-spacing: -0.01em;
+}
+
+/* Tables. */
+thead th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+tbody tr:nth-child(even),
+html[data-theme="dark"] tbody tr:nth-child(even) { background: color-mix(in srgb, var(--ink) 2.5%, transparent); }
+tbody tr:hover,
+html[data-theme="dark"] tbody tr:hover { background: var(--accent-soft); }
+.league-avg { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.query-hit, html[data-theme="dark"] .query-hit { background: var(--accent-soft); }
+
+/* Percentiles: cool (indigo) to hot (teal), never red-yellow-green. */
+.pct-track, .pct-bar, .freq-track, .rts-track, .mirror-row .leftbar, .mirror-row .rightbar {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.pct-track i.low, .pct-bar i.low, .pips i.low, .mirror-row .fill.low, .pct-legend i.low,
+.freq-track i.low, .rts-track i.low,
+html[data-theme="dark"] .pct-track i.low, html[data-theme="dark"] .pct-bar i.low, html[data-theme="dark"] .pips i.low,
+html[data-theme="dark"] .mirror-row .fill.low, html[data-theme="dark"] .pct-legend i.low,
+html[data-theme="dark"] .freq-track i.low, html[data-theme="dark"] .rts-track i.low { background: var(--pct-low); }
+.pct-track i.mid, .pct-bar i.mid, .pips i.mid, .mirror-row .fill.mid, .pct-legend i.mid,
+.freq-track i.mid, .rts-track i.mid,
+html[data-theme="dark"] .pct-track i.mid, html[data-theme="dark"] .pct-bar i.mid, html[data-theme="dark"] .pips i.mid,
+html[data-theme="dark"] .mirror-row .fill.mid, html[data-theme="dark"] .pct-legend i.mid,
+html[data-theme="dark"] .freq-track i.mid, html[data-theme="dark"] .rts-track i.mid { background: var(--pct-mid); }
+.pct-track i.high, .pct-bar i.high, .pips i.high, .mirror-row .fill.high, .pct-legend i.high,
+.freq-track i.high, .rts-track i.high,
+html[data-theme="dark"] .pct-track i.high, html[data-theme="dark"] .pct-bar i.high, html[data-theme="dark"] .pips i.high,
+html[data-theme="dark"] .mirror-row .fill.high, html[data-theme="dark"] .pct-legend i.high,
+html[data-theme="dark"] .freq-track i.high, html[data-theme="dark"] .rts-track i.high {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--pct-high) 70%, var(--pct-mid)), var(--pct-high));
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--pct-high) 60%, transparent);
+}
+.pct-badge.low, html[data-theme="dark"] .pct-badge.low {
+  background: color-mix(in srgb, var(--pct-low) 20%, transparent);
+  color: var(--pct-low);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pct-low) 45%, transparent);
+}
+.pct-badge.mid, html[data-theme="dark"] .pct-badge.mid {
+  background: color-mix(in srgb, var(--pct-mid) 20%, transparent);
+  color: var(--pct-mid);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pct-mid) 45%, transparent);
+}
+.pct-badge.high, html[data-theme="dark"] .pct-badge.high {
+  background: color-mix(in srgb, var(--pct-high) 22%, transparent);
+  color: var(--pct-high);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pct-high) 55%, transparent);
+}
+html[data-theme="light"] .pct-badge.high, :root:not([data-theme="dark"]) .pct-badge.high { color: var(--accent-ink); }
+.tier-low, html[data-theme="dark"] .tier-low { color: var(--pct-low); }
+.tier-mid, html[data-theme="dark"] .tier-mid { color: var(--pct-mid); }
+.tier-high, html[data-theme="dark"] .tier-high { color: var(--pct-high); }
+.delta.better, .signed.better, .diffpos,
+html[data-theme="dark"] .delta.better, html[data-theme="dark"] .signed.better { color: var(--better); }
+.delta.worse, .signed.worse, .diffneg,
+html[data-theme="dark"] .delta.worse, html[data-theme="dark"] .signed.worse { color: var(--worse); }
+
+/* Status line: a live dot instead of colored text. */
+.statusline.live::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: pp-pulse 2.4s ease-out infinite;
+  vertical-align: 1px;
+}
+.statusline.live { color: var(--accent-ink); }
+@keyframes pp-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+  70% { box-shadow: 0 0 0 8px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .statusline.live::before { animation: none; }
+}
+
+/* Loading skeletons shimmer softly. */
+.split-skeleton i {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 6%, transparent), color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--ink) 6%, transparent));
+  background-size: 200% 100%;
+  animation: pp-shimmer 1.6s linear infinite;
+}
+@keyframes pp-shimmer { to { background-position: -200% 0; } }
+
+/* Monogram tiles: teal for the East, violet for the West. */
+.mono, .scout-badge,
+.mono.conf-east, .scout-badge.conf-east,
+html[data-theme="dark"] .mono.conf-east, html[data-theme="dark"] .scout-badge.conf-east {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 10px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+.mono.conf-west, .scout-badge.conf-west,
+html[data-theme="dark"] .mono.conf-west, html[data-theme="dark"] .scout-badge.conf-west {
+  background: color-mix(in srgb, var(--violet) 14%, transparent);
+  color: var(--violet);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--violet) 40%, transparent);
+}
+
+/* Charts. */
+.scatter-plot { fill: color-mix(in srgb, var(--white) 70%, transparent); }
+.scatter-grid { stroke: var(--hairline); }
+.scatter-avg { stroke: var(--violet); }
+
+/* Phones: lighter chrome and room for thumbs. */
+@media (max-width: 720px) {
+  body { background-size: 100% 420px, 28px 28px, 28px 28px; }
+  .card, .panel { border-radius: 14px; }
+  .chip, .btn { min-height: 40px; }
+  .tablewrap { -webkit-overflow-scrolling: touch; }
+}
