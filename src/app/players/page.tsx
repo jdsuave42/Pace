@@ -7,6 +7,7 @@ import { PLAIN_LABELS } from "@/lib/labels";
 import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
 import MetricTooltip from "@/components/MetricTooltip";
 import { initials } from "@/lib/format";
+import { playerMatchesQuery } from "@/lib/player-search";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
 import LastUpdated from "@/components/LastUpdated";
 
@@ -24,23 +25,27 @@ export default function PlayersPage() {
   const [note, setNote] = useState("");
   const [live, setLive] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
+  const [loadNote, setLoadNote] = useState("");
 
   useEffect(() => {
     fetch("/api/analytics?sport=nba")
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
-        setPlayers(payload.players);
+        setPlayers(payload.players ?? []);
         setNote(payload.modeLabel);
         setLive(payload.mode === "live");
         setUpdatedAt(payload.updatedAt);
+        setLoadNote(payload.players?.length ? "" : payload.note || "No players loaded.");
       })
-      .catch(() => setPlayers([]));
+      .catch(() => {
+        setPlayers([]);
+        setLoadNote("The player board could not be loaded. Refresh the page to try again.");
+      });
   }, [sport]);
 
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
     return players
-      .filter((player) => !needle || `${player.name} ${player.team}`.toLowerCase().includes(needle))
+      .filter((player) => playerMatchesQuery(player, q))
       .sort((a, b) => (b.values.ts ?? 0) - (a.values.ts ?? 0));
   }, [players, q]);
 
@@ -62,6 +67,7 @@ export default function PlayersPage() {
         <Link className="btn" href="/chart-lab">Plot two rates in Chart Lab</Link>
         <Link className="btn" href="/compare">Compare two players</Link>
       </div>
+      {loadNote ? <p className="livenote" role="status">{loadNote}</p> : null}
       <PercentileLegend />
       <section className="panel">
         <div className="tablewrap">

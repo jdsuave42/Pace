@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { mlbIsLocked } from "@/lib/launch";
+import { playerMatchesQuery } from "@/lib/player-search";
 import type { AnalyticsPayload, PlayerRow, Sport } from "@/lib/types";
 
 const LINKS = [
@@ -55,6 +56,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [pool, setPool] = useState<PlayerRow[]>([]);
+  const [liveNote, setLiveNote] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
 
@@ -106,10 +108,38 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     load().catch(() => setPool([]));
   }, [sport]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/nba/health")
+      .then((response) => response.json())
+      .then((payload: { hasKey?: boolean; playersCount?: number; teamsCount?: number; lastError?: string | null }) => {
+        if (cancelled) return;
+        if (!payload.hasKey) {
+          setLiveNote("");
+          return;
+        }
+        if (payload.lastError) {
+          setLiveNote(payload.lastError);
+          return;
+        }
+        if (!payload.playersCount || !payload.teamsCount) {
+          setLiveNote("Live BALLDONTLIE players or teams did not load. The board is empty until the next successful read.");
+          return;
+        }
+        setLiveNote("");
+      })
+      .catch(() => {
+        if (!cancelled) setLiveNote("Live NBA data could not be checked. Refresh the page to try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sport, pathname]);
+
   const hits = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = q.trim();
     if (!needle) return [];
-    return pool.filter((p) => p.name.toLowerCase().includes(needle) || p.team.toLowerCase().includes(needle)).slice(0, 8);
+    return pool.filter((player) => playerMatchesQuery(player, needle)).slice(0, 8);
   }, [pool, q]);
 
   return (
@@ -185,6 +215,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
       </header>
+      {liveNote ? <p className="livenote" role="status">{liveNote}</p> : null}
       <div id="content">{children}</div>
       <footer>
         <div className="inner">

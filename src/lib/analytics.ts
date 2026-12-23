@@ -17,16 +17,16 @@ import {
   type PitcherRaw,
 } from "./metrics";
 import { keyConfigured } from "./balldontlie";
-import { goatEnabled } from "./nba-goat";
+import { goatEnabled, goatFailureMessage } from "./nba-goat";
 import { loadLiveDesk } from "./nba-live";
-import { cachedUpdatedAt, ensureFreshness } from "./nba-refresh";
+import { cachedUpdatedAt } from "./nba-refresh";
 import {
   sampleCareerSeasons,
   sampleDeskPlayers,
   samplePlayerById,
   sampleSplitPlayers,
 } from "./nba-sample-career";
-import { MLB_DESK_SEASON, NBA_DESK_SEASON, nbaSeasonLabel, nbaSeasonYears, type SeasonSplit } from "./season";
+import { MLB_DESK_SEASON, NBA_DESK_SEASON, nbaLatestSeason, nbaSeasonLabel, nbaSeasonYears, type SeasonSplit } from "./season";
 import type { AnalyticsPayload, MlbRole, PlayerRow, Sport } from "./types";
 
 type CareerBook = {
@@ -103,22 +103,22 @@ function absentNbaPlayer(id: string, season: number, split: SeasonSplit): Player
 
 async function loadNbaDesk(season: number, split: SeasonSplit, playerId?: string): Promise<AnalyticsPayload> {
   if (goatEnabled()) {
-    await ensureFreshness();
     const live = await loadLiveDesk(season, split, playerId);
-    if (live) {
+    if (live?.players.length) {
+      const used = live.season ?? season;
       return {
         ...live,
         metrics: NBA_BOARD_METRICS,
         rateMetrics: liveMetrics(NBA_RATE_METRICS),
         queryMetrics: liveMetrics(NBA_QUERY_METRICS),
         profileMetrics: liveMetrics(NBA_PROFILE_METRICS),
-        modeLabel: `Live ${nbaSeasonLabel(season)}`,
-        seasonLabel: `${nbaSeasonLabel(season)} NBA season`,
+        modeLabel: `Live ${nbaSeasonLabel(used)}`,
+        seasonLabel: `${nbaSeasonLabel(used)} NBA season`,
       };
     }
     return {
       ...nbaPayload([], {}, season, split, true),
-      note: "Live BALLDONTLIE GOAT data is unavailable right now. Sample figures are not substituted.",
+      note: goatFailureMessage() ?? "Live BALLDONTLIE GOAT data is unavailable right now. Sample figures are not substituted.",
       modeLabel: `Live ${nbaSeasonLabel(season)} unavailable`,
     };
   }
@@ -240,14 +240,16 @@ export async function loadAnalytics(
     };
   }
 
-  const season = options.season ?? NBA_DESK_SEASON;
+  const deskSeason = goatEnabled() ? nbaLatestSeason() : NBA_DESK_SEASON;
+  const season = options.season ?? deskSeason;
   if (options.season || options.split || options.playerId) return loadNbaDesk(season, split, options.playerId);
-  return loadNbaDesk(NBA_DESK_SEASON, "rs");
+  return loadNbaDesk(deskSeason, "rs");
 }
 
 export async function loadNbaQueryDesk(from: number, to: number, split: SeasonSplit): Promise<AnalyticsPayload> {
+  const deskSeason = goatEnabled() ? nbaLatestSeason() : NBA_DESK_SEASON;
   const start = Math.max(2020, Math.min(from, to));
-  const end = Math.min(NBA_DESK_SEASON, Math.max(from, to));
+  const end = Math.min(deskSeason, Math.max(from, to));
   const seasons = nbaSeasonYears(start, end);
   const boards: AnalyticsPayload[] = [];
   for (const season of seasons) boards.push(await loadNbaDesk(season, split));

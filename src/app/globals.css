@@ -287,6 +287,13 @@ main { margin-top: 28px; margin-bottom: 56px; flex: 1; }
   .search-hit { grid-template-columns: 36px 1fr; }
   .applied-strip { grid-template-columns: 1fr; }
 }
+.livenote {
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--hairline);
+  background: var(--white);
+  color: var(--ink);
+}
 .statusline { color: var(--muted); font-size: 14px; }
 .statusline.live { color: var(--forest); }
 .statusline.sample { color: var(--amber-ink); }

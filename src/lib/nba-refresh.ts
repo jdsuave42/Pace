@@ -20,7 +20,7 @@ import {
   type GameLike,
   type SyncSlot,
 } from "./nba-goat-map";
-import { NBA_DESK_SEASON } from "./season";
+import { nbaLatestSeason } from "./season";
 
 type RefreshState = {
   ingested: Set<number>;
@@ -130,7 +130,7 @@ async function backfillHistory(): Promise<void> {
   const current = state();
   if (current.backfillDone) return;
   const seasons: number[] = [];
-  for (let season = HISTORY_FIRST_SEASON; season < NBA_DESK_SEASON; season += 1) seasons.push(season);
+  for (let season = HISTORY_FIRST_SEASON; season < nbaLatestSeason(); season += 1) seasons.push(season);
   const jobs = seasons.flatMap((season) =>
     (["rs", "ps"] as const).flatMap((split) => SLOW_AVERAGES.map((item) => ({ season, split, item }))),
   );
@@ -190,15 +190,16 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
       cacheDeletePrefix("goat:/v1/stats");
       cacheDeletePrefix("goat:/v1/plays");
       for (const split of ["rs", "ps"] as const) {
-        await fetchGoatSeasonAverages(NBA_DESK_SEASON, split, "general", "base");
-        await fetchGoatSeasonAverages(NBA_DESK_SEASON, split, "general", "advanced");
-        await fetchGoatSeasonAverages(NBA_DESK_SEASON, split, "general", "usage");
-        await fetchGoatTeamSeasonAverages(NBA_DESK_SEASON, split, "general", "base");
-        await fetchGoatTeamSeasonAverages(NBA_DESK_SEASON, split, "general", "advanced");
+        const season = nbaLatestSeason();
+        await fetchGoatSeasonAverages(season, split, "general", "base");
+        await fetchGoatSeasonAverages(season, split, "general", "advanced");
+        await fetchGoatSeasonAverages(season, split, "general", "usage");
+        await fetchGoatTeamSeasonAverages(season, split, "general", "base");
+        await fetchGoatTeamSeasonAverages(season, split, "general", "advanced");
       }
     }
     if (due) {
-      await syncSlowEndpoints(NBA_DESK_SEASON);
+      await syncSlowEndpoints(nbaLatestSeason());
       latest.syncDone[due] = etToday(now);
     }
     if (!latest.backfillDone) {
@@ -212,6 +213,15 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
     latest.updatedAt = new Date().toISOString();
     cacheSet("refresh:updatedAt", latest.updatedAt, TTL.averages);
     return { updatedAt: latest.updatedAt, refreshed: fresh };
+  });
+}
+
+/** Start the freshness check without holding the page response. */
+export function kickFreshness(): void {
+  if (!goatEnabled()) return;
+  void ensureFreshness().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : "refresh failed";
+    console.error(`[balldontlie] freshness ${message}`);
   });
 }
 

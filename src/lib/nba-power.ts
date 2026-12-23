@@ -37,7 +37,11 @@ export function rankTeamPower(rows: TeamPower[]): TeamPower[] {
       row.ranks[key] = Number.isFinite(row[key]) ? index + 1 : 0;
     });
   }
-  return ranked.sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
+  return ranked.sort((a, b) => {
+    const left = Number.isFinite(a.net) ? a.net : Number.NEGATIVE_INFINITY;
+    const right = Number.isFinite(b.net) ? b.net : Number.NEGATIVE_INFINITY;
+    return right - left || a.name.localeCompare(b.name);
+  });
 }
 
 function hash(text: string): number {

@@ -26,6 +26,17 @@ export function cacheGet<T>(key: string): T | undefined {
   return hit.value as T;
 }
 
+/** Return a cached value even after its TTL, so a page can render while a refresh runs. */
+export function cachePeek<T>(key: string): T | undefined {
+  const hit = cacheMap().get(key);
+  return hit ? (hit.value as T) : undefined;
+}
+
+export function cacheFresh(key: string): boolean {
+  const hit = cacheMap().get(key);
+  return Boolean(hit && Date.now() <= hit.expires);
+}
+
 export function cacheSet<T>(key: string, value: T, ttlMs: number): void {
   cacheMap().set(key, { value, expires: Date.now() + ttlMs });
 }

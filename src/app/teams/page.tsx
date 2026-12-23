@@ -15,18 +15,24 @@ export default function TeamsPage() {
   const [mode, setMode] = useState<"sample" | "live">("sample");
   const [modeLabel, setModeLabel] = useState("Sample Team Power Ratings");
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
+  const [loadNote, setLoadNote] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("net");
   const [dir, setDir] = useState<"asc" | "desc">("desc");
 
   useEffect(() => {
     fetch("/api/power")
       .then((r) => r.json())
-      .then((payload: { teams: TeamPower[]; average: TeamPower; mode?: "sample" | "live"; modeLabel?: string; updatedAt?: string }) => {
-        setTeams(payload.teams);
+      .then((payload: { teams: TeamPower[]; average: TeamPower; mode?: "sample" | "live"; modeLabel?: string; note?: string; updatedAt?: string }) => {
+        setTeams(payload.teams ?? []);
         setAverage(payload.average);
         setMode(payload.mode === "live" ? "live" : "sample");
         setModeLabel(payload.modeLabel ?? "Sample Team Power Ratings");
         setUpdatedAt(payload.updatedAt);
+        setLoadNote(payload.teams?.length ? "" : payload.note || "No teams loaded.");
+      })
+      .catch(() => {
+        setTeams([]);
+        setLoadNote("Team ratings could not be loaded. Refresh the page to try again.");
       });
   }, []);
 
@@ -67,6 +73,7 @@ export default function TeamsPage() {
       <p className="actions">
         <Link className="btn" href="/teams/compare">Team vs Team</Link>
       </p>
+      {loadNote ? <p className="livenote" role="status">{loadNote}</p> : null}
       <section className="panel">
         <div className="tablewrap">
           <table>

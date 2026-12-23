@@ -1,22 +1,24 @@
+import { goatEnabled, goatFailureMessage } from "@/lib/nba-goat";
 import { loadLivePower } from "@/lib/nba-live";
 import { leagueAverage, teamPowerRatings } from "@/lib/nba-power";
-import { NBA_DESK_SEASON, nbaSeasonLabel } from "@/lib/season";
+import { nbaLatestSeason, nbaSeasonLabel } from "@/lib/season";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const live = await loadLivePower(NBA_DESK_SEASON, "rs");
-  if (live) {
+  const season = nbaLatestSeason();
+  const live = await loadLivePower(season, "rs");
+  if (live?.teams.length) {
     return Response.json({
       ...live,
-      modeLabel: `Live ${nbaSeasonLabel(NBA_DESK_SEASON)}`,
+      modeLabel: live.modeLabel || `Live ${nbaSeasonLabel(season)}`,
     });
   }
-  if (process.env.BALLDONTLIE_API_KEY?.trim()) {
+  if (goatEnabled()) {
     return Response.json({
       mode: "live",
-      modeLabel: `Live ${nbaSeasonLabel(NBA_DESK_SEASON)} unavailable`,
-      note: "Live BALLDONTLIE GOAT team ratings are unavailable right now. Sample ratings are not substituted.",
+      modeLabel: `Live ${nbaSeasonLabel(season)} unavailable`,
+      note: goatFailureMessage() ?? "Live BALLDONTLIE GOAT team ratings are unavailable right now. Sample ratings are not substituted.",
       teams: [],
       average: leagueAverage([]),
       updatedAt: new Date().toISOString(),

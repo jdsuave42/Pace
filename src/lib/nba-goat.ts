@@ -1,5 +1,5 @@
-import { cacheGet, cacheSet, dedupe, TTL, waitForUpstreamSlot } from "./cache";
-import { NBA_DESK_SEASON, type SeasonSplit } from "./season";
+import { cacheFresh, cacheGet, cachePeek, cacheSet, dedupe, TTL, waitForUpstreamSlot } from "./cache";
+import { nbaLatestSeason, type SeasonSplit } from "./season";
 
 /**
  * Server-side BALLDONTLIE GOAT client.
@@ -33,8 +33,52 @@ export type GoatCategory =
 
 type PageBody = {
   data?: unknown[];
-  meta?: { next_cursor?: number | null };
+  meta?: { next_cursor?: number | string | null };
 };
+
+export type GoatFailure = {
+  status: number;
+  path: string;
+  message: string;
+  at: string;
+};
+
+const goatState = globalThis as unknown as { ppGoatFailure?: GoatFailure | null };
+
+export function lastGoatFailure(): GoatFailure | null {
+  return goatState.ppGoatFailure ?? null;
+}
+
+export function goatFailureMessage(failure = lastGoatFailure()): string | null {
+  if (!failure) return null;
+  if (failure.status === 401 || failure.status === 403) {
+    return `BALLDONTLIE API returned HTTP ${failure.status} — check your BALLDONTLIE_API_KEY in App Secrets.`;
+  }
+  if (failure.status === 429) {
+    return "BALLDONTLIE API returned HTTP 429 — the GOAT rate limit paused this read. Retry in a moment.";
+  }
+  if (/timed out/i.test(failure.message)) {
+    return `BALLDONTLIE API timed out on ${failure.path}.`;
+  }
+  const status = failure.status ? `HTTP ${failure.status}` : "a network error";
+  return `BALLDONTLIE API returned ${status} for ${failure.path}. ${failure.message}`.trim();
+}
+
+function rememberFailure(status: number, path: string, message: string): void {
+  const cleanPath = path.split("?")[0] ?? path;
+  const cleanMessage = message.replace(/\s+/g, " ").trim().slice(0, 180);
+  goatState.ppGoatFailure = {
+    status,
+    path: cleanPath,
+    message: cleanMessage || "request failed",
+    at: new Date().toISOString(),
+  };
+  console.error(`[balldontlie] ${status || "ERR"} ${cleanPath} ${goatState.ppGoatFailure.message}`);
+}
+
+function clearFailure(): void {
+  goatState.ppGoatFailure = null;
+}
 
 export function apiKey(): string {
   return process.env.BALLDONTLIE_API_KEY?.trim() ?? "";
@@ -48,38 +92,65 @@ export function goatSeasonType(split: SeasonSplit): "regular" | "playoffs" {
   return split === "ps" ? "playoffs" : "regular";
 }
 
-export async function goatGet<T>(path: string, ttlMs = TTL.averages): Promise<T | null> {
-  if (!goatEnabled()) return null;
-  const cacheKey = `goat:${path}`;
-  const cached = cacheGet<T>(cacheKey);
-  if (cached !== undefined) return cached;
-  return dedupe(cacheKey, async () => {
-    const again = cacheGet<T>(cacheKey);
-    if (again !== undefined) return again;
-    const key = apiKey();
-    if (!key) return null;
-    if (!(await waitForUpstreamSlot())) return null;
+async function fetchGoatPath<T>(path: string, ttlMs: number): Promise<T | null> {
+  const key = apiKey();
+  if (!key) return null;
+  if (!(await waitForUpstreamSlot())) {
+    rememberFailure(429, path, "local rate limit wait expired");
+    return null;
+  }
+  try {
     const res = await fetch(`https://api.balldontlie.io${path}`, {
       headers: { Authorization: key },
       cache: "no-store",
+      signal: AbortSignal.timeout(7000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      rememberFailure(res.status, path, body || res.statusText || "request failed");
+      return null;
+    }
     const body = (await res.json()) as T;
-    cacheSet(cacheKey, body, ttlMs);
+    cacheSet(`goat:${path}`, body, ttlMs);
+    clearFailure();
     return body;
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    rememberFailure(0, path, timedOut ? "timed out" : error instanceof Error ? error.message : "network error");
+    return null;
+  }
+}
+
+export async function goatGet<T>(path: string, ttlMs = TTL.averages): Promise<T | null> {
+  if (!goatEnabled()) return null;
+  const cacheKey = `goat:${path}`;
+  if (cacheFresh(cacheKey)) return cacheGet<T>(cacheKey) ?? null;
+  const stale = cachePeek<T>(cacheKey);
+  if (stale !== undefined) {
+    void dedupe(cacheKey, () => fetchGoatPath<T>(path, ttlMs));
+    return stale;
+  }
+  return dedupe(cacheKey, async () => {
+    if (cacheFresh(cacheKey)) return cacheGet<T>(cacheKey) ?? null;
+    return fetchGoatPath<T>(path, ttlMs);
   });
 }
 
 export async function goatPages(path: string, ttlMs = TTL.averages, maxPages = 20): Promise<unknown[] | null> {
   const rows: unknown[] = [];
-  let cursor: number | null = null;
+  let cursor: string | null = null;
   for (let page = 0; page < maxPages; page += 1) {
     const join = path.includes("?") ? "&" : "?";
-    const cursorQ: string = cursor ? `${join}cursor=${cursor}` : "";
+    const cursorQ: string = cursor ? `${join}cursor=${encodeURIComponent(cursor)}` : "";
     const body: PageBody | null = await goatGet<PageBody>(`${path}${cursorQ}`, ttlMs);
     if (!body) return page === 0 ? null : rows;
-    rows.push(...(body.data ?? []));
-    cursor = body.meta?.next_cursor ?? null;
+    if (!Array.isArray(body.data)) {
+      rememberFailure(200, path, "response was missing a data array");
+      return page === 0 ? null : rows;
+    }
+    rows.push(...body.data);
+    const next = body.meta?.next_cursor;
+    cursor = next == null || next === "" ? null : String(next);
     if (!cursor) break;
   }
   return rows;
@@ -159,7 +230,7 @@ export async function fetchGoatLineupStatsSeason(
   });
   params.append("seasons[]", String(season));
   params.append("team_ids[]", String(teamId));
-  return goatPages(`${GOAT_ENDPOINTS.lineupStats}?${params}`, season < NBA_DESK_SEASON ? TTL.history : TTL.lineups, 24);
+  return goatPages(`${GOAT_ENDPOINTS.lineupStats}?${params}`, season < nbaLatestSeason() ? TTL.history : TTL.lineups, 24);
 }
 
 export async function fetchGoatPlays(gameId: number): Promise<unknown[] | null> {
@@ -180,7 +251,9 @@ export async function fetchGoatStandings(season: number): Promise<unknown[] | nu
 
 export async function fetchGoatTeams(): Promise<unknown[] | null> {
   const body = await goatGet<PageBody>(`${GOAT_ENDPOINTS.teams}?per_page=100`, TTL.directory);
-  return body?.data ?? null;
+  if (body?.data?.length) return body.data;
+  const fallback = await goatGet<PageBody>(`/nba/v1/teams?per_page=100`, TTL.directory);
+  return fallback?.data ?? body?.data ?? null;
 }
 
 export async function fetchGoatActivePlayers(): Promise<unknown[] | null> {

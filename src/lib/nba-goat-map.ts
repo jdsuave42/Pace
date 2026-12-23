@@ -17,7 +17,6 @@ export type SeasonAverageRow = {
   season?: number;
   season_type?: string;
   stats?: StatBag;
-  games_played?: number;
   min?: string | number;
   pts?: number;
   reb?: number;
@@ -36,6 +35,8 @@ export type SeasonAverageRow = {
   fta?: number;
   pf?: number;
   gp?: number;
+  games_played?: number;
+  minutes?: string | number;
 };
 
 export type MappedSeasonLine = {
@@ -121,9 +122,17 @@ export function mapSeasonLine(row: SeasonAverageRow): MappedSeasonLine | null {
   const playerId = player?.id ?? row.player_id;
   if (!playerId) return null;
   const bag = bagOf(row);
-  const gp = num(bag, "gp", "games_played") ?? 0;
-  const min = parseMin((bag.min as string | number | undefined) ?? row.min);
-  if (gp < 1 || min <= 0) return null;
+  const gp = num(bag, "gp", "games_played") ?? row.games_played ?? 0;
+  const min = parseMin(
+    (bag.min as string | number | undefined) ??
+      (bag.minutes as string | number | undefined) ??
+      (bag.mpg as string | number | undefined) ??
+      row.min ??
+      row.minutes,
+  );
+  const pts = num(bag, "pts", "points") ?? 0;
+  const fga = num(bag, "fga") ?? 0;
+  if (gp < 1 && min <= 0 && pts <= 0 && fga <= 0) return null;
   const name = player ? `${player.first_name ?? ""} ${player.last_name ?? ""}`.trim() : "";
   return {
     id: livePlayerId(playerId),
