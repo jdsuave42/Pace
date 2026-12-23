@@ -174,7 +174,7 @@ export default function HomeSearch() {
                     <td>{player.team}</td>
                     <td>{player.pos}</td>
                     {answer.metrics.map((metric) => (
-                      <td className="stat" key={metric.key}>{showMetric(metric, player.values[metric.key] ?? 0)}</td>
+                      <td className="stat" key={metric.key}>{showMetric(metric, player.values[metric.key])}</td>
                     ))}
                   </tr>
                 ))}

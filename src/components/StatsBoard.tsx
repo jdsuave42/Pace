@@ -180,7 +180,7 @@ function PlayerLine({ player, metrics, sport }: { player: PlayerRow; metrics: Me
       <td>{player.team}</td>
       <td>{player.pos}</td>
       {metrics.map((m) => (
-        <td className="stat" key={m.key}>{showMetric(m, player.values[m.key] ?? 0)}</td>
+        <td className="stat" key={m.key}>{showMetric(m, player.values[m.key])}</td>
       ))}
     </tr>
   );

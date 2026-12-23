@@ -516,7 +516,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                   <td>{player.team}</td>
                   <td>{player.pos}</td>
                   {resultMetrics.map((metric) => (
-                    <td className="stat" key={metric.key}>{showMetric(metric, player.values[metric.key] ?? 0)}</td>
+                    <td className="stat" key={metric.key}>{showMetric(metric, player.values[metric.key])}</td>
                   ))}
                 </tr>
               ))}

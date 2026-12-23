@@ -27,8 +27,11 @@ const PLAYTYPES = [
   { name: "FINISHING", freq: "finishingFreq", rts: "finishingRts", glossaryId: "play-finishing" },
 ];
 
-function pctOf(player: PlayerRow, key: string, scope: "league" | "position"): number {
-  return scope === "league" ? player.percentiles[key] ?? 0 : player.positionalPercentiles?.[key] ?? 0;
+function pctOf(player: PlayerRow, key: string, scope: "league" | "position"): number | null {
+  const value = player.values[key];
+  if (value == null || !Number.isFinite(value)) return null;
+  const pct = scope === "league" ? player.percentiles[key] : player.positionalPercentiles?.[key];
+  return pct == null || !Number.isFinite(pct) ? null : pct;
 }
 
 export default function NbaScoutCard({
@@ -269,8 +272,8 @@ function PercentGroup({
           <div className="scout-pct-row" key={key}>
             <MetricTooltip id={key} label={metric(key).label} />
             <strong className="num">{showMetric(metric(key), player.values[key])}</strong>
-            <div className="pct-track" aria-hidden="true"><i className={percentileTier(pct)} style={{ width: `${Math.max(4, pct)}%` }} /></div>
-            <PercentileBadge value={pct} />
+            <div className="pct-track" aria-hidden="true">{pct == null ? null : <i className={percentileTier(pct)} style={{ width: `${Math.max(4, pct)}%` }} />}</div>
+            {pct == null ? <span className="num">—</span> : <PercentileBadge value={pct} />}
           </div>
         );
       })}
@@ -321,10 +324,10 @@ function StatCell({ metric, player, scope }: { metric: MetricDef; player: Player
     <div className="scout-cell">
       <MetricTooltip id={metric.key} label={metric.label} />
       <strong className="num">{showMetric(metric, value)}</strong>
-      <div className="pct-bar" aria-hidden="true"><i className={percentileTier(pct)} style={{ width: `${pct}%` }} /></div>
-      <PercentileBadge value={pct} />
+      <div className="pct-bar" aria-hidden="true">{pct == null ? null : <i className={percentileTier(pct)} style={{ width: `${pct}%` }} />}</div>
+      {pct == null ? <span className="num">—</span> : <PercentileBadge value={pct} />}
       <span className="visually-hidden">
-        {metric.label} {showMetric(metric, value)}, {percentileOrdinal(pct)} {scope === "league" ? "league" : "positional"} percentile
+        {metric.label} {showMetric(metric, value)}{pct == null ? ", percentile unavailable" : `, ${percentileOrdinal(pct)} ${scope === "league" ? "league" : "positional"} percentile`}
       </span>
     </div>
   );

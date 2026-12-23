@@ -34,6 +34,7 @@ export default function ChartLabPage() {
     [data, team],
   );
   const chartMetrics = data?.rateMetrics ?? data?.metrics ?? [];
+  const plotted = rows.filter((player) => Number.isFinite(player.values[xKey]) && Number.isFinite(player.values[yKey]));
   const sampleAxis = data?.mode === "sample" && chartMetrics.some((metric) => metric.sample && (metric.key === xKey || metric.key === yKey));
 
   return (
@@ -82,7 +83,7 @@ export default function ChartLabPage() {
       </div>
       <section className="panel">
         <div className="section-label">
-          <span>{rows.length} names</span>
+          <span>{plotted.length} names</span>
           <span>Light canvas · hairline grid · ink tooltip</span>
         </div>
         {data && <ScatterPlot players={rows} metrics={chartMetrics} xKey={xKey} yKey={yKey} />}

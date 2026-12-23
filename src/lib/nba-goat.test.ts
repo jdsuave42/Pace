@@ -74,6 +74,7 @@ test("live rows compute rates and do not invent tracking figures", () => {
   assert.equal(player.values.potAst36, undefined);
   assert.equal(player.values.rimDiff, undefined);
   assert.equal(player.values.drbPct, undefined);
+  assert.equal(player.percentiles.drbPct, undefined);
   assert.ok(player.values.tovEcon > 0.8);
   const fallback = buildNbaRows([raw], "sample");
   assert.equal(fallback.players[0].values.boxNet, undefined);

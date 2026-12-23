@@ -77,11 +77,22 @@ export function applyQuery(players: PlayerRow[], metrics: MetricDef[], state: Qu
       if (!metric) return true;
       const target = parseRuleValue(metric, rule.value);
       if (target == null) return true;
-      return matches(player.values[metric.key] ?? 0, rule.op, target, metric);
+      const actual = player.values[metric.key];
+      if (actual == null || !Number.isFinite(actual)) return false;
+      return matches(actual, rule.op, target, metric);
     });
   });
   const dir = state.dir === "asc" ? 1 : -1;
-  const sorted = [...filtered].sort((a, b) => ((a.values[state.sort] ?? 0) - (b.values[state.sort] ?? 0)) * dir);
+  const sorted = [...filtered].sort((a, b) => {
+    const left = a.values[state.sort];
+    const right = b.values[state.sort];
+    const leftMissing = left == null || !Number.isFinite(left);
+    const rightMissing = right == null || !Number.isFinite(right);
+    if (leftMissing && rightMissing) return 0;
+    if (leftMissing) return 1;
+    if (rightMissing) return -1;
+    return (left - right) * dir;
+  });
   const limit = Number(state.limit);
   if (Number.isFinite(limit) && limit > 0) return sorted.slice(0, limit);
   return sorted;
@@ -145,7 +156,10 @@ export function rowsToCsv(players: PlayerRow[], metrics: MetricDef[], format: (m
       player.name,
       player.team,
       player.pos,
-      ...metrics.map((metric) => format(metric, player.values[metric.key] ?? 0)),
+      ...metrics.map((metric) => {
+        const value = player.values[metric.key];
+        return value == null || !Number.isFinite(value) ? "" : format(metric, value);
+      }),
     ];
     lines.push(cells.map(csvCell).join(","));
   }

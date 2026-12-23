@@ -13,7 +13,7 @@ export function showMetric(metric: MetricDef, value: number | null | undefined):
 }
 
 export function leagueSpan(players: PlayerRow[], key: string): { min: number; avg: number; max: number } {
-  const vals = players.map((p) => p.values[key] ?? 0);
+  const vals = players.map((p) => p.values[key]).filter((value) => Number.isFinite(value));
   if (!vals.length) return { min: 0, avg: 0, max: 1 };
   const min = Math.min(...vals);
   const max = Math.max(...vals);

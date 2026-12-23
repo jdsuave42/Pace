@@ -62,15 +62,15 @@ export default function CompareView() {
             <p className="muted">Each bar is the league percentile. The gap is the rate difference, not a counting total.</p>
             <PercentileLegend />
             {(data.rateMetrics ?? data.metrics).slice(0, 6).map((metric) => {
-              const leftPct = left.percentiles[metric.key] ?? 0;
-              const rightPct = right.percentiles[metric.key] ?? 0;
+              const leftPct = left.percentiles[metric.key];
+              const rightPct = right.percentiles[metric.key];
               return (
               <div className="mirror-row" key={metric.key}>
-                <PercentileBadge value={leftPct} />
-                <div className="leftbar"><div className={`fill ${percentileTier(leftPct)}`} style={{ width: `${leftPct}%` }} /></div>
+                {leftPct == null ? <span className="num">—</span> : <PercentileBadge value={leftPct} />}
+                <div className="leftbar">{leftPct == null ? null : <div className={`fill ${percentileTier(leftPct)}`} style={{ width: `${leftPct}%` }} />}</div>
                 <strong>{sport === "nba" ? <MetricTooltip id={metric.key} label={metric.label} /> : metric.label}</strong>
-                <div className="rightbar"><div className={`fill ${percentileTier(rightPct)}`} style={{ width: `${rightPct}%` }} /></div>
-                <PercentileBadge value={rightPct} />
+                <div className="rightbar">{rightPct == null ? null : <div className={`fill ${percentileTier(rightPct)}`} style={{ width: `${rightPct}%` }} />}</div>
+                {rightPct == null ? <span className="num">—</span> : <PercentileBadge value={rightPct} />}
               </div>
               );
             })}
@@ -82,17 +82,19 @@ export default function CompareView() {
             {data.metrics.slice(0, 8).map((m) => {
               const span = leagueSpan(data.players, m.key);
               const width = span.max - span.min || 1;
-              const lw = Math.max(4, ((left.values[m.key] ?? 0) - span.min) / width * 100);
-              const rw = Math.max(4, ((right.values[m.key] ?? 0) - span.min) / width * 100);
+              const leftValue = left.values[m.key];
+              const rightValue = right.values[m.key];
+              const lw = leftValue == null ? 0 : Math.max(4, ((leftValue - span.min) / width) * 100);
+              const rw = rightValue == null ? 0 : Math.max(4, ((rightValue - span.min) / width) * 100);
               return (
                 <div className="split" key={m.key}>
                   <div>
-                    <div className="muted">{showMetric(m, left.values[m.key] ?? 0)}</div>
+                    <div className="muted">{showMetric(m, left.values[m.key])}</div>
                     <div className="leftbar"><div className="fill" style={{ width: `${Math.min(100, lw)}%` }} /></div>
                   </div>
                   <div style={{ textAlign: "center" }}>{sport === "nba" ? <MetricTooltip id={m.key} label={m.label} /> : m.label}</div>
                   <div>
-                    <div className="muted">{showMetric(m, right.values[m.key] ?? 0)}</div>
+                    <div className="muted">{showMetric(m, right.values[m.key])}</div>
                     <div className="rightbar"><div className="fill" style={{ width: `${Math.min(100, rw)}%`, background: "var(--ink)" }} /></div>
                   </div>
                 </div>
@@ -105,16 +107,16 @@ export default function CompareView() {
               </thead>
               <tbody>
                 {data.metrics.map((m) => {
-                  const lv = left.values[m.key] ?? 0;
-                  const rv = right.values[m.key] ?? 0;
-                  const diff = lv - rv;
-                  const better = m.higherBetter ? diff : -diff;
+                  const lv = left.values[m.key];
+                  const rv = right.values[m.key];
+                  const diff = lv == null || rv == null ? null : lv - rv;
+                  const better = diff == null ? 0 : m.higherBetter ? diff : -diff;
                   return (
                     <tr key={m.key}>
                       <td className="left">{sport === "nba" ? <MetricTooltip id={m.key} label={m.label} /> : m.label}</td>
                       <td className="stat">{showMetric(m, lv)}</td>
                       <td className="stat">{showMetric(m, rv)}</td>
-                      <td className={`stat ${better >= 0 ? "diffpos" : "diffneg"}`}>{gapLabel(m, diff)}</td>
+                      <td className={`stat ${diff == null ? "" : better >= 0 ? "diffpos" : "diffneg"}`}>{diff == null ? "—" : gapLabel(m, diff)}</td>
                     </tr>
                   );
                 })}
@@ -142,14 +144,14 @@ function Side({ player, metrics, players, sport }: { player: PlayerRow; metrics:
       <div className="ranges" style={{ marginTop: 14 }}>
         {metrics.slice(0, 8).map((m) => {
           const span = leagueSpan(players, m.key);
-          const value = player.values[m.key] ?? 0;
+          const value = player.values[m.key];
           const width = span.max - span.min || 1;
-          const left = ((value - span.min) / width) * 100;
+          const left = value == null ? 0 : ((value - span.min) / width) * 100;
           return (
             <div className="rangestrip" key={m.key}>
               <span>{sport === "nba" ? <MetricTooltip id={m.key} label={m.label} /> : m.label}</span>
               <div className="rangestrip-track" aria-hidden="true">
-                <b className="dot" style={{ left: `${Math.max(0, Math.min(100, left))}%` }} />
+                {value == null ? null : <b className="dot" style={{ left: `${Math.max(0, Math.min(100, left))}%` }} />}
               </div>
               <span className="num">{showMetric(m, value)}</span>
             </div>

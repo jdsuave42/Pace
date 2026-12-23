@@ -19,9 +19,13 @@ export default function ScatterPlot({
   const xMetric = metrics.find((m) => m.key === xKey) ?? metrics[0];
   const yMetric = metrics.find((m) => m.key === yKey) ?? metrics[1];
 
+  const plotted = useMemo(
+    () => players.filter((player) => Number.isFinite(player.values[xMetric.key]) && Number.isFinite(player.values[yMetric.key])),
+    [players, xMetric.key, yMetric.key],
+  );
   const chart = useMemo(() => {
-    const xs = players.map((p) => p.values[xMetric.key] ?? 0);
-    const ys = players.map((p) => p.values[yMetric.key] ?? 0);
+    const xs = plotted.map((p) => p.values[xMetric.key] as number);
+    const ys = plotted.map((p) => p.values[yMetric.key] as number);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
@@ -31,7 +35,7 @@ export default function ScatterPlot({
     const padX = (maxX - minX) * 0.08 || 1;
     const padY = (maxY - minY) * 0.08 || 1;
     return { minX: minX - padX, maxX: maxX + padX, minY: minY - padY, maxY: maxY + padY, avgX, avgY };
-  }, [players, xMetric.key, yMetric.key]);
+  }, [plotted, xMetric.key, yMetric.key]);
 
   const W = 860;
   const H = 500;
@@ -54,13 +58,13 @@ export default function ScatterPlot({
         ))}
         <line x1={x(chart.avgX)} x2={x(chart.avgX)} y1={24} y2={H - B} stroke="#1e293b" strokeDasharray="3 4" />
         <line x1={L} x2={W - 24} y1={y(chart.avgY)} y2={y(chart.avgY)} stroke="#1e293b" strokeDasharray="3 4" />
-        {players.map((p) => {
-          const cx = x(p.values[xMetric.key] ?? 0);
-          const cy = y(p.values[yMetric.key] ?? 0);
+        {plotted.map((p) => {
+          const cx = x(p.values[xMetric.key]);
+          const cy = y(p.values[yMetric.key]);
           return (
             <g key={p.id} onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}>
               <circle cx={cx} cy={cy} r={hover?.id === p.id ? 6 : 4} fill="var(--accent)" />
-              {(players.length <= 40 || hover?.id === p.id) && (
+              {(plotted.length <= 40 || hover?.id === p.id) && (
                 <text x={cx + 7} y={cy - 6} fill="#1e293b" fontSize="11">
                   {p.name.split(" ").slice(-1)[0]}
                 </text>
@@ -71,8 +75,8 @@ export default function ScatterPlot({
         <text x={W / 2} y={H - 12} fill="#4f4a42" fontSize="13" textAnchor="middle">{xMetric.label}</text>
         <text x={16} y={H / 2} fill="#4f4a42" fontSize="13" transform={`rotate(-90 16 ${H / 2})`} textAnchor="middle">{yMetric.label}</text>
         {hover && (() => {
-          const cx = x(hover.values[xMetric.key] ?? 0);
-          const cy = y(hover.values[yMetric.key] ?? 0);
+          const cx = x(hover.values[xMetric.key]);
+          const cy = y(hover.values[yMetric.key]);
           const boxW = 292;
           const boxX = Math.min(Math.max(L + 8, cx - 20), W - boxW - 16);
           const boxY = cy > 90 ? cy - 58 : cy + 12;
@@ -90,7 +94,9 @@ export default function ScatterPlot({
         })()}
       </svg>
       <p className="hint">
-        Ink crosshairs mark the average of the names shown. {hover ? `${hover.name}: ${showMetric(xMetric, hover.values[xMetric.key])} ${xMetric.label}, ${showMetric(yMetric, hover.values[yMetric.key])} ${yMetric.label}` : "Point at a mark for the player line."}
+        {plotted.length === 0
+          ? "No listed names have both selected figures."
+          : `Ink crosshairs mark the average of the names shown. ${hover ? `${hover.name}: ${showMetric(xMetric, hover.values[xMetric.key])} ${xMetric.label}, ${showMetric(yMetric, hover.values[yMetric.key])} ${yMetric.label}` : "Point at a mark for the player line."}`}
       </p>
     </div>
   );
