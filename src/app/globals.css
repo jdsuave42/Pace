@@ -1399,9 +1399,6 @@ th button { display: inline-flex; align-items: center; gap: 4px; }
 .lineup-combination, .lineup-secondary { display: grid; gap: 10px; }
 
 .scout-sticky {
-  position: sticky;
-  top: 136px;
-  z-index: 8;
   display: grid;
   gap: 12px;
 }
@@ -1456,7 +1453,7 @@ th button { display: inline-flex; align-items: center; gap: 4px; }
   .searchwrap { grid-area: search; grid-column: auto; width: 100%; }
   .theme-toggle { grid-area: theme; }
   .menu-toggle { grid-area: menu; }
-  .scout-sticky { top: 148px; padding: 10px 12px; gap: 8px; }
+  .scout-sticky { padding: 10px 12px; gap: 8px; }
   .scout-sticky .profile-name { font-size: 24px; }
   .scout-head .mono, .mono-lg { width: 44px; height: 44px; font-size: 15px; }
   .scout-controls { gap: 6px; }
