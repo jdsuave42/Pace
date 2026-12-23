@@ -1982,3 +1982,9 @@ a.btn, a.btn:hover, a.chip, a.chip:hover { text-decoration: none; }
 
 /* Light theme keeps the same structure with softer edges. */
 html[data-theme="light"] .mast-nav::before { text-shadow: none; }
+
+/* A blurred header would trap the fixed rail inside it, so wide screens use a solid header instead. */
+@media (min-width: 1100px) {
+  .masthead { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--newsprint) 94%, transparent); filter: none; transform: none; }
+  .mast-nav { backdrop-filter: none; }
+}
