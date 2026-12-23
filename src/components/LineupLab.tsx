@@ -6,6 +6,7 @@ import { NBA_DESK_SEASON, NBA_LINEUP_FIRST_SEASON, nbaSeasonLabel, nbaSeasonYear
 import MetricTooltip from "@/components/MetricTooltip";
 import { LINEUP_METRIC_IDS } from "@/lib/metricGlossary";
 import type { LineupCombo, LineupPayload, LineupRates, LineupSide } from "@/lib/nba-lineups";
+import { formatLineupDelta, lineupDelta, lineupDeltaTone, lineupReferenceCombo } from "@/lib/lineup-delta";
 import LastUpdated from "@/components/LastUpdated";
 
 const TABS = ["Overview", "Four Factors", "Supporting Cast"] as const;
@@ -279,6 +280,7 @@ export default function LineupLab() {
                       key={combo.id}
                       combo={combo}
                       tab={tab}
+                      reference={lineupReferenceCombo(data.combos)}
                       active={sameCombo(combo, on, off)}
                       onSelect={() => {
                         const nextPicked = [...combo.on, ...combo.off];
@@ -336,11 +338,17 @@ export default function LineupLab() {
               <div className="hub-split">
                 <div>
                   <h3>With {data.wowy.name}</h3>
-                  <p><MetricTooltip id="lineupNet" label="Net" /> {signed(data.wowy.on.net)} · <MetricTooltip id="lineupOff" label="Offense" /> {data.wowy.on.off.toFixed(1)} · <MetricTooltip id="lineupDef" label="Defense" /> {data.wowy.on.def.toFixed(1)}</p>
+                  <p className="onoff-line"><MetricTooltip id="lineupNet" label="Net" /> {signed(data.wowy.on.net)} · <MetricTooltip id="lineupOff" label="Offense" /> {data.wowy.on.off.toFixed(1)} · <MetricTooltip id="lineupDef" label="Defense" /> {data.wowy.on.def.toFixed(1)}</p>
                 </div>
                 <div>
                   <h3>Without {data.wowy.name}</h3>
-                  <p><MetricTooltip id="lineupNet" label="Net" /> {signed(data.wowy.off.net)} · <MetricTooltip id="lineupOff" label="Offense" /> {data.wowy.off.off.toFixed(1)} · <MetricTooltip id="lineupDef" label="Defense" /> {data.wowy.off.def.toFixed(1)}</p>
+                  <p className="onoff-line">
+                    <MetricTooltip id="lineupNet" label="Net" /> {signed(data.wowy.off.net)} <LineupDelta metric="net" value={data.wowy.off.net} reference={data.wowy.on.net} />
+                    {" · "}
+                    <MetricTooltip id="lineupOff" label="Offense" /> {data.wowy.off.off.toFixed(1)} <LineupDelta metric="off" value={data.wowy.off.off} reference={data.wowy.on.off} />
+                    {" · "}
+                    <MetricTooltip id="lineupDef" label="Defense" /> {data.wowy.off.def.toFixed(1)} <LineupDelta metric="def" value={data.wowy.off.def} reference={data.wowy.on.def} />
+                  </p>
                 </div>
               </div>
             )}
@@ -462,7 +470,10 @@ function columns(tab: Tab): Array<{ key: keyof LineupRates; label: string; signe
   ];
 }
 
-function ComboRow({ combo, tab, active, onSelect }: { combo: LineupCombo; tab: Tab; active: boolean; onSelect: () => void }) {
+const DELTA_KEYS = new Set(["net", "off", "def", "pace", "ts", "efg", "oEfg", "oTov", "oOreb", "dOreb"]);
+
+function ComboRow({ combo, tab, reference, active, onSelect }: { combo: LineupCombo; tab: Tab; reference: LineupCombo | null; active: boolean; onSelect: () => void }) {
+  const showDelta = Boolean(reference?.rates && combo.rates && reference.id !== combo.id);
   return (
     <tr className={active ? "lineup-row on" : "lineup-row"} tabIndex={0} aria-selected={active} onClick={onSelect} onKeyDown={(event) => {
       if (event.key === "Enter" || event.key === " ") {
@@ -474,10 +485,19 @@ function ComboRow({ combo, tab, active, onSelect }: { combo: LineupCombo; tab: T
       {columns(tab).map((column) => (
         <td className="stat" key={column.key}>
           {combo.rates ? formatRate(combo.rates[column.key], column) : "—"}
+          {showDelta && combo.rates && reference?.rates && DELTA_KEYS.has(column.key) ? (
+            <LineupDelta metric={column.key} value={combo.rates[column.key]} reference={reference.rates[column.key]} />
+          ) : null}
         </td>
       ))}
     </tr>
   );
+}
+
+function LineupDelta({ metric, value, reference }: { metric: string; value: number; reference: number }) {
+  const delta = lineupDelta(value, reference);
+  if (delta == null) return null;
+  return <span className={`delta ${lineupDeltaTone(metric, delta)}`}>({formatLineupDelta(delta)})</span>;
 }
 
 function formatRate(value: number, column: { signed?: boolean; pct?: boolean; key: string }): string {

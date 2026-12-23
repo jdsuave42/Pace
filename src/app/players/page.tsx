@@ -11,6 +11,7 @@ import MetricTooltip from "@/components/MetricTooltip";
 import { initials } from "@/lib/format";
 import { namedPlayers } from "@/lib/nba-roster";
 import { playerMatchesQuery } from "@/lib/player-search";
+import PlayerSearchField from "@/components/PlayerSearchField";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
 import LastUpdated from "@/components/LastUpdated";
 
@@ -76,7 +77,14 @@ function PlayersBoard() {
       </div>
       <div className="toolbar">
         <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a name" aria-label="Filter the player board" />
+        <PlayerSearchField
+          players={players}
+          value={q}
+          onChange={setQ}
+          onSelect={(player) => setQ(player.name)}
+          placeholder="Find a name"
+          ariaLabel="Filter the player board"
+        />
         <Link className="btn" href="/chart-lab">Plot two rates in Chart Lab</Link>
         <Link className="btn" href="/compare">Compare two players</Link>
       </div>

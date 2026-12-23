@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { mlbIsLocked } from "@/lib/launch";
-import { playerMatchesQuery } from "@/lib/player-search";
+import { suggestPlayers } from "@/lib/player-search";
 import { namedPlayers } from "@/lib/nba-roster";
 import type { AnalyticsPayload, PlayerRow, Sport } from "@/lib/types";
 
@@ -140,7 +140,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const hits = useMemo(() => {
     const needle = q.trim();
     if (!needle) return [];
-    return pool.filter((player) => playerMatchesQuery(player, needle)).slice(0, 8);
+    return suggestPlayers(pool, needle, 8);
   }, [pool, q]);
 
   return (

@@ -11,6 +11,8 @@ import { initials } from "@/lib/format";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
 import LastUpdated from "@/components/LastUpdated";
 import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
+import PlayerSearchField from "@/components/PlayerSearchField";
+import { playerMatchesQuery } from "@/lib/player-search";
 import { nbaSeasonLabel } from "@/lib/season";
 
 export default function StatsBoard() {
@@ -52,14 +54,15 @@ export default function StatsBoard() {
   const teams = useMemo(() => Array.from(new Set(data?.players.map((p) => p.team) ?? [])).sort(), [data]);
   const positions = useMemo(() => Array.from(new Set(data?.players.map((p) => p.pos) ?? [])).sort(), [data]);
 
+  const scoped = useMemo(() => {
+    return (data?.players ?? []).filter((p) => (team === "ALL" || p.team === team) && (pos === "ALL" || p.pos === pos));
+  }, [data, team, pos]);
+
   const rows = useMemo(() => {
-    const list = (data?.players ?? []).filter((p) => {
-      const hay = `${p.name} ${p.team}`.toLowerCase();
-      return hay.includes(q.toLowerCase()) && (team === "ALL" || p.team === team) && (pos === "ALL" || p.pos === pos);
-    });
+    const list = scoped.filter((p) => playerMatchesQuery(p, q));
     const dir = sortDir === "asc" ? 1 : -1;
     return [...list].sort((a, b) => ((a.values[sortKey] ?? 0) - (b.values[sortKey] ?? 0)) * dir);
-  }, [data, q, team, pos, sortKey, sortDir]);
+  }, [scoped, q, sortKey, sortDir]);
 
   const callouts = useMemo(() => {
     if (!data) return [];
@@ -111,7 +114,18 @@ export default function StatsBoard() {
             <button type="button" className={`chip ${role === "pitchers" ? "on" : ""}`} aria-pressed={role === "pitchers"} onClick={() => setRole("pitchers")}>Pitchers</button>
           </>
         )}
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name or club" aria-label="Filter players by name or club" />
+        <PlayerSearchField
+          players={scoped}
+          value={q}
+          onChange={setQ}
+          onSelect={(player) => {
+            setQ(player.name);
+            setTeam("ALL");
+            setPos("ALL");
+          }}
+          placeholder="Filter by name or club"
+          ariaLabel="Filter players by name or club"
+        />
         <select value={team} onChange={(e) => setTeam(e.target.value)} aria-label="Filter by club">
           <option value="ALL">All clubs</option>
           {teams.map((t) => <option key={t}>{t}</option>)}

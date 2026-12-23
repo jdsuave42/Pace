@@ -1,6 +1,7 @@
 import { PLAIN_LABELS } from "./labels";
 import { displayInput, type QueryOp, type QueryRule, type QueryState } from "./query";
 import { NBA_DESK_SEASON, nbaSeasonLabel, type SeasonSplit } from "./season";
+import { compactSearchText, normalizeSearchText, playerMatchesQuery } from "./player-search";
 import type { MetricDef, PlayerRow } from "./types";
 
 export const NBA_QUERY_DEFAULT: QueryState = {
@@ -147,8 +148,10 @@ function escapeRegExp(value: string): string {
 
 export function normalizeQuery(input: string): string {
   return input
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
-    .replace(/[’']/g, "")
+    .replace(/[\u2018\u2019\u201B\u2032`´']/g, "")
     .replace(/\bless then\b/g, "less than")
     .replace(/\bmore then\b/g, "more than")
     .replace(/\bgreater then\b/g, "greater than")
@@ -408,9 +411,10 @@ function detectSort(text: string, metrics: FoundMetric[]): { sort: string; dir: 
 }
 
 function playerNeedles(player: PlayerRow): string[] {
-  const name = player.name.toLowerCase();
+  const name = normalizeSearchText(player.name);
+  const compact = compactSearchText(player.name);
   const parts = name.split(/\s+/);
-  return [name, parts.at(-1) ?? name, parts[0] ?? name];
+  return [name, compact, parts.at(-1) ?? name, parts[0] ?? name].filter((needle, index, all) => needle && all.indexOf(needle) === index);
 }
 
 export function findPlayers(text: string, players: PlayerRow[]): PlayerRow[] {
@@ -419,7 +423,9 @@ export function findPlayers(text: string, players: PlayerRow[]): PlayerRow[] {
     if (player && !hits.some((row) => row.id === player.id)) hits.push(player);
   };
   for (const [nick, full] of Object.entries(NICKNAMES)) {
-    if (hasPhrase(text, nick)) add(players.find((player) => player.name.toLowerCase() === full));
+    if (hasPhrase(text, nick)) {
+      add(players.find((player) => compactSearchText(player.name) === compactSearchText(full) || normalizeSearchText(player.name) === full));
+    }
   }
   const ranked = [...players].sort((a, b) => b.name.length - a.name.length);
   for (const player of ranked) {
@@ -429,7 +435,7 @@ export function findPlayers(text: string, players: PlayerRow[]): PlayerRow[] {
     const partial = text.replace(/\b(?:compare|versus|vs|and|the|a|an|show|me|please)\b/g, " ").replace(/\s+/g, " ").trim();
     if (partial.length >= 3) {
       for (const player of players) {
-        if (player.name.toLowerCase().includes(partial)) add(player);
+        if (playerMatchesQuery(player, partial)) add(player);
       }
     }
   }
