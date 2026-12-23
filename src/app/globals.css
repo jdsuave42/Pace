@@ -1123,7 +1123,7 @@ footer .inner { display: grid; gap: 10px; }
   .desk button { flex: 1; }
   .searchwrap { grid-column: auto; }
   .mast-top { gap: 8px; padding: 8px 0; }
-  .brand img { width: 40px; height: 40px; }
+  .brand img { width: 36px; height: 36px; }
   .brand em { display: none; }
   .desk button { padding: 6px 6px; letter-spacing: 0.02em; white-space: nowrap; font-size: 12px; }
   .mirror-row {
@@ -1271,6 +1271,15 @@ html[data-theme="dark"] .desk button.on { color: #1c1408; }
   padding: 9px 12px;
   color: inherit;
 }
+.searchresults button.on, .searchresults button[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+.slate-game, .slate-game .score, .game .score {
+  text-decoration: none;
+}
+.slate-game .score, .game .score {
+  text-underline-offset: 0;
+}
 .search-ask { font-weight: 650; }
 .icon-btn {
   width: 40px;
@@ -1390,15 +1399,22 @@ th button { display: inline-flex; align-items: center; gap: 4px; }
       "desk desk desk"
       "search search search";
     min-height: 0;
-    padding: 8px 0;
+    gap: 6px;
+    padding: 6px 0;
   }
+  .brand img { width: 36px; height: 36px; }
+  .desk button { padding: 4px 8px; min-height: 32px; }
+  .searchwrap input { min-height: 40px; }
+  .icon-btn { width: 36px; height: 36px; }
   .brand { grid-area: brand; }
   .desk { grid-area: desk; width: 100%; }
   .searchwrap { grid-area: search; grid-column: auto; width: 100%; }
   .theme-toggle { grid-area: theme; }
   .menu-toggle { grid-area: menu; }
-  .scout-sticky { top: 156px; }
-  .scout-sticky .profile-name { font-size: 28px; }
+  .scout-sticky { top: 148px; padding: 10px 12px; gap: 8px; }
+  .scout-sticky .profile-name { font-size: 24px; }
+  .scout-head .mono, .mono-lg { width: 44px; height: 44px; font-size: 15px; }
+  .scout-controls { gap: 6px; }
 }
 
 @media (max-width: 720px) {

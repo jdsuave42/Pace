@@ -82,6 +82,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const onQuery = pathname === "/nba/query" || pathname === "/mlb/query";
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [activeHit, setActiveHit] = useState(0);
+  const [hitMoved, setHitMoved] = useState(false);
   const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [pool, setPool] = useState<PlayerRow[]>([]);
@@ -201,6 +203,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return teams.filter((team) => normalizeSearchText(`${team.abbr} ${team.name}`).includes(needle)).slice(0, 4);
   }, [teams, q, sport]);
 
+  const searchChoices = useMemo(() => {
+    const choices: { id: string; href?: string; ask?: boolean }[] = [
+      ...hits.map((player) => ({ id: player.id, href: `/player/${sport}/${player.id}` })),
+      ...teamHits.map((team) => ({ id: team.abbr, href: `/teams/${team.abbr}` })),
+    ];
+    if (q.trim()) choices.push({ id: "ask", ask: true });
+    return choices;
+  }, [hits, teamHits, q, sport]);
+
+  useEffect(() => {
+    setActiveHit(0);
+    setHitMoved(false);
+  }, [q]);
+
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
@@ -221,6 +237,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
     setOpen(false);
     setQ("");
+  }
+
+  function openChoice(index: number) {
+    const choice = searchChoices[index];
+    if (!choice || choice.ask || !choice.href) {
+      goSearch();
+      return;
+    }
+    setOpen(false);
+    setQ("");
+    router.push(choice.href);
   }
 
   return (
@@ -265,51 +292,77 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               }}
               onFocus={() => setOpen(true)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
+                if (event.key === "ArrowDown" && searchChoices.length > 0) {
                   event.preventDefault();
-                  goSearch();
+                  setOpen(true);
+                  setHitMoved(true);
+                  setActiveHit((current) => Math.min(searchChoices.length - 1, current + 1));
+                } else if (event.key === "ArrowUp" && searchChoices.length > 0) {
+                  event.preventDefault();
+                  setOpen(true);
+                  setHitMoved(true);
+                  setActiveHit((current) => Math.max(0, current - 1));
+                } else if (event.key === "Enter") {
+                  event.preventDefault();
+                  const shortLookup = q.trim().split(/\s+/).length <= 2;
+                  if (open && searchChoices.length > 0 && (hitMoved || shortLookup)) openChoice(activeHit);
+                  else goSearch();
                 }
               }}
               placeholder="Search or ask"
               aria-label="Search players, teams, or ask a natural-language question"
               aria-expanded={open}
               aria-controls="player-search-results"
+              aria-activedescendant={open && searchChoices[activeHit] ? `search-hit-${searchChoices[activeHit].id}` : undefined}
+              role="combobox"
+              aria-autocomplete="list"
             />
             <kbd className="search-kbd">⌘K</kbd>
             {open && (hits.length > 0 || teamHits.length > 0 || q.trim()) && (
               <div className="searchresults" id="player-search-results" role="listbox">
-                {hits.map((p) => (
+                {hits.map((p, index) => (
                   <button
                     key={p.id}
+                    id={`search-hit-${p.id}`}
                     type="button"
                     role="option"
-                    onClick={() => {
-                      setOpen(false);
-                      setQ("");
-                      router.push(`/player/${sport}/${p.id}`);
-                    }}
+                    aria-selected={activeHit === index}
+                    className={activeHit === index ? "on" : ""}
+                    onMouseEnter={() => setActiveHit(index)}
+                    onClick={() => openChoice(index)}
                   >
                     <Monogram name={p.name} team={p.team} />
                     <span>{p.name} · {p.team} · {p.pos}</span>
                   </button>
                 ))}
-                {teamHits.map((team) => (
-                  <button
-                    key={team.abbr}
-                    type="button"
-                    role="option"
-                    onClick={() => {
-                      setOpen(false);
-                      setQ("");
-                      router.push(`/teams/${team.abbr}`);
-                    }}
-                  >
-                    <Monogram name={team.abbr} team={team.abbr} />
-                    <span>{team.abbr} · {team.name}</span>
-                  </button>
-                ))}
+                {teamHits.map((team, index) => {
+                  const choiceIndex = hits.length + index;
+                  return (
+                    <button
+                      key={team.abbr}
+                      id={`search-hit-${team.abbr}`}
+                      type="button"
+                      role="option"
+                      aria-selected={activeHit === choiceIndex}
+                      className={activeHit === choiceIndex ? "on" : ""}
+                      onMouseEnter={() => setActiveHit(choiceIndex)}
+                      onClick={() => openChoice(choiceIndex)}
+                    >
+                      <Monogram name={team.abbr} team={team.abbr} />
+                      <span>{team.abbr} · {team.name}</span>
+                    </button>
+                  );
+                })}
                 {q.trim() && (
-                  <button type="button" className="search-ask" onClick={goSearch}>
+                  <button
+                    type="button"
+                    id="search-hit-ask"
+                    className={`search-ask${activeHit === hits.length + teamHits.length ? " on" : ""}`}
+                    role="option"
+                    aria-selected={activeHit === hits.length + teamHits.length}
+                    onMouseEnter={() => setActiveHit(hits.length + teamHits.length)}
+                    onClick={goSearch}
+                  >
                     Ask “{q.trim()}”
                   </button>
                 )}

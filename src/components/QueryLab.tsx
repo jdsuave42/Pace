@@ -568,7 +568,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
       <section className="panel" style={{ marginTop: 16 }}>
         <div className="section-label">
           <span>{rows.length} player-seasons match</span>
-          <span>{sport === "nba" ? "Hardwood query ledger" : "Ballpark query ledger"}</span>
+          <span>{sport === "nba" ? "Rates and percentiles" : "Ballpark query ledger"}</span>
         </div>
         {data?.careerWarming && <p className="muted">Earlier career seasons are still loading. Current results are ready now.</p>}
         {sampleInView && <p className="sample-badge">Sample Tracking & Impact Dataset · tracking columns are illustrative, not official play-by-play</p>}

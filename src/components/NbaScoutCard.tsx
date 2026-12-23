@@ -29,6 +29,19 @@ const PLAYTYPES = [
   { name: "FINISHING", freq: "finishingFreq", rts: "finishingRts", glossaryId: "play-finishing" },
 ];
 
+const SHARE_PREFERRED = ["boxNet", "rts", "fga36", "potAst36", "rimDiff", "stl36"];
+const SHARE_FALLBACK = ["ts", "pts36", "ast36", "reb36", "fg3Pct", "blk36", "ftr", "tpar"];
+
+function shareKeys(player: PlayerRow): string[] {
+  const present = (key: string) => player.values[key] != null && Number.isFinite(player.values[key]);
+  const keys = SHARE_PREFERRED.filter(present);
+  for (const key of SHARE_FALLBACK) {
+    if (keys.length >= 6) break;
+    if (!keys.includes(key) && present(key)) keys.push(key);
+  }
+  return keys.length > 0 ? keys : SHARE_PREFERRED;
+}
+
 function pctOf(player: PlayerRow, key: string, scope: "league" | "position"): number | null {
   const value = player.values[key];
   if (value == null || !Number.isFinite(value)) return null;
@@ -225,7 +238,7 @@ export default function NbaScoutCard({
                 <p>No {split === "ps" ? "postseason" : "regular-season"} line for this season.</p>
               ) : (
                 <div className="sharegrid">
-                  {["boxNet", "rts", "fga36", "potAst36", "rimDiff", "stl36"].map((key) => {
+                  {shareKeys(player).map((key) => {
                     const item = metric(key);
                     return (
                       <div key={key}>

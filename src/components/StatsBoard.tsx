@@ -140,7 +140,7 @@ export default function StatsBoard() {
       <section className="panel">
         <div className="section-label">
           <span>{rows.length} names</span>
-          <span>Almanac table · sticky headings · tabular figures</span>
+          <span>Rates and per-36 figures</span>
         </div>
         <div className="tablewrap">
           <table>
