@@ -16,7 +16,7 @@ import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
 import LastUpdated from "@/components/LastUpdated";
 
 const IMPACT = ["boxOff", "boxDef", "boxNet"];
-const SCORING = ["fga36", "rts", "tpar", "fg3Pct", "ftr"];
+const SCORING = ["fg3a36", "fga36", "fta36", "rts", "tpar", "fg3Pct", "ftr"];
 const GLASS_OFF = ["orebPct", "reb36"];
 const PLAYMAKING = ["potAst36", "astPct", "onBall", "pa1m", "astTo"];
 const CONTESTING = ["dfga36", "dfgDiff", "rimDfga36", "rimDiff"];

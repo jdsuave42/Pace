@@ -112,7 +112,7 @@ export default function CompareView() {
                 <tr><th className="left">Figure</th><th>{left.name}</th><th>{right.name}</th><th>Gap</th></tr>
               </thead>
               <tbody>
-                {data.metrics.map((m) => {
+                {(sport === "nba" ? (data.rateMetrics ?? data.metrics) : data.metrics).map((m) => {
                   const lv = left.values[m.key];
                   const rv = right.values[m.key];
                   const diff = lv == null || rv == null ? null : lv - rv;

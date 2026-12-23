@@ -36,6 +36,9 @@ test("rim pressure uses the underlying rim difference, and missing values stay u
   assert.equal(metricTier("ts", Number.NaN), null);
   assert.equal(metricTier("pace", 99.2), null);
   assert.equal(metricTier("ofd", 1.2), null);
+  assert.equal(metricTier("fg3a36", 8.4), null);
+  assert.equal(metricTier("fga36", 16.8), null);
+  assert.equal(metricTier("fta36", 4.2), null);
   assert.equal(metricTier("ops", 0.8), null);
 });
 

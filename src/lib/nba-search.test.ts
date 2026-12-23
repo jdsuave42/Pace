@@ -11,6 +11,9 @@ const metrics: MetricDef[] = [
   { key: "ts", label: "TS%", digits: 1, kind: "pct", higherBetter: true },
   { key: "fg3Pct", label: "3P%", digits: 1, kind: "pct", higherBetter: true },
   { key: "pts36", label: "PTS/36", digits: 1, kind: "num", higherBetter: true },
+  { key: "fg3a36", label: "3PA/36", digits: 1, kind: "num", higherBetter: true },
+  { key: "fga36", label: "FGA/36", digits: 1, kind: "num", higherBetter: true },
+  { key: "fta36", label: "FTA/36", digits: 1, kind: "num", higherBetter: true },
 ];
 
 function player(id: string, name: string, team: string, pos: string, values: Record<string, number>): PlayerRow {
@@ -111,6 +114,20 @@ test("high and good metric wording becomes above-average rules", () => {
   assert.equal(parsed.state.rules.find((rule) => rule.metric === "tpar")?.op, "gt");
   assert.equal(parsed.state.rules.find((rule) => rule.metric === "tovEcon")?.op, "gt");
   assert.ok(parsed.state.rules.every((rule) => rule.value !== ""));
+});
+
+test("attempt-volume phrases map to per-36 query columns", () => {
+  const threes = parseNbaQuery("guards with over 8 three point attempts", context);
+  const shots = parseNbaQuery("centers with fga/36 over 14", context);
+  const line = parseNbaQuery("forwards with at least 5 free throw attempts", context);
+  assert.equal(threes.state.rules[0]?.metric, "fg3a36");
+  assert.equal(shots.state.rules[0]?.metric, "fga36");
+  assert.equal(line.state.rules[0]?.metric, "fta36");
+  const answer = answerNbaSearch("centers with 3pa over 6", context);
+  assert.equal(answer.kind, "query");
+  if (answer.kind === "query") {
+    assert.ok(answer.metrics.some((metric) => metric.key === "fg3a36"));
+  }
 });
 
 test("rejects off-topic home questions and keeps NBA lookups", () => {

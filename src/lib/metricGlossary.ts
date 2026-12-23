@@ -41,7 +41,9 @@ export const METRIC_GLOSSARY: MetricGlossaryEntry[] = [
   entry("stl36", "Steals per 36", "Steals rescaled to 36 minutes. Higher is better.", "STL/36 = (STL / MIN) × 36", "STL/36"),
   entry("blk36", "Blocks per 36", "Blocks rescaled to 36 minutes. Higher is better.", "BLK/36 = (BLK / MIN) × 36", "BLK/36"),
   entry("stocks36", "Stocks per 36", "Steals plus blocks, rescaled to 36 minutes. Higher is better.", "STL+BLK/36 = ((STL + BLK) / MIN) × 36", "STL+BLK/36"),
-  entry("fga36", "Shot Volume", "Field-goal attempts rescaled to 36 minutes. Higher means more shots, not better shooting.", "FGA/36 = (FGA / MIN) × 36", "FGA/36"),
+  entry("fg3a36", "Three-Point Attempts per 36", "Three-point attempts rescaled to 36 minutes. This is shot volume from deep, not whether those threes fall. A higher mark means more three-point attempts per 36 minutes.", "3PA/36 = (3PA / MIN) × 36", "3PA/36", ["3pa", "3pa/36", "three point attempts", "three-point attempts"]),
+  entry("fga36", "Shot Volume", "Field-goal attempts rescaled to 36 minutes. Higher means more shots, not better shooting.", "FGA/36 = (FGA / MIN) × 36", "FGA/36", ["fga", "fga/36", "field goal attempts", "field-goal attempts"]),
+  entry("fta36", "Free-Throw Attempts per 36", "Free-throw attempts rescaled to 36 minutes. This is trips to the line, not free-throw percentage. A higher mark means more free-throw attempts per 36 minutes.", "FTA/36 = (FTA / MIN) × 36", "FTA/36", ["fta", "fta/36", "free throw attempts", "free-throw attempts"]),
   entry("gp", "Games Played", "Games in the selected sample. A games floor keeps short cameos from leading a rate board.", "GP = games in the selected season and split", "GP"),
   entry("min", "Minutes", "Average minutes per game in the selected sample. Read short-minute rates with care.", "MIN = minutes per game", "MIN"),
 
@@ -170,7 +172,7 @@ export const TEAM_METRIC_IDS: Record<string, string> = {
 
 export const REQUIRED_DESK_METRIC_IDS = [
   "ts", "rts", "efg", "fgPct", "fg3Pct", "ftPct", "tpar", "ftr", "tovPct", "tovEcon", "astTo",
-  "pts36", "reb36", "ast36", "stl36", "blk36", "stocks36", "fga36",
+  "pts36", "reb36", "ast36", "stl36", "blk36", "stocks36", "fg3a36", "fga36", "fta36",
   "boxOff", "boxDef", "boxNet", "orebPct", "drbPct", "usgPct", "astPct",
   "potAst36", "onBall", "pa1m",
   "creationFreq", "spacingFreq", "transitionFreq", "finishingFreq",

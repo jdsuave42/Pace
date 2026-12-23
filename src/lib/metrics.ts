@@ -33,7 +33,9 @@ export const NBA_RATE_METRICS: MetricDef[] = [
   { key: "stl36", label: "STL/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
   { key: "blk36", label: "BLK/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
   { key: "stocks36", label: "STL+BLK/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "stocks" },
+  { key: "fg3a36", label: "3PA/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "three-point-attempts" },
   { key: "fga36", label: "FGA/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "shot-volume" },
+  { key: "fta36", label: "FTA/36", digits: 1, kind: "num", higherBetter: true, glossaryId: "free-throw-attempts" },
   { key: "boxOff", label: "ORTG", digits: 1, kind: "num", higherBetter: true, glossaryId: "box-impact" },
   { key: "boxDef", label: "DRTG", digits: 1, kind: "num", higherBetter: false, glossaryId: "box-impact" },
   { key: "boxNet", label: "NET", digits: 1, kind: "num", higherBetter: true, glossaryId: "box-impact", signed: true },
@@ -221,7 +223,9 @@ export function buildNbaRows(
       fgPct: div(p.fgm, p.fga),
       fg3Pct: div(p.fg3m, p.fg3a),
       ftPct: div(p.ftm, p.fta),
+      fg3a36: (p.fg3a / min) * 36,
       fga36: (p.fga / min) * 36,
+      fta36: (p.fta / min) * 36,
     };
     const extra = options.extras?.[p.id];
     if (extra) {
