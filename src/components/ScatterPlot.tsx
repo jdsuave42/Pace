@@ -59,9 +59,12 @@ export default function ScatterPlot({
     const placed = new Set<string>();
     for (const p of wanted) {
       const name = p.name.split(" ").slice(-1)[0] ?? "";
-      const left = x(p.values[xMetric.key]) + 7;
+      const width = name.length * 6.4;
+      const px = x(p.values[xMetric.key]);
+      // Names near the right edge sit to the left of their dot so they are never cut off.
+      const left = px + 7 + width > W - 24 ? px - 7 - width : px + 7;
       const base = y(p.values[yMetric.key]) - 6;
-      const box: [number, number, number, number] = [left, base - 11, left + name.length * 6.4, base + 2];
+      const box: [number, number, number, number] = [left, base - 11, left + width, base + 2];
       const pinned = highlightIds.includes(p.id) || hover?.id === p.id;
       const clash = boxes.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
       if (clash && !pinned) continue;
@@ -95,10 +98,16 @@ export default function ScatterPlot({
           const cx = x(p.values[xMetric.key]);
           const cy = y(p.values[yMetric.key]);
           return (
-            <g key={p.id} onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}>
+            <g key={p.id} onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)} onClick={() => setHover((current) => (current?.id === p.id ? null : p))}>
               <circle cx={cx} cy={cy} r={hover?.id === p.id || highlightIds.includes(p.id) ? 7 : 4} fill={highlightIds.includes(p.id) ? "var(--ink)" : "var(--accent)"} />
               {labelled.has(p.id) && (
-                <text className="scatter-label" x={cx + 7} y={cy - 6} fontSize="11">
+                <text
+                  className="scatter-label"
+                  x={cx + 7 + (p.name.split(" ").slice(-1)[0] ?? "").length * 6.4 > W - 24 ? cx - 7 : cx + 7}
+                  textAnchor={cx + 7 + (p.name.split(" ").slice(-1)[0] ?? "").length * 6.4 > W - 24 ? "end" : "start"}
+                  y={cy - 6}
+                  fontSize="11"
+                >
                   {p.name.split(" ").slice(-1)[0]}
                 </text>
               )}

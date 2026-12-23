@@ -30,6 +30,9 @@ const PLAYTYPES = [
 ];
 
 const RING_KEYS = ["ts", "pts36", "ast36", "reb36", "stocks36", "boxNet"];
+// When a headline figure is missing for a player, the ring shows the next figure that has a value,
+// so the strip never carries a blank ring.
+const RING_SPARES = ["efg", "fg3Pct", "ftPct", "fgPct"];
 
 function PercentRing({ label, value, display, pct }: { label: string; value: number | undefined; display: string; pct: number | null }) {
   const size = 92;
@@ -217,7 +220,11 @@ export default function NbaScoutCard({
       ) : (
         <>
       <section className="ring-strip" aria-label="Headline percentiles">
-        {RING_KEYS.map((key) => (
+        {(() => {
+          const filled = RING_KEYS.filter((key) => player.values[key] != null);
+          const spares = RING_SPARES.filter((key) => player.values[key] != null && !filled.includes(key) && metrics.has(key));
+          return [...filled, ...spares].slice(0, RING_KEYS.length);
+        })().map((key) => (
           <PercentRing key={key} label={metric(key).label} value={player.values[key]} display={showMetric(metric(key), player.values[key])} pct={pctOf(player, key, scope)} />
         ))}
       </section>

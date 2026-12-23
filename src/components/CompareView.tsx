@@ -110,7 +110,7 @@ export default function CompareView() {
             <h2 style={{ marginTop: 0 }}>Comparison table</h2>
             <p className="muted">{compareVerdict(left, right)}</p>
             <div className="tablewrap" style={{ marginTop: 18 }}>
-            <table>
+            <table className="compare-table">
               <thead>
                 <tr><th className="left">Figure</th><th>{left.name}</th><th>{right.name}</th><th>Gap</th></tr>
               </thead>
