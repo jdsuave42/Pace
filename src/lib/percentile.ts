@@ -26,6 +26,7 @@ const PLAYER_BANDS: Record<string, Band> = {
   ballSecurity: { poor: 0.86, good: 0.895 },
   astTo: { poor: 1.39, good: 2.2 },
   pts36: { poor: 13.9, good: 18.5 },
+  fga36: { poor: 10.9, good: 14.5 },
   ast36: { poor: 2.5, good: 4.5 },
   potAst36: { poor: 4.9, good: 9 },
   pa1m: { poor: 0.13, good: 0.25 },
@@ -116,7 +117,6 @@ const UNCOLORED = new Set([
   "rank",
   "ofd",
   "fg3a36",
-  "fga36",
   "fta36",
 ]);
 

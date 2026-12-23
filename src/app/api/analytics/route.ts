@@ -2,6 +2,7 @@ import { loadAnalytics, loadNbaQueryDesk } from "@/lib/analytics";
 import { mlbIsLocked } from "@/lib/launch";
 import { parseSeason, parseSplit, MLB_DESK_SEASON, NBA_DESK_SEASON, nbaLatestSeason } from "@/lib/season";
 import { goatEnabled } from "@/lib/nba-goat";
+import { canonicalNbaPlayerId } from "@/lib/player-id";
 import type { MlbRole, Sport } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,14 @@ export async function GET(request: Request) {
   const fallback = sport === "mlb" ? MLB_DESK_SEASON : goatEnabled() ? nbaLatestSeason() : NBA_DESK_SEASON;
   const seasonParam = url.searchParams.get("season");
   const splitParam = url.searchParams.get("split");
-  const playerId = url.searchParams.get("player") ?? undefined;
+  const rawPlayerId = url.searchParams.get("player") ?? undefined;
+  const playerId = sport === "nba" && rawPlayerId ? canonicalNbaPlayerId(rawPlayerId) ?? "" : rawPlayerId;
+  if (sport === "nba" && rawPlayerId && !playerId) {
+    return Response.json(
+      { error: "Unknown player", players: [] },
+      { status: 404, headers: { "cache-control": "no-store" } },
+    );
+  }
   const fromParam = url.searchParams.get("from");
   const toParam = url.searchParams.get("to");
   if (sport === "nba" && !playerId && (fromParam || toParam)) {
@@ -31,11 +39,22 @@ export async function GET(request: Request) {
       headers: { "cache-control": "private, max-age=30" },
     });
   }
-  const payload = await loadAnalytics(sport as Sport, role, {
-    season: seasonParam ? parseSeason(seasonParam, fallback) : undefined,
-    split: splitParam ? parseSplit(splitParam) : undefined,
-    playerId,
-  });
+  let payload;
+  try {
+    payload = await loadAnalytics(sport as Sport, role, {
+      season: seasonParam ? parseSeason(seasonParam, fallback) : undefined,
+      split: splitParam ? parseSplit(splitParam) : undefined,
+      playerId: playerId || undefined,
+    });
+  } catch {
+    if (playerId) {
+      return Response.json(
+        { error: "Unknown player", players: [] },
+        { status: 404, headers: { "cache-control": "no-store" } },
+      );
+    }
+    throw new Error("Could not load analytics");
+  }
   if (playerId && !payload.players.some((player) => player.id === playerId)) {
     return Response.json(
       { error: "Unknown player", players: [] },
