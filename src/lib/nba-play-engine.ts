@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet, dedupe, TTL } from "./cache";
+import { cacheGet, cacheHydrate, cacheSet, dedupe, TTL } from "./cache";
 import { livePlayerId } from "./nba-goat-map";
 import { fetchGoatBoxScore, fetchGoatGameLineups, fetchGoatPlays, goatEnabled, withGoatPriority } from "./nba-goat";
 import {
@@ -90,6 +90,10 @@ function parsedKey(gameId: number): string {
 
 export function readParsedGame(gameId: number): ParsedGame | null {
   return cacheGet<ParsedGame>(parsedKey(gameId)) ?? null;
+}
+
+export async function hydrateParsedGames(gameIds: number[]): Promise<void> {
+  await Promise.all(gameIds.map((id) => cacheHydrate(parsedKey(id))));
 }
 
 function rosterFromLineups(rows: GoatGameLineup[]): Person[] {
@@ -422,8 +426,8 @@ async function parseAndStore(game: { id: number; homeId: number; awayId: number 
     const again = readParsedGame(game.id);
     if (again) return again;
     const [plays, lineups] = await Promise.all([
-      fetchGoatPlays(game.id, TTL.career),
-      fetchGoatGameLineups([game.id], TTL.career),
+      fetchGoatPlays(game.id, TTL.finished),
+      fetchGoatGameLineups([game.id], TTL.finished),
     ]);
     if (!plays || !lineups) return null;
     void fetchGoatBoxScore(game.id);
@@ -434,7 +438,7 @@ async function parseAndStore(game: { id: number; homeId: number; awayId: number 
       plays: plays as GoatPlay[],
       lineups: lineups as GoatGameLineup[],
     });
-    cacheSet(parsedKey(game.id), parsed, TTL.career);
+    cacheSet(parsedKey(game.id), parsed, TTL.finished);
     return parsed;
   });
 }

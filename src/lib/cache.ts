@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { externalCacheMode, upstashDelete, upstashDeletePrefix, upstashGet, upstashSet } from "./upstash-cache";
+
+export { externalCacheMode };
 
 type Entry<T> = { value: T; expires: number };
 type DiskEntry = { key: string; value: unknown; expires: number };
@@ -143,17 +146,37 @@ export function cacheSet<T>(key: string, value: T, ttlMs: number): void {
   const expires = Date.now() + ttlMs;
   cacheMap().set(key, { value, expires });
   if (persistable(key, ttlMs)) writeDisk(key, value, expires);
+  if (persistable(key, ttlMs) || ttlMs >= TTL.finished) void upstashSet(key, value, expires);
+}
+
+/** Pull one Upstash entry into memory when this process has not seen the key yet. */
+export async function cacheHydrate(key: string): Promise<void> {
+  if (lookup(key) || externalCacheMode() !== "upstash") return;
+  const remote = await upstashGet(key);
+  if (!remote) return;
+  cacheMap().set(key, { value: remote.value, expires: remote.expires });
 }
 
 export function cacheDelete(key: string): void {
   cacheMap().delete(key);
   removeDisk(key);
+  void upstashDelete(key);
 }
 
 export function cacheDeletePrefix(prefix: string): void {
   for (const key of [...cacheMap().keys()]) {
     if (key.startsWith(prefix)) cacheDelete(key);
   }
+  void upstashDeletePrefix(prefix);
+}
+
+export async function cacheDeletePrefixAsync(prefix: string): Promise<void> {
+  const keys = [...cacheMap().keys()].filter((key) => key.startsWith(prefix));
+  for (const key of keys) {
+    cacheMap().delete(key);
+    removeDisk(key);
+  }
+  await upstashDeletePrefix(prefix);
 }
 
 /** Stay under BALLDONTLIE GOAT's 600 requests per minute. */
@@ -288,4 +311,5 @@ export const TTL = {
   box: 6 * 60 * 60 * 1000,
   history: 7 * 24 * 60 * 60 * 1000,
   career: 365 * 24 * 60 * 60 * 1000,
+  finished: 90 * 24 * 60 * 60 * 1000,
 };

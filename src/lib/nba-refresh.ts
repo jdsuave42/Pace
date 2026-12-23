@@ -1,4 +1,4 @@
-import { cacheDeletePrefix, cacheGet, cacheSet, dedupe, TTL } from "./cache";
+import { cacheDeletePrefixAsync, cacheGet, cacheSet, dedupe, TTL } from "./cache";
 import {
   fetchGoatBoxScore,
   fetchGoatGameLineups,
@@ -85,19 +85,20 @@ export function ingestedFinalIds(): number[] {
   return [...state().ingested];
 }
 
-function invalidateDerived(): void {
-  cacheDeletePrefix("desk:");
-  cacheDeletePrefix("avg:");
-  cacheDeletePrefix("power:");
-  cacheDeletePrefix("lineup:");
-  cacheDeletePrefix("goat:/nba/v1/season_averages");
-  cacheDeletePrefix("goat:/nba/v1/team_season_averages");
-  cacheDeletePrefix("goat:/nba/v1/lineup_stats");
-  cacheDeletePrefix("goat:/nba/v1/lineups");
-  cacheDeletePrefix("goat:/v1/standings");
-  cacheDeletePrefix("goat:/v1/games");
-  cacheDeletePrefix("goat:/v1/stats");
-  cacheDeletePrefix("goat:/v1/plays");
+async function invalidateDerived(): Promise<void> {
+  await Promise.all([
+    cacheDeletePrefixAsync("desk:"),
+    cacheDeletePrefixAsync("avg:"),
+    cacheDeletePrefixAsync("power:"),
+    cacheDeletePrefixAsync("lineup:"),
+    cacheDeletePrefixAsync("goat:/nba/v1/season_averages"),
+    cacheDeletePrefixAsync("goat:/nba/v1/team_season_averages"),
+    cacheDeletePrefixAsync("goat:/nba/v1/lineup_stats"),
+    cacheDeletePrefixAsync("goat:/nba/v1/lineups"),
+    cacheDeletePrefixAsync("goat:/v1/standings"),
+    cacheDeletePrefixAsync("goat:/v1/games"),
+    cacheDeletePrefixAsync("goat:/v1/stats"),
+  ]);
 }
 
 async function ingestFinal(gameId: number): Promise<void> {
@@ -111,13 +112,14 @@ async function ingestFinal(gameId: number): Promise<void> {
   const gameLineups = await fetchGoatGameLineups([gameId]);
   if (gameLineups) cacheSet(`game-lineups:${gameId}`, gameLineups, TTL.lineups);
   const plays = await fetchGoatPlays(gameId);
-  if (plays) cacheSet(`plays:${gameId}`, plays, TTL.plays);
+  if (plays) cacheSet(`plays:${gameId}`, plays, TTL.finished);
+  if (box) cacheSet(`box:${gameId}`, box, TTL.finished);
   if (box) state().ingested.add(gameId);
 }
 
 async function syncSlowEndpoints(season: number): Promise<void> {
-  cacheDeletePrefix("goat:/nba/v1/season_averages");
-  cacheDeletePrefix("goat:/nba/v1/team_season_averages");
+  await cacheDeletePrefixAsync("goat:/nba/v1/season_averages");
+  await cacheDeletePrefixAsync("goat:/nba/v1/team_season_averages");
   for (const split of ["rs", "ps"] as const) {
     for (const item of SLOW_AVERAGES) {
       await fetchGoatSeasonAverages(season, split, item.category, item.type);
@@ -198,13 +200,12 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
       await ingestFinal(id);
     }
     if (fresh.length) {
-      cacheDeletePrefix("goat:/nba/v1/season_averages");
-      cacheDeletePrefix("goat:/nba/v1/team_season_averages");
-      cacheDeletePrefix("goat:/nba/v1/lineup_stats");
-      cacheDeletePrefix("goat:/nba/v1/lineups");
-      cacheDeletePrefix("goat:/v1/games");
-      cacheDeletePrefix("goat:/v1/stats");
-      cacheDeletePrefix("goat:/v1/plays");
+      await cacheDeletePrefixAsync("goat:/nba/v1/season_averages");
+      await cacheDeletePrefixAsync("goat:/nba/v1/team_season_averages");
+      await cacheDeletePrefixAsync("goat:/nba/v1/lineup_stats");
+      await cacheDeletePrefixAsync("goat:/nba/v1/lineups");
+      await cacheDeletePrefixAsync("goat:/v1/games");
+      await cacheDeletePrefixAsync("goat:/v1/stats");
       for (const split of ["rs", "ps"] as const) {
         const season = nbaLatestSeason();
         await fetchGoatSeasonAverages(season, split, "general", "base");
@@ -222,7 +223,7 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
       void dedupe("refresh:backfill", () => backfillHistory());
     }
     if (fresh.length || retryLineups.length || due || Date.now() < latest.seasonDirtyUntil) {
-      invalidateDerived();
+      await invalidateDerived();
     }
     if (fresh.length) latest.seasonDirtyUntil = Date.now() + 6 * 60 * 60 * 1000;
     latest.lastPoll = Date.now();

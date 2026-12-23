@@ -1,5 +1,5 @@
-import { goatQueueState } from "@/lib/cache";
-import { apiKey, goatEnabled, goatFailureMessage, lastGoatFailure, lastGoatRateLimit } from "@/lib/nba-goat";
+import { externalCacheMode, goatQueueState } from "@/lib/cache";
+import { goatEnabled, goatFailureMessage, lastGoatFailure, lastGoatRateLimit } from "@/lib/nba-goat";
 import { loadLiveDesk, loadLivePower } from "@/lib/nba-live";
 import { loadAnalytics } from "@/lib/analytics";
 import { nbaLatestSeason, nbaSeasonLabel } from "@/lib/season";
@@ -8,13 +8,12 @@ import { teamPowerRatings } from "@/lib/nba-power";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const key = apiKey();
   const season = nbaLatestSeason();
   if (!goatEnabled()) {
     const desk = await loadAnalytics("nba");
     return Response.json({
       hasKey: false,
-      keyLength: 0,
+      externalCache: externalCacheMode(),
       seasonUsed: desk.season ?? season,
       activeSeason: desk.season ?? season,
       activeSeasonLabel: nbaSeasonLabel(desk.season ?? season),
@@ -34,7 +33,7 @@ export async function GET() {
   const failure = lastGoatFailure();
   return Response.json({
     hasKey: true,
-    keyLength: key.length,
+    externalCache: externalCacheMode(),
     seasonUsed: desk?.season ?? season,
     activeSeason: desk?.season ?? season,
     activeSeasonLabel: nbaSeasonLabel(desk?.season ?? season),

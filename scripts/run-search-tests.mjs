@@ -49,6 +49,8 @@ const files = [
   "src/lib/percentile.test.ts",
   "src/lib/player-id.ts",
   "src/lib/player-id.test.ts",
+  "src/lib/upstash-cache.ts",
+  "src/lib/upstash-cache.test.ts",
   "src/lib/dtov.ts",
   "src/lib/nba-power.test.ts",
 ];
@@ -73,7 +75,7 @@ for (const file of files) {
 }
 writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }));
 
-const run = spawnSync(process.execPath, ["--test", join(out, "lib/nba-search.test.js"), join(out, "lib/glossary-coverage.test.js"), join(out, "lib/nba-goat.test.js"), join(out, "lib/query-season.test.js"), join(out, "lib/player-search.test.js"), join(out, "lib/lineup-delta.test.js"), join(out, "lib/query-eligibility.test.js"), join(out, "lib/nba-roster.test.js"), join(out, "lib/nba-teams.test.js"), join(out, "lib/season-desk.test.js"), join(out, "lib/cache-queue.test.js"), join(out, "lib/nba-plays.test.js"), join(out, "lib/unknown-player.test.js"), join(out, "lib/percentile.test.js"), join(out, "lib/nba-power.test.js"), join(out, "lib/player-id.test.js")], {
+const run = spawnSync(process.execPath, ["--test", join(out, "lib/nba-search.test.js"), join(out, "lib/glossary-coverage.test.js"), join(out, "lib/nba-goat.test.js"), join(out, "lib/query-season.test.js"), join(out, "lib/player-search.test.js"), join(out, "lib/lineup-delta.test.js"), join(out, "lib/query-eligibility.test.js"), join(out, "lib/nba-roster.test.js"), join(out, "lib/nba-teams.test.js"), join(out, "lib/season-desk.test.js"), join(out, "lib/cache-queue.test.js"), join(out, "lib/nba-plays.test.js"), join(out, "lib/unknown-player.test.js"), join(out, "lib/percentile.test.js"), join(out, "lib/nba-power.test.js"), join(out, "lib/player-id.test.js"), join(out, "lib/upstash-cache.test.js")], {
   stdio: "inherit",
   env: { ...process.env, PP_ROOT: root },
 });

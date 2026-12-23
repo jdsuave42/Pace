@@ -1,4 +1,4 @@
-import { cacheFresh, cacheGet, cachePeek, cacheSet, dedupe, TTL } from "./cache";
+import { cacheFresh, cacheGet, cacheHydrate, cachePeek, cacheSet, dedupe, TTL } from "./cache";
 import { buildNbaRows } from "./metrics";
 import {
   fetchGoatActivePlayers,
@@ -666,6 +666,7 @@ export async function loadLiveDesk(season: number, split: SeasonSplit, playerId?
   if (!goatEnabled()) return null;
   kickFreshness();
   const key = `desk:${season}:${split}`;
+  await cacheHydrate(key);
   const cached = cachePeek<AnalyticsPayload>(key);
   if (cached?.players.length && !playerId) {
     if (!cacheFresh(key)) void dedupe(key, () => refreshDesk(season, split));
@@ -882,6 +883,7 @@ export async function loadLivePower(season = nbaLatestSeason(), split: SeasonSpl
   if (!goatEnabled()) return null;
   kickFreshness();
   const key = `power:dtov:${season}:${split}`;
+  await cacheHydrate(key);
   const cached = cachePeek<NonNullable<Awaited<ReturnType<typeof loadLivePower>>>>(key);
   if (cached?.teams.length && cached.teams.every((team) => "dtov" in team)) {
     if (!cacheFresh(key)) void dedupe(key, () => refreshPower(season, split));
@@ -1014,6 +1016,7 @@ export async function loadLiveLineupPool(
   const team = teams.find((row) => row.abbr === teamAbbr);
   if (!team) return null;
   const key = `lineup:roster:${teamAbbr}:${seasons.join("-")}:${split}`;
+  await cacheHydrate(key);
   const cached = cacheGet<{
     roster: LineupPlayer[];
     stints: LiveStint[];

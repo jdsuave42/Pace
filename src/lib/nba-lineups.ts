@@ -4,6 +4,7 @@ import { loadLiveLineupPool, type LiveStint } from "./nba-live";
 import {
   collectParsed,
   engineCoverage,
+  hydrateParsedGames,
   kickPlayWarm,
   luckAdjust,
   orientSegment,
@@ -860,6 +861,7 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
   const selectedIds = [...new Set([...query.players, ...on, ...off].filter((id) => known.has(id)))].slice(0, 5);
   const teamId = NBA_TEAMS.find((team) => team.abbr === query.team)?.id ?? 0;
   const playGames = (pool.games ?? []).filter((game) => game.season >= NBA_PLAYS_FIRST_SEASON);
+  await hydrateParsedGames(playGames.map((game) => game.id));
   kickPlayWarm(`plays:${query.team}:${query.from}:${query.to}:${query.split}`, playGames);
   const parsed = collectParsed(playGames.map((game) => game.id));
   const coverage = engineCoverage(parsed);

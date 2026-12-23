@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { cacheFresh, cacheGet, cachePeek, cacheSet, dedupe, enqueueGoat, pauseBackground, TTL, type GoatPriority } from "./cache";
+import { cacheFresh, cacheGet, cacheHydrate, cachePeek, cacheSet, dedupe, enqueueGoat, pauseBackground, TTL, type GoatPriority } from "./cache";
 import { nbaLatestSeason, type SeasonSplit } from "./season";
 
 const goatPriorityStore = new AsyncLocalStorage<GoatPriority>();
@@ -228,6 +228,7 @@ async function fetchGoatPath<T>(path: string, ttlMs: number): Promise<T | null> 
 export async function goatGet<T>(path: string, ttlMs = TTL.averages, fresh = false): Promise<T | null> {
   if (!goatEnabled()) return null;
   const cacheKey = `goat:${path}`;
+  if (!fresh) await cacheHydrate(cacheKey);
   if (!fresh && cacheFresh(cacheKey)) return cacheGet<T>(cacheKey) ?? null;
   const stale = fresh ? undefined : cachePeek<T>(cacheKey);
   if (stale !== undefined) {
