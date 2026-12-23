@@ -27,7 +27,8 @@ test("games and players outside the 30 NBA clubs are dropped", () => {
       { name: "Nikola Jokic", team: "DEN" },
       { name: "Exhibition Guard", team: "BAR" },
       { name: "Player 9", team: "DEN" },
+      { name: "Past Season Wing", team: "—" },
     ]).map((player) => player.name),
-    ["Nikola Jokic"],
+    ["Nikola Jokic", "Past Season Wing"],
   );
 });

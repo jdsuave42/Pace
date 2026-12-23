@@ -47,7 +47,8 @@ export function onSeasonRoster(player: { team?: string; name?: string }, abbr: s
 }
 
 export function namedPlayers<T extends { name?: string; team?: string | null }>(players: T[]): T[] {
-  return players.filter((player) => hasRealPlayerName(player.name) && isNbaDeskPlayer(player));
+  // A dash means the club is unknown (past seasons often carry none). Only a named non-NBA club is dropped.
+  return players.filter((player) => hasRealPlayerName(player.name) && (isNbaDeskPlayer(player) || player.team === "—"));
 }
 
 export function rememberRecentTeam(

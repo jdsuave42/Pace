@@ -474,7 +474,9 @@ async function buildCoreDesk(season: number, split: SeasonSplit, rows: SeasonAve
     if (!mapped) continue;
     applyIdentity(mapped, directory, recent, currentSeason);
     if (!hasRealPlayerName(mapped.name)) continue;
-    if (!isNbaTeamAbbr(mapped.team)) continue;
+    // Past-season rows often carry no club. Keep them with a dash rather than dropping the whole season;
+    // only a club that is named and is not an NBA club rules a row out.
+    if (!isNbaTeamAbbr(mapped.team) && (currentSeason || mapped.team !== "—")) continue;
     raw.push(mapped);
   }
   if (!raw.length) return null;
