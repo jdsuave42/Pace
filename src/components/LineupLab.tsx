@@ -24,6 +24,8 @@ export default function LineupLab() {
   const [data, setData] = useState<LineupPayload | null>(null);
   const [tab, setTab] = useState<Tab>("Overview");
   const [drawer, setDrawer] = useState(false);
+  const [seasonsOpen, setSeasonsOpen] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [sides, setSides] = useState<Record<string, LineupSide>>({});
   const [minDraft, setMinDraft] = useState(search.get("minmin") ?? "0");
@@ -46,6 +48,15 @@ export default function LineupLab() {
   useEffect(() => {
     document.title = "NBA Lineup Data · Pace & Pitch";
   }, []);
+
+  useEffect(() => {
+    const legacy = search.get("wowy");
+    if (!legacy || search.get("on-off")) return;
+    const params = new URLSearchParams(search.toString());
+    params.delete("wowy");
+    params.set("on-off", legacy);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }, [pathname, router, search]);
 
   useEffect(() => {
     const ids = [...new Set([...playersParam, ...on, ...off])].slice(0, 5);
@@ -96,9 +107,11 @@ export default function LineupLab() {
     params.set("to", next.to || nbaSeasonLabel(Math.max(from, to)));
     params.set("split", next.split || split);
     for (const [key, value] of Object.entries(next)) {
+      const param = key === "wowy" ? "on-off" : key;
       const blank = !value || (key === "min" && value === "0");
-      if (blank) params.delete(key);
-      else params.set(key, value);
+      if (key === "wowy") params.delete("wowy");
+      if (blank) params.delete(param);
+      else params.set(param, value);
     }
     params.set("team", next.team || team);
     params.set("from", next.from || nbaSeasonLabel(Math.min(from, to)));
@@ -152,20 +165,32 @@ export default function LineupLab() {
           <button type="button" className="chip" onClick={() => write({ from: nbaSeasonLabel(NBA_DESK_SEASON - 2), to: nbaSeasonLabel(NBA_DESK_SEASON) })}>Last 3</button>
           <button type="button" className="chip" onClick={() => write({ from: nbaSeasonLabel(2020), to: nbaSeasonLabel(NBA_DESK_SEASON) })}>Since 2020</button>
         </div>
-        <label className="season-select">
-          <span>From</span>
-          <select aria-label="From season" value={Math.min(from, to)} onChange={(event) => write({ from: nbaSeasonLabel(Number(event.target.value)) })}>
-            {seasons.map((season) => <option key={season} value={season}>{nbaSeasonLabel(season)}</option>)}
-          </select>
-        </label>
-        <label className="season-select">
-          <span>To</span>
-          <select aria-label="To season" value={Math.max(from, to)} onChange={(event) => write({ to: nbaSeasonLabel(Number(event.target.value)) })}>
-            {seasons.map((season) => <option key={season} value={season}>{nbaSeasonLabel(season)}</option>)}
-          </select>
-        </label>
+        <button type="button" className="btn" aria-expanded={seasonsOpen} onClick={() => setSeasonsOpen((open) => !open)}>
+          {seasonsOpen ? "Hide seasons" : "Custom seasons"}
+        </button>
+        {seasonsOpen && (
+          <>
+            <label className="season-select">
+              <span>From</span>
+              <select aria-label="From season" value={Math.min(from, to)} onChange={(event) => write({ from: nbaSeasonLabel(Number(event.target.value)) })}>
+                {seasons.map((season) => <option key={season} value={season}>{nbaSeasonLabel(season)}</option>)}
+              </select>
+            </label>
+            <label className="season-select">
+              <span>To</span>
+              <select aria-label="To season" value={Math.max(from, to)} onChange={(event) => write({ to: nbaSeasonLabel(Number(event.target.value)) })}>
+                {seasons.map((season) => <option key={season} value={season}>{nbaSeasonLabel(season)}</option>)}
+              </select>
+            </label>
+          </>
+        )}
       </section>
 
+      <div className="lineup-secondary">
+      <button type="button" className="btn lineup-drawer-toggle" aria-expanded={builderOpen} onClick={() => setBuilderOpen((open) => !open)}>
+        {builderOpen ? "Hide lineup combination" : "Lineup combination"}
+      </button>
+      {builderOpen && (
       <section className="card lineup-builder" aria-label="Lineup combination builder">
         <div className="lineup-builder-head">
           <h2>Lineup combination</h2>
@@ -227,6 +252,7 @@ export default function LineupLab() {
           </div>
         )}
       </section>
+      )}
 
       <button type="button" className="btn lineup-drawer-toggle" aria-expanded={drawer} onClick={() => setDrawer((open) => !open)}>
         {drawer ? "Hide situational filters" : "Situational filters"}
@@ -285,6 +311,7 @@ export default function LineupLab() {
           </label>
         </section>
       )}
+      </div>
 
       {!data && <p className="muted">Reading the lineup book…</p>}
 
@@ -296,7 +323,7 @@ export default function LineupLab() {
       )}
 
       {data && !data.empty && (
-        <>
+        <div className="lineup-results">
           <section className="card lineup-takeaway">
             <p className="kicker">{data.teamName} · {data.split === "ps" ? "Postseason" : "Regular season"}</p>
             <h2>What this group did</h2>
@@ -376,11 +403,11 @@ export default function LineupLab() {
             </div>
           )}
           <section className="card">
-            <h2><MetricTooltip id="wowy" label="On/Offs" /></h2>
+            <h2><MetricTooltip id="on-off" label="On/Offs" /></h2>
             <p className="muted">Pick one player and compare the club’s net, offense, and defense rating with that player on the floor and off it.</p>
             <label className="season-select">
               <span>Player</span>
-              <select aria-label="On/Offs player" value={data.wowy?.id ?? ""} onChange={(event) => write({ wowy: event.target.value })}>
+              <select aria-label="On/Offs player" value={data.wowy?.id ?? ""} onChange={(event) => write({ "on-off": event.target.value })}>
                 <option value="">Choose a player</option>
                 {data.roster.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
               </select>
@@ -501,10 +528,10 @@ export default function LineupLab() {
                 <thead>
                   <tr>
                     <th className="left">Lineup</th>
-                    <th><MetricTooltip id="lineupMin" label="MIN" /></th>
-                    <th><MetricTooltip id="lineupNet" label="NET RTG" /></th>
-                    <th><MetricTooltip id="lineupOff" label="OFF RTG" /></th>
-                    <th><MetricTooltip id="lineupDef" label="DEF RTG" /></th>
+                    <th><MetricTooltip id="lineupPoss" label="POSS" /></th>
+                    <th><MetricTooltip id="lineupNet" label="NET" /></th>
+                    <th><MetricTooltip id="lineupOff" label="ORTG" /></th>
+                    <th><MetricTooltip id="lineupDef" label="DRTG" /></th>
                     <th><MetricTooltip id="lineupSample" label="Sample" /></th>
                   </tr>
                 </thead>
@@ -515,7 +542,7 @@ export default function LineupLab() {
                   {data.topLineups.map((row) => (
                     <tr key={row.names.join("-")}>
                       <td className="left">{row.names.join(" · ")}</td>
-                      <td className="stat">{row.rates.min.toFixed(1)}</td>
+                      <td className="stat">{row.rates.poss.toFixed(0)}</td>
                       <td className="stat">{signed(row.rates.net)}</td>
                       <td className="stat">{row.rates.off.toFixed(1)}</td>
                       <td className="stat">{row.rates.def.toFixed(1)}</td>
@@ -527,7 +554,7 @@ export default function LineupLab() {
             </div>
           </section>
           <p className="muted">{data.note}</p>
-        </>
+        </div>
       )}
     </main>
   );

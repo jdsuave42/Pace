@@ -5,9 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useSport } from "./AppShell";
 import { MetricSortLabel } from "@/components/MetricTooltip";
 import MetricTooltip from "@/components/MetricTooltip";
-import { mlbIsLocked } from "@/lib/launch";
 import { showMetric, leagueSpan } from "@/lib/display";
-import { initials } from "@/lib/format";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import Monogram from "@/components/Monogram";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
 import LastUpdated from "@/components/LastUpdated";
 import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
@@ -98,14 +98,6 @@ export default function StatsBoard() {
       </div>
       {data && <p className="muted">{data.note}</p>}
       {error && <p className="muted">{error}</p>}
-      {mlbIsLocked() && sport === "nba" && (
-        <aside className="card mlb-lock mlb-lock-home">
-          <p className="kicker">Ballpark desk</p>
-          <h2>MLB · Coming Soon</h2>
-          <p>The baseball desk is locked for launch. This board stays on the NBA Dashboard.</p>
-          <Link className="btn" href="/mlb">Why MLB is locked</Link>
-        </aside>
-      )}
       <div className="toolbar">
         {sport === "nba" && <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />}
         {sport === "mlb" && (
@@ -163,12 +155,12 @@ export default function StatsBoard() {
                     {sport === "nba" ? (
                       <MetricSortLabel id={m.key}>
                         <button type="button" onClick={() => onHeader(m.key)}>
-                          {m.label}{sortKey === m.key ? (sortDir === "desc" ? " ↓" : " ↑") : ""}
+                          {m.label}{sortKey === m.key ? (sortDir === "desc" ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />) : null}
                         </button>
                       </MetricSortLabel>
                     ) : (
                       <button type="button" onClick={() => onHeader(m.key)}>
-                        {m.label}{sortKey === m.key ? (sortDir === "desc" ? " ↓" : " ↑") : ""}
+                        {m.label}{sortKey === m.key ? (sortDir === "desc" ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />) : null}
                       </button>
                     )}
                   </th>
@@ -193,7 +185,7 @@ function PlayerLine({ player, metrics, sport, season }: { player: PlayerRow; met
     <tr>
       <td className="left">
         <Link href={href} className="who">
-          <span className="mono">{initials(player.name)}</span>
+          <Monogram name={player.name} team={player.team} />
           <span>{player.name}</span>
         </Link>
       </td>

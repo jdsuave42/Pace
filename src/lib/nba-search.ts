@@ -1,14 +1,16 @@
 import { PLAIN_LABELS } from "./labels";
 import { displayInput, type QueryOp, type QueryRule, type QueryState } from "./query";
-import { NBA_DESK_SEASON, nbaSeasonLabel, type SeasonSplit } from "./season";
+import { NBA_DESK_SEASON, nbaQueryFloors, nbaSeasonLabel, type SeasonSplit } from "./season";
 import { compactSearchText, normalizeSearchText, playerMatchesQuery } from "./player-search";
 import type { MetricDef, PlayerRow } from "./types";
+
+const NBA_QUERY_FLOORS = nbaQueryFloors(NBA_DESK_SEASON);
 
 export const NBA_QUERY_DEFAULT: QueryState = {
   team: "ALL",
   pos: "ALL",
-  minGames: "40",
-  minFloor: "24",
+  minGames: NBA_QUERY_FLOORS.minGames,
+  minFloor: NBA_QUERY_FLOORS.minFloor,
   sort: "pts36",
   dir: "desc",
   limit: "25",

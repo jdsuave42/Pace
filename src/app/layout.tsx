@@ -8,8 +8,10 @@ const sans = Figtree({ subsets: ["latin"], variable: "--font-sans" });
 const serif = Newsreader({ subsets: ["latin"], variable: "--font-serif" });
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-mono" });
 
+const THEME_BOOT = `(function(){try{var saved=localStorage.getItem("pp-theme");var theme=saved==="light"||saved==="dark"?saved:(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme;}catch(e){}})();`;
+
 export const metadata: Metadata = {
-  title: `${BRAND.name} · NBA and MLB almanac`,
+  title: `${BRAND.name} · NBA analytics desk`,
   description: BRAND.tagline,
   icons: {
     icon: "/images/pace-and-pitch-emblem.png",
@@ -19,8 +21,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         <meta property="og:title" content="Pace & Pitch" />
         <meta property="og:image" content="/og.jpg" />
         <meta property="og:image:type" content="image/jpeg" />

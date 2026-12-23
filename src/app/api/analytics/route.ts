@@ -36,6 +36,12 @@ export async function GET(request: Request) {
     split: splitParam ? parseSplit(splitParam) : undefined,
     playerId,
   });
+  if (playerId && !payload.players.some((player) => player.id === playerId)) {
+    return Response.json(
+      { error: "Unknown player", players: [] },
+      { status: 404, headers: { "cache-control": "no-store" } },
+    );
+  }
   return Response.json(payload, {
     headers: { "cache-control": "private, max-age=30" },
   });

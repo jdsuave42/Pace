@@ -7,7 +7,8 @@ import ProfileFilters, { EmptySplit } from "@/components/ProfileFilters";
 import { NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaSeasonYears } from "@/lib/season";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { showMetric } from "@/lib/display";
-import { initials } from "@/lib/format";
+import { GitCompare, Share2 } from "lucide-react";
+import Monogram from "@/components/Monogram";
 import { percentileOrdinal, percentileTier } from "@/lib/percentile";
 import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
 import type { SeasonSplit } from "@/lib/season";
@@ -78,53 +79,49 @@ export default function NbaScoutCard({
 
   return (
     <main className="scout">
-      <section className="scout-head card">
+      <section className="scout-head card scout-sticky">
         <div className="scout-id">
-          <div className="mono scout-badge" aria-hidden="true">{initials(player.name)}</div>
+          <Monogram name={player.name} team={player.team} size="lg" />
           <div>
             <p className="kicker">{player.pos} · {player.team}</p>
             <h1 className="profile-name">{player.name}</h1>
             <p className="muted">
-              {player.teamName}
-              {appeared ? <> · <MetricTooltip id="gp" label="GP" /> {player.values.gp ?? 0} · <MetricTooltip id="min" label="MIN" /> {(player.values.min ?? 0).toFixed(1)}</> : null}
+              {appeared ? <><MetricTooltip id="gp" label="GP" /> {player.values.gp ?? 0} · <MetricTooltip id="min" label="MIN" /> {(player.values.min ?? 0).toFixed(1)}</> : player.teamName}
               {` · ${data.seasonLabel.replace("Sample ", "")}`}
             </p>
           </div>
         </div>
+        <div className="scout-controls" role="toolbar" aria-label="Profile filters">
+          <ProfileFilters
+            sport="nba"
+            seasons={nbaSeasonYears(NBA_QUERY_FIRST_SEASON, Math.max(nbaLatestSeason(), ...(player.seasons ?? [season])))}
+            season={season}
+            split={split}
+            onSeason={onSeason}
+            onSplit={onSplit}
+          />
+          <span className="sample-note">{live ? data.modeLabel : "Sample"}</span>
+          <LastUpdated at={data.updatedAt} />
+          {appeared && (
+            <div className="desk" role="group" aria-label="Percentile comparison group">
+              <button type="button" className={scope === "league" ? "on" : ""} aria-pressed={scope === "league"} onClick={() => setScope("league")}>League %ile</button>
+              <button type="button" className={scope === "position" ? "on" : ""} aria-pressed={scope === "position"} onClick={() => setScope("position")}>Positional %ile</button>
+            </div>
+          )}
+        </div>
         <div className="scout-actions">
-          <button type="button" className="btn primary" onClick={() => setShare(true)}>Share</button>
-          <Link className="btn" href={`/compare?sport=nba&a=${player.id}`}>Compare</Link>
+          <button type="button" className="btn primary" onClick={() => setShare(true)}><Share2 size={15} aria-hidden="true" /> Share</button>
+          <Link className="btn" href={`/compare?sport=nba&a=${player.id}`}><GitCompare size={15} aria-hidden="true" /> Compare</Link>
         </div>
       </section>
-
-      <div className="scout-controls" role="toolbar" aria-label="Profile filters">
-        <ProfileFilters
-          sport="nba"
-          seasons={nbaSeasonYears(NBA_QUERY_FIRST_SEASON, Math.max(nbaLatestSeason(), ...(player.seasons ?? [season])))}
-          season={season}
-          split={split}
-          onSeason={onSeason}
-          onSplit={onSplit}
-        />
-        <span className="sample-note">{live ? data.modeLabel : "Sample data"}</span>
-        <LastUpdated at={data.updatedAt} />
-        {appeared && (
-          <div className="desk" role="group" aria-label="Percentile comparison group">
-            <button type="button" className={scope === "league" ? "on" : ""} aria-pressed={scope === "league"} onClick={() => setScope("league")}>League %ile</button>
-            <button type="button" className={scope === "position" ? "on" : ""} aria-pressed={scope === "position"} onClick={() => setScope("position")}>Positional %ile</button>
-          </div>
-        )}
-        <Link className="scout-pill scout-help" href="/glossary" aria-label="Open the NBA glossary">?</Link>
-      </div>
       {!appeared ? (
         <EmptySplit name={player.name} season={season} split={split} sport="nba" />
       ) : (
         <>
       <section className="card scout-panel">
-        <h2>Scouting read</h2>
-        <p>{player.name} is shooting {showMetric(metric("ts"), player.values.ts ?? 0)} with {showMetric(metric("pts36"), player.values.pts36 ?? 0)} points per 36 minutes and {showMetric(metric("ast36"), player.values.ast36 ?? 0)} assists per 36. The bars below are league or position percentiles for this split.</p>
+        <p className="scout-takeaway">{player.name} is at {showMetric(metric("ts"), player.values.ts ?? 0)} TS% and {showMetric(metric("pts36"), player.values.pts36 ?? 0)} PTS/36, with {showMetric(metric("ast36"), player.values.ast36 ?? 0)} AST/36.</p>
         <PercentileLegend />
-        <div className="scout-row two">
+        <div className="scout-row two scout-signature">
           <PercentGroup title="Scoring" keys={["ts", "pts36", "efg", "ftr"]} metric={metric} player={player} scope={scope} />
           <PercentGroup title="Playmaking" keys={["ast36", "astTo", "tovPct", "tovEcon"]} metric={metric} player={player} scope={scope} />
           <PercentGroup title="Rebounding" keys={["reb36", "drbPct", "orebPct"]} metric={metric} player={player} scope={scope} />
@@ -148,7 +145,7 @@ export default function NbaScoutCard({
           <PanelHead title="Shot profile" />
           <p><MetricTooltip id="tpar" label="Three-point rate" /> {showMetric(metric("tpar"), player.values.tpar ?? 0)}. <MetricTooltip id="rimDiff" label="Rim difference" /> {showMetric(metric("rimDiff"), player.values.rimDiff)}. Rim difference appears only when BALLDONTLIE GOAT returns shot-defense figures.</p>
           <PanelHead title="On/off" />
-          <p><MetricTooltip id="onOff" label="On/off" /> Open <Link href={`/nba/lineups?team=${player.team}&wowy=${player.id}`}>NBA Lineup Data</Link> for On/Offs built from BALLDONTLIE GOAT lineup rows. A dash on this card means a tracking or advanced figure was not returned.</p>
+          <p><MetricTooltip id="onOff" label="On/off" /> Open <Link href={`/nba/lineups?team=${player.team}&on-off=${player.id}`}>NBA Lineup Data</Link> for On/Offs built from BALLDONTLIE GOAT lineup rows. A dash on this card means a tracking or advanced figure was not returned.</p>
         </section>
       <p className="muted scout-scope">
         {scope === "league"
@@ -218,11 +215,12 @@ export default function NbaScoutCard({
       {share && (
         <div className="modalback" onClick={() => setShare(false)}>
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={(event) => event.stopPropagation()}>
-            <div className="share">
+            <div className="share share-card">
               <img className="share-emblem" src="/images/pace-and-pitch-emblem.png" alt="" width={72} height={72} />
-              <div className="kicker">Hardwood desk</div>
+              <Monogram name={player.name} team={player.team} size="lg" />
+              <div className="kicker">Pace & Pitch</div>
               <h2 id="share-title">{player.name}</h2>
-              <div className="muted">{player.team} · {player.pos} · {data.seasonLabel}</div>
+              <div className="muted">{player.pos} · {player.team} · {data.seasonLabel}</div>
               {!appeared ? (
                 <p>No {split === "ps" ? "postseason" : "regular-season"} line for this season.</p>
               ) : (

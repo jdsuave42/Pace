@@ -15,7 +15,7 @@ export default function PrivacyPage() {
       </p>
       <h2>What the website stores on your device</h2>
       <p>
-        The website does not set cookies and does not use advertising or analytics trackers. It stores one preference in your browser’s local storage: whether you last chose the NBA or MLB view. That value stays on your device until you clear site data. It is not sent to {BRAND.name} as a profile.
+        The website does not set cookies and does not use advertising or analytics trackers. It stores two preferences in your browser’s local storage: whether you last chose the NBA or MLB view, and whether you last chose the light or dark theme. Those values stay on your device until you clear site data. They are not sent to {BRAND.name} as a profile.
       </p>
       <h2>Server and hosting logs</h2>
       <p>

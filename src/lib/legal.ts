@@ -1,7 +1,7 @@
 /** Fill these before launch. They appear on the legal pages. */
 export const LEGAL = {
-  owner: "[OWNER_OR_LLC_NAME]",
-  email: "[CONTACT_EMAIL]",
+  owner: "JD Suarez",
+  email: "42jdsuarez24@gmail.com",
   state: "[GOVERNING_STATE]",
-  effectiveDate: "[EFFECTIVE_DATE]",
+  effectiveDate: "December 23, 2026",
 } as const;

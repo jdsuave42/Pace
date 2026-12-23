@@ -8,6 +8,9 @@ import type { AnalyticsPayload, NbaGame, PlayerRow } from "@/lib/types";
 import MetricTooltip from "@/components/MetricTooltip";
 import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
 import LastUpdated from "@/components/LastUpdated";
+import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
+import Monogram from "@/components/Monogram";
+import { gameScoreLabel } from "@/lib/format";
 
 function shift(date: string, days: number): string {
   const d = new Date(`${date}T12:00:00Z`);
@@ -25,6 +28,7 @@ export default function ScoresPage() {
 
 function Matchups() {
   const search = useSearchParams();
+  const { season, seasons, setSeason, seasonQuery } = useNbaSeason();
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [games, setGames] = useState<NbaGame[]>([]);
   const [note, setNote] = useState("");
@@ -47,15 +51,19 @@ function Matchups() {
   }, [date]);
 
   useEffect(() => {
-    fetch("/api/power").then((r) => r.json()).then((payload: { teams: TeamPower[] }) => setTeams(payload.teams));
-    fetch("/api/analytics?sport=nba").then((r) => r.json()).then((payload: AnalyticsPayload) => setPlayers(payload.players));
-  }, []);
+    fetch(`/api/power?${seasonQuery}`).then((r) => r.json()).then((payload: { teams: TeamPower[] }) => setTeams(payload.teams ?? []));
+    fetch(`/api/analytics?sport=nba&${seasonQuery}`).then((r) => r.json()).then((payload: AnalyticsPayload) => setPlayers(payload.players ?? []));
+  }, [seasonQuery]);
 
   const game = games.find((row) => row.id === selected) ?? games[0];
   const away = teams.find((team) => team.abbr === game?.awayAbbr);
   const home = teams.find((team) => team.abbr === game?.homeAbbr);
-  const awayKeys = useMemo(() => players.filter((player) => player.team === game?.awayAbbr).slice(0, 2), [players, game]);
-  const homeKeys = useMemo(() => players.filter((player) => player.team === game?.homeAbbr).slice(0, 2), [players, game]);
+  const rotation = (abbr?: string) => players
+    .filter((player) => player.team === abbr)
+    .sort((a, b) => (b.values.min ?? 0) - (a.values.min ?? 0))
+    .slice(0, 5);
+  const awayKeys = useMemo(() => rotation(game?.awayAbbr), [players, game]);
+  const homeKeys = useMemo(() => rotation(game?.homeAbbr), [players, game]);
 
   return (
     <main>
@@ -71,6 +79,7 @@ function Matchups() {
         </div>
       </div>
       <div className="toolbar">
+        <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />
         <button type="button" className="btn" onClick={() => setDate((d) => shift(d, -1))}>Previous night</button>
         <input
           type="date"
@@ -88,8 +97,8 @@ function Matchups() {
         {games.map((row) => (
           <button type="button" className={`card game ${game?.id === row.id ? "on" : ""}`} key={row.id} onClick={() => setSelected(row.id)}>
             <div className="muted">{row.status}{row.time ? ` · ${row.time}` : ""}</div>
-            <div className="row"><span>{row.awayAbbr} · {row.awayName}</span><strong className="score">{row.awayScore}</strong></div>
-            <div className="row"><span>{row.homeAbbr} · {row.homeName}</span><strong className="score">{row.homeScore}</strong></div>
+            <div className="row"><span><Monogram name={row.awayAbbr} team={row.awayAbbr} /> {row.awayAbbr} · {row.awayName}</span><strong className="score">{gameScoreLabel(row.status, row.awayScore)}</strong></div>
+            <div className="row"><span><Monogram name={row.homeAbbr} team={row.homeAbbr} /> {row.homeAbbr} · {row.homeName}</span><strong className="score">{gameScoreLabel(row.status, row.homeScore)}</strong></div>
           </button>
         ))}
       </div>
@@ -103,10 +112,10 @@ function Matchups() {
               <thead><tr><th className="left">Figure</th><th>{away.abbr}</th><th>{home.abbr}</th></tr></thead>
               <tbody>
                 {([
-                  ["Net Rating", "net"],
-                  ["Offense Rating", "off"],
-                  ["Defense Rating", "def"],
-                  ["Pace", "pace"],
+                  ["NET", "net"],
+                  ["ORTG", "off"],
+                  ["DRTG", "def"],
+                  ["PACE", "pace"],
                   ["eFG%", "efg"],
                   ["TOV%", "tov"],
                   ["OREB%", "oreb"],
@@ -140,8 +149,9 @@ function PlayerRates({ title, players }: { title: string; players: PlayerRow[] }
       <h3>{title} rate matchup</h3>
       {players.map((player) => (
         <p key={player.id}>
+          <Monogram name={player.name} team={player.team} />
           <Link href={`/player/nba/${player.id}`}>{player.name}</Link>
-          {" · "}<MetricTooltip id="ts" label="Shooting efficiency" /> {((player.values.ts ?? 0) * 100).toFixed(1)}% · <MetricTooltip id="pts36" label="Scoring per 36" /> {(player.values.pts36 ?? 0).toFixed(1)}
+          {" · "}<MetricTooltip id="ts" label="TS%" /> {((player.values.ts ?? 0) * 100).toFixed(1)}% · <MetricTooltip id="pts36" label="PTS/36" /> {(player.values.pts36 ?? 0).toFixed(1)} · <MetricTooltip id="min" label="MIN" /> {(player.values.min ?? 0).toFixed(1)}
         </p>
       ))}
     </div>

@@ -3,26 +3,46 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  BookOpen,
+  CalendarDays,
+  ChartScatter,
+  GitCompare,
+  LayoutDashboard,
+  Menu,
+  Moon,
+  Newspaper,
+  Search,
+  Sun,
+  Trophy,
+  Users,
+  X,
+} from "lucide-react";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { mlbIsLocked } from "@/lib/launch";
 import { suggestPlayers } from "@/lib/player-search";
 import { namedPlayers } from "@/lib/nba-roster";
+import { normalizeSearchText } from "@/lib/player-search";
+import Monogram from "@/components/Monogram";
 import type { AnalyticsPayload, PlayerRow, Sport } from "@/lib/types";
+import type { TeamPower } from "@/lib/nba-power";
 
 const LINKS = [
-  { href: "/", label: "Today" },
-  { href: "/nba", label: "NBA Dashboard" },
-  { href: "/players", label: "Players" },
-  { href: "/teams", label: "Teams" },
-  { href: "/nba/lineups", label: "Lineups" },
-  { href: "/scores", label: "Games" },
-  { href: "/nba/query", label: "Query Lab" },
-  { href: "/learn", label: "Learn" },
+  { href: "/", label: "Today", icon: Newspaper },
+  { href: "/nba", label: "NBA Dashboard", icon: LayoutDashboard },
+  { href: "/teams", label: "Teams", icon: Trophy },
+  { href: "/nba/lineups", label: "Lineup Data", icon: Users },
+  { href: "/nba/query", label: "Query Lab", icon: ChartScatter },
+  { href: "/compare", label: "Compare", icon: GitCompare },
+  { href: "/chart-lab", label: "Chart Lab", icon: ChartScatter },
+  { href: "/scores", label: "Games", icon: CalendarDays },
+  { href: "/glossary", label: "Glossary", icon: BookOpen },
 ];
 
 function navActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
-  if (href === "/nba") return pathname === "/nba";
+  if (href === "/nba") return pathname === "/nba" || pathname === "/players";
+  if (href === "/teams") return pathname === "/teams" || pathname.startsWith("/teams/");
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -49,6 +69,12 @@ export function useSport(): [Sport, (s: Sport) => void] {
   return [sport, setSport];
 }
 
+function readTheme(): "light" | "dark" {
+  const saved = window.localStorage.getItem("pp-theme");
+  if (saved === "light" || saved === "dark") return saved;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -56,10 +82,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const onQuery = pathname === "/nba/query" || pathname === "/mlb/query";
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [pool, setPool] = useState<PlayerRow[]>([]);
+  const [teams, setTeams] = useState<TeamPower[]>([]);
   const [liveNote, setLiveNote] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const next = readTheme();
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    document.documentElement.style.colorScheme = next;
+  }, []);
+
+  useEffect(() => {
+    setMenu(false);
+    setOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -75,7 +116,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         searchRef.current?.focus();
         setOpen(true);
       }
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setOpen(false);
+        setMenu(false);
+      }
     };
     const onPointer = (e: MouseEvent) => {
       if (!searchWrapRef.current?.contains(e.target as Node)) setOpen(false);
@@ -96,8 +140,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const load = async () => {
       if (sport === "nba") {
-        const data = (await fetch("/api/analytics?sport=nba").then((r) => r.json())) as AnalyticsPayload;
-        setPool(namedPlayers(data.players));
+        const [data, power] = await Promise.all([
+          fetch("/api/analytics?sport=nba").then((r) => r.json()) as Promise<AnalyticsPayload>,
+          fetch("/api/power").then((r) => r.json()) as Promise<{ teams: TeamPower[] }>,
+        ]);
+        setPool(namedPlayers(data.players ?? []));
+        setTeams(power.teams ?? []);
         return;
       }
       const [hitters, pitchers] = await Promise.all([
@@ -105,8 +153,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         fetch("/api/analytics?sport=mlb&role=pitchers").then((r) => r.json()) as Promise<AnalyticsPayload>,
       ]);
       setPool([...hitters.players, ...pitchers.players]);
+      setTeams([]);
     };
-    load().catch(() => setPool([]));
+    load().catch(() => {
+      setPool([]);
+      setTeams([]);
+    });
   }, [sport]);
 
   useEffect(() => {
@@ -143,6 +195,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return suggestPlayers(pool, needle, 8);
   }, [pool, q]);
 
+  const teamHits = useMemo(() => {
+    const needle = normalizeSearchText(q);
+    if (!needle || sport !== "nba") return [];
+    return teams.filter((team) => normalizeSearchText(`${team.abbr} ${team.name}`).includes(needle)).slice(0, 4);
+  }, [teams, q, sport]);
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    window.localStorage.setItem("pp-theme", next);
+    document.documentElement.dataset.theme = next;
+    document.documentElement.style.colorScheme = next;
+  }
+
+  function goSearch() {
+    const needle = q.trim();
+    if (!needle) return;
+    if (hits.length === 1 && teamHits.length === 0) {
+      router.push(`/player/${sport}/${hits[0].id}`);
+    } else if (teamHits.length === 1 && hits.length === 0) {
+      router.push(`/teams/${teamHits[0].abbr}`);
+    } else {
+      router.push(`/?q=${encodeURIComponent(needle)}`);
+    }
+    setOpen(false);
+    setQ("");
+  }
+
   return (
     <div className="shell" data-sport={sport}>
       <a className="skip" href="#content">Skip to content</a>
@@ -152,7 +232,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <img src="/images/pace-and-pitch-emblem.png" alt="" width={54} height={54} />
             <span className="wordmark">
               <strong>PACE & PITCH</strong>
-              <em>NBA and MLB almanac</em>
+              <em>NBA analytics desk</em>
             </span>
           </Link>
           <div className="desk" role="group" aria-label="Sport desk">
@@ -162,7 +242,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             }}>NBA</button>
             <button
               type="button"
-              className={sport === "mlb" || pathname === "/mlb" ? "on" : ""}
+              className={`soon ${sport === "mlb" || pathname === "/mlb" ? "on" : ""}`}
               aria-pressed={sport === "mlb" || pathname === "/mlb"}
               onClick={() => {
                 if (mlbIsLocked()) {
@@ -175,6 +255,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             >{mlbIsLocked() ? "MLB · Soon" : "MLB"}</button>
           </div>
           <div className="searchwrap" ref={searchWrapRef}>
+            <Search className="search-icon" size={16} aria-hidden="true" />
             <input
               ref={searchRef}
               value={q}
@@ -183,12 +264,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 setOpen(true);
               }}
               onFocus={() => setOpen(true)}
-              placeholder="Search players"
-              aria-label="Search players by name or club"
-              aria-expanded={open && hits.length > 0}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  goSearch();
+                }
+              }}
+              placeholder="Search or ask"
+              aria-label="Search players, teams, or ask a natural-language question"
+              aria-expanded={open}
               aria-controls="player-search-results"
             />
-            {open && hits.length > 0 && (
+            <kbd className="search-kbd">⌘K</kbd>
+            {open && (hits.length > 0 || teamHits.length > 0 || q.trim()) && (
               <div className="searchresults" id="player-search-results" role="listbox">
                 {hits.map((p) => (
                   <button
@@ -201,20 +289,64 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       router.push(`/player/${sport}/${p.id}`);
                     }}
                   >
-                    {p.name} · {p.team} · {p.pos}
+                    <Monogram name={p.name} team={p.team} />
+                    <span>{p.name} · {p.team} · {p.pos}</span>
                   </button>
                 ))}
+                {teamHits.map((team) => (
+                  <button
+                    key={team.abbr}
+                    type="button"
+                    role="option"
+                    onClick={() => {
+                      setOpen(false);
+                      setQ("");
+                      router.push(`/teams/${team.abbr}`);
+                    }}
+                  >
+                    <Monogram name={team.abbr} team={team.abbr} />
+                    <span>{team.abbr} · {team.name}</span>
+                  </button>
+                ))}
+                {q.trim() && (
+                  <button type="button" className="search-ask" onClick={goSearch}>
+                    Ask “{q.trim()}”
+                  </button>
+                )}
               </div>
             )}
           </div>
+          <button type="button" className="icon-btn theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          <button type="button" className="icon-btn menu-toggle" onClick={() => setMenu((value) => !value)} aria-expanded={menu} aria-controls="mobile-nav" aria-label={menu ? "Close menu" : "Open menu"}>
+            {menu ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
         <nav className="mast-nav" aria-label="Primary">
-          {LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className={navActive(pathname, link.href) ? "active" : ""}>
-              {link.label}
-            </Link>
-          ))}
+          {LINKS.map((link) => {
+            const Icon = link.icon;
+            return (
+              <Link key={link.href} href={link.href} className={navActive(pathname, link.href) ? "active" : ""}>
+                <Icon size={14} aria-hidden="true" />
+                {link.label}
+              </Link>
+            );
+          })}
         </nav>
+        {menu && (
+          <nav className="mobile-drawer" id="mobile-nav" aria-label="Mobile">
+            {LINKS.map((link) => {
+              const Icon = link.icon;
+              return (
+                <Link key={link.href} href={link.href} className={navActive(pathname, link.href) ? "active" : ""}>
+                  <Icon size={16} aria-hidden="true" />
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
       </header>
       {liveNote ? <p className="livenote" role="status">{liveNote}</p> : null}
       <div id="content">{children}</div>
@@ -230,11 +362,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/nba">NBA Dashboard</Link>
             <Link href="/teams">Teams</Link>
             <Link href="/nba/lineups">NBA Lineup Data</Link>
-            <Link href="/scores">Games & Matchups</Link>
             <Link href="/nba/query">NBA Query Lab</Link>
-            <Link href="/learn">Learn</Link>
-            <Link href={mlbIsLocked() ? "/mlb" : "/mlb/query"}>{mlbIsLocked() ? "MLB · Coming Soon" : "MLB Query Lab"}</Link>
+            <Link href="/compare">Compare</Link>
+            <Link href="/chart-lab">Chart Lab</Link>
+            <Link href="/scores">Games</Link>
             <Link href="/glossary">Glossary</Link>
+            <Link href="/learn">Learn</Link>
+            <span className="soon-pill" aria-disabled="true">MLB · Soon</span>
             <Link href="/methodology">Formulas</Link>
             <Link href="/terms">Terms of Service</Link>
             <Link href="/privacy">Privacy Policy</Link>
@@ -242,10 +376,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
           <p>
             {BRAND.name} is an independent sports statistics website and is not affiliated with, endorsed by, or sponsored by the NBA, MLB, NFL, any professional sports league, team, players association, or BALLDONTLIE.
-          </p>
-          <p>
-            MLB counting totals are derived from the Lahman Baseball Database, copyright 1996–2025 SABR, via donation from Sean Lahman, and are used under{" "}
-            <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Rate statistics on this site are calculated from those totals.
           </p>
           <p>
             NBA scores, clubs, and rosters use the BALLDONTLIE API when a key is configured. Player figures fall back to a clearly labeled Sample Analytics Dataset when season averages are not available.

@@ -3,7 +3,7 @@ import TodayHub from "@/components/TodayHub";
 
 export const metadata = {
   title: "Today · Pace & Pitch",
-  description: "A casual NBA hub with the recent slate, standout rates, and team power ratings. The MLB desk is coming soon.",
+  description: "Tonight’s NBA slate, standout rates, and team power ratings from the Pace & Pitch analytics desk.",
 };
 
 export default function HomePage() {

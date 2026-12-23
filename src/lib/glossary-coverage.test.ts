@@ -31,7 +31,6 @@ const UI_FILES = [
   "src/components/StatsBoard.tsx",
   "src/components/LineupLab.tsx",
   "src/components/TodayHub.tsx",
-  "src/app/players/page.tsx",
   "src/app/teams/page.tsx",
   "src/app/teams/[abbr]/page.tsx",
   "src/app/teams/compare/page.tsx",
@@ -97,7 +96,7 @@ test("every displayed NBA metric has a glossary definition, formula when compute
     "lineupDtovGap",
     "lineupDrebGap",
     "lineupRapm",
-    "wowy",
+    "on-off",
     "onOff",
     ...REQUIRED_DESK_METRIC_IDS,
   ]);

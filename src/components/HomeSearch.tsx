@@ -4,7 +4,8 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { showMetric } from "@/lib/display";
 import { PLAIN_LABELS } from "@/lib/labels";
-import { initials } from "@/lib/format";
+import Monogram from "@/components/Monogram";
+import { suggestPlayers } from "@/lib/player-search";
 import { answerNbaSearch, SEARCH_EXAMPLES, type HomeAnswer, type SearchContext, type SearchTeam } from "@/lib/nba-search";
 import { namedPlayers } from "@/lib/nba-roster";
 import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
@@ -15,9 +16,11 @@ function previewMetric(metrics: MetricDef[], key: string): MetricDef {
   return metrics.find((metric) => metric.key === key) ?? { key, label: key, digits: 1, kind: "num", higherBetter: true };
 }
 
-export default function HomeSearch({ seasonQuery = "" }: { seasonQuery?: string }) {
-  const [query, setQuery] = useState("");
-  const [submitted, setSubmitted] = useState("");
+const HOME_CHIPS = SEARCH_EXAMPLES.slice(0, 3);
+
+export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { seasonQuery?: string; initialQuery?: string }) {
+  const [query, setQuery] = useState(initialQuery);
+  const [submitted, setSubmitted] = useState(initialQuery.trim());
   const [players, setPlayers] = useState<PlayerRow[]>([]);
   const [metrics, setMetrics] = useState<MetricDef[]>([]);
   const [teams, setTeams] = useState<SearchTeam[]>([]);
@@ -46,8 +49,16 @@ export default function HomeSearch({ seasonQuery = "" }: { seasonQuery?: string 
   }, [seasonQuery]);
 
   const context = useMemo<SearchContext>(() => ({ players, teams, metrics }), [players, teams, metrics]);
+  const suggestions = useMemo(() => suggestPlayers(players, query, 6), [players, query]);
   const answer: HomeAnswer = submitted && ready ? answerNbaSearch(submitted, context) : { kind: "idle" };
   const showReject = answer.kind === "reject" && (asked || submitted.length >= 8);
+
+  useEffect(() => {
+    if (!initialQuery) return;
+    setQuery(initialQuery);
+    setSubmitted(initialQuery.trim());
+    setAsked(true);
+  }, [initialQuery]);
 
   useEffect(() => {
     const next = query.trim();
@@ -67,10 +78,7 @@ export default function HomeSearch({ seasonQuery = "" }: { seasonQuery?: string 
   }
 
   return (
-    <section className="site-search card" aria-label="Pace and Pitch NBA search">
-      <p className="kicker">NBA search</p>
-      <h2>Ask the hardwood desk</h2>
-      <p className="muted">Looks up players, teams, comparisons, rate filters, and lineup pages from the NBA data already on this site.</p>
+    <section className="site-search" aria-label="Pace and Pitch NBA search">
       <form className="site-search-form" onSubmit={onSubmit}>
         <input
           value={query}
@@ -78,13 +86,23 @@ export default function HomeSearch({ seasonQuery = "" }: { seasonQuery?: string 
             setAsked(false);
             setQuery(event.target.value);
           }}
-          placeholder="Try Jokic, compare Wemby and Chet, or best 3PT% guards"
+          placeholder="Ask the desk: Jokic, compare Wemby and Chet, or best 3PT% guards"
           aria-label="Search Pace and Pitch NBA data"
         />
         <button type="submit" className="btn primary">Search</button>
       </form>
+      {query.trim() && suggestions.length > 0 && query.trim().split(/\s+/).length <= 2 && (
+        <div className="searchresults home-suggest" role="listbox" aria-label="Player suggestions">
+          {suggestions.map((player) => (
+            <Link key={player.id} href={`/player/nba/${player.id}`} role="option">
+              <Monogram name={player.name} team={player.team} />
+              {player.name} · {player.team} · {player.pos}
+            </Link>
+          ))}
+        </div>
+      )}
       <div className="query-chips" aria-label="Example NBA searches">
-        {SEARCH_EXAMPLES.map((example) => (
+        {HOME_CHIPS.map((example) => (
           <button key={example} type="button" className="chip" onClick={() => run(example)}>{example}</button>
         ))}
       </div>
@@ -107,7 +125,7 @@ export default function HomeSearch({ seasonQuery = "" }: { seasonQuery?: string 
           <h3>{answer.title}</h3>
           {answer.players.map((player) => (
             <div className="search-hit" key={player.id}>
-              <span className="mono">{initials(player.name)}</span>
+              <Monogram name={player.name} team={player.team} />
               <span>
                 <Link href={`/player/nba/${player.id}`}><strong>{player.name}</strong></Link>
                 <em>{player.team} · {player.pos}</em>
@@ -124,7 +142,7 @@ export default function HomeSearch({ seasonQuery = "" }: { seasonQuery?: string 
           <h3>{answer.title}</h3>
           {answer.teams.map((team) => (
             <div className="search-hit" key={team.abbr}>
-              <span className="mono">{team.ranks.net}</span>
+              <Monogram name={team.abbr} team={team.abbr} />
               <span>
                 <Link href={`/teams/${team.abbr}`}><strong>{team.abbr} · {team.name}</strong></Link>
                 <em>Net Rating rank</em>

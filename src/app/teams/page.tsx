@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { MetricSortLabel } from "@/components/MetricTooltip";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
 import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
 import { nbaSeasonLabel } from "@/lib/season";
@@ -63,7 +64,7 @@ function TeamsBoard() {
               setSortKey(key);
               setDir(key === "def" || key === "tov" ? "asc" : "desc");
             }
-          }}>{label}</button>
+          }}>{label}{sortKey === key ? (dir === "desc" ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />) : null}</button>
         </MetricSortLabel>
       </th>
     );
@@ -96,16 +97,16 @@ function TeamsBoard() {
                 <th>Rank</th>
                 <th className="left">Team</th>
                 {header("wins", "Record")}
-                {header("net", "Net Rating")}
-                {header("off", "Offense Rating")}
-                {header("def", "Defense Rating")}
-                {header("pace", "Pace")}
-                {header("efg", "Shot Making")}
-                {header("tov", "Turnover Rate")}
-                {header("oreb", "Offensive Glass")}
-                {header("ftr", "Free-Throw Rate")}
+                {header("net", "NET")}
+                {header("off", "ORTG")}
+                {header("def", "DRTG")}
+                {header("pace", "PACE")}
+                {header("efg", "eFG%")}
+                {header("tov", "TOV%")}
+                {header("oreb", "OREB%")}
+                {header("ftr", "FTR")}
                 {header("rim", "Rim FG%")}
-                {header("glass", "Defensive Glass")}
+                {header("glass", "DREB%")}
               </tr>
             </thead>
             <tbody>

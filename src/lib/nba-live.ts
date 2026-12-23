@@ -727,17 +727,44 @@ async function seasonIndex(split: SeasonSplit): Promise<Map<string, number[]>> {
   return map;
 }
 
+function cachedDirectoryPerson(playerId: number): ActivePlayer | undefined {
+  const active = cachePeek<Array<[number, ActivePlayer]>>("live:active");
+  const fromActive = active?.find(([id]) => id === playerId)?.[1];
+  if (fromActive) return fromActive;
+  const players = cachePeek<Array<[number, ActivePlayer]>>("live:players");
+  return players?.find(([id]) => id === playerId)?.[1];
+}
+
+function cachedKnownLivePlayer(id: string, playerId: number): boolean {
+  if (cachedDirectoryPerson(playerId)) return true;
+  for (const split of ["rs", "ps"] as const) {
+    const seasons = cachePeek<Array<[string, number[]]>>(`live:seasons:${split}`);
+    if (seasons?.some(([player, years]) => player === id && years.length > 0)) return true;
+  }
+  const latest = nbaLatestSeason();
+  for (let season = 1996; season <= latest; season += 1) {
+    for (const split of ["rs", "ps"] as const) {
+      const desk = cachePeek<AnalyticsPayload>(`desk:${season}:${split}`);
+      if (desk?.players.some((player) => player.id === id)) return true;
+      const board = cachePeek<AnalyticsPayload>(`queryboard:${season}:${split}`);
+      if (board?.players.some((player) => player.id === id)) return true;
+    }
+  }
+  return false;
+}
+
 async function absentLivePlayer(id: string, season: number, split: SeasonSplit): Promise<PlayerRow | null> {
   const playerId = parseLivePlayerId(id);
   if (!playerId) return null;
-  const cachedSeasons = cachePeek<Array<[string, number[]]>>("live:seasons:rs");
+  // Unknown ids must not open a paid player lookup. Only ids already in the cached NBA set can be filled in.
+  if (!cachedKnownLivePlayer(id, playerId)) return null;
+  const cachedSeasons = cachePeek<Array<[string, number[]]>>(`live:seasons:${split}`) ?? cachePeek<Array<[string, number[]]>>("live:seasons:rs");
   const seasons = cachedSeasons ? (new Map(cachedSeasons).get(id) ?? []) : [];
-  const directory = await playerDirectory([playerId]);
-  const person = directory.get(playerId);
+  const person = cachedDirectoryPerson(playerId);
   const name = person ? `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim() : "";
   if (!hasRealPlayerName(name)) return null;
   if (person?.team?.abbreviation && !isNbaTeamAbbr(person.team.abbreviation)) return null;
-  const recent = await recentTeamIndex(season);
+  const recent = new Map(cachePeek<Array<[number, TeamStamp]>>(`live:recent-teams:${season}`) ?? []);
   const stamp = recent.get(playerId);
   const club = resolveCurrentTeam({
     recentTeam: stamp?.team,

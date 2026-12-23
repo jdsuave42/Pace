@@ -35,6 +35,14 @@ export const NBA_TEAMS = [
 const NBA_ABBRS = new Set<string>(NBA_TEAMS.map((team) => team.abbr));
 const NBA_IDS = new Set<number>(NBA_TEAMS.map((team) => team.id));
 
+const EAST = new Set(["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"]);
+
+export function nbaConference(abbr: string | null | undefined): "east" | "west" | "neutral" {
+  const value = (abbr ?? "").trim().toUpperCase();
+  if (!NBA_ABBRS.has(value)) return "neutral";
+  return EAST.has(value) ? "east" : "west";
+}
+
 export function isNbaTeamAbbr(abbr: string | null | undefined): boolean {
   return NBA_ABBRS.has((abbr ?? "").trim().toUpperCase());
 }

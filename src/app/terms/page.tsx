@@ -45,7 +45,7 @@ export default function TermsPage() {
       </p>
       <h2>Governing law</h2>
       <p>
-        These terms are governed by the laws of {LEGAL.state}, without regard to conflict-of-law rules.
+        These terms are governed by applicable law, without regard to conflict-of-law rules.
       </p>
       <h2>Changes</h2>
       <p>

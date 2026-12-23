@@ -21,6 +21,7 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
   const split = parseSplit(search.get("split"));
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [player, setPlayer] = useState<PlayerRow | null>(null);
+  const [missing, setMissing] = useState(false);
   const [share, setShare] = useState(false);
 
   function writeFilters(nextSeason: number, nextSplit: SeasonSplit) {
@@ -34,12 +35,15 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
     const roles = sport === "mlb" ? ["hitters", "pitchers"] : [""];
     setData(null);
     setPlayer(null);
+    setMissing(false);
     (async () => {
       for (const role of roles) {
         const params = new URLSearchParams({ sport, player: id, season: String(season), split });
         if (role) params.set("role", role);
-        const payload = (await fetch(`/api/analytics?${params}`).then((r) => r.json())) as AnalyticsPayload;
-        const found = payload.players.find((p) => p.id === id);
+        const response = await fetch(`/api/analytics?${params}`);
+        if (response.status === 404) continue;
+        const payload = (await response.json()) as AnalyticsPayload;
+        const found = payload.players?.find((p) => p.id === id);
         if (found) {
           const seasons = found.seasons ?? [fallbackSeason];
           if (sport !== "nba" && !seasons.includes(season) && found.appeared === false) {
@@ -51,8 +55,12 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
           return;
         }
       }
+      setMissing(true);
       setPlayer(null);
-    })().catch(() => setPlayer(null));
+    })().catch(() => {
+      setMissing(true);
+      setPlayer(null);
+    });
   }, [sport, id, season, split]);
 
   useEffect(() => {
@@ -70,6 +78,10 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
     const pool = data.rateMetrics ?? data.profileMetrics ?? data.metrics;
     return preferred.map((key) => pool.find((m) => m.key === key)).filter((m): m is MetricDef => Boolean(m));
   }, [data, sport]);
+
+  if (missing) {
+    return <main><p className="muted">No player matches that id.</p></main>;
+  }
 
   if (!player || !data) {
     return <main><p className="muted">Opening the scouting ledger…</p></main>;

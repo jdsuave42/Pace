@@ -13,6 +13,13 @@ export function fmtAvg(value: number | null | undefined): string {
   return value.toFixed(3).replace(/^0/, "");
 }
 
+export function gameScoreLabel(status: string, score: number): string {
+  const text = status.toLowerCase();
+  const underway = /final|live|progress|half|end of|qtr|quarter|\bot\b|\bq[1-4]\b/.test(text);
+  if (!underway) return "—";
+  return String(score);
+}
+
 export function initials(name: string): string {
   const parts = name.replace(/[^A-Za-z\s'-]/g, " ").trim().split(/\s+/);
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();

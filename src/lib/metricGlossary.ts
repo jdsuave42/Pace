@@ -117,14 +117,14 @@ export const METRIC_GLOSSARY: MetricGlossaryEntry[] = [
   entry("lineupRapm", "Ridge RAPM", "NBA Lineup Data computes ridge RAPM from live BALLDONTLIE stints. Each stint’s scoring margin is shared across the players on the floor, and ridge regression keeps small samples from swinging. When both fives are known, opponents are included. Higher is better. Sample mode does not invent a RAPM table.", "RAPM solves (X′WX + λI)β = X′Wy with λ = 3000", "RAPM"),
   entry("lineupTime", "Time Share", "Share of the selected group’s possessions that also included this teammate. Higher means they shared the floor more often.", "% of Time = shared possessions / selected-group possessions × 100", "% of Time"),
   entry("lineupSupport", "Teammate Support", "Net rating of the possessions a teammate shared with the selected group. Higher is better.", "Teammate Support = NET RTG of the shared possessions", "Support"),
-  entry("wowy", "On/Offs", "On/Offs compare the club’s net, offense, and defense rating with one player on the floor and off it, using BALLDONTLIE GOAT lineup rows. A higher with-player net rating means the club looked better with that player on the floor.", "On/Offs use GOAT lineup ratings: OFF RTG, DEF RTG, and NET RTG = OFF RTG − DEF RTG.", "On/Offs", ["on/offs", "on/off"]),
+  entry("on-off", "On/Offs", "On/Offs compare the club’s net, offense, and defense rating with one player on the floor and off it, using BALLDONTLIE GOAT lineup rows. A higher with-player net rating means the club looked better with that player on the floor.", "On/Offs use GOAT lineup ratings: OFF RTG, DEF RTG, and NET RTG = OFF RTG − DEF RTG.", "On/Offs", ["on/offs", "on/off"]),
   entry("onOff", "On/Off", "On/off compares team results while a player or group is on the floor with results while that player sits. NBA Lineup Data shows On/Offs from BALLDONTLIE GOAT lineup rows.", "On/off uses the same GOAT lineup ratings on the rows that match the on-floor and off-floor filters.", "On/Off", ["on/off"]),
 ];
 
 const BY_ID = new Map(METRIC_GLOSSARY.map((item) => [item.id, item]));
 
 export function metricEntry(id: string): MetricGlossaryEntry | undefined {
-  return BY_ID.get(id);
+  return BY_ID.get(id === "wowy" ? "on-off" : id);
 }
 
 export const LINEUP_METRIC_IDS: Record<string, string> = {
@@ -183,5 +183,5 @@ export const REQUIRED_DESK_METRIC_IDS = [
   "lineupOts", "lineupOtovGap", "lineupOrebGap", "lineupDts", "lineupDtovGap", "lineupDrebGap",
   "lineupRapm",
   "lineupTime", "lineupSupport", "lineupSample", "teamRecord", "gp", "min", "rimPressure",
-  "wowy", "onOff", "ballSecurity",
+  "on-off", "onOff", "ballSecurity",
 ] as const;

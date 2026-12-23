@@ -529,7 +529,7 @@ export function parseLineupQuery(params: URLSearchParams): LineupQuery {
     minPoss: Math.max(0, Number(params.get("min") ?? "0") || 0),
     minMin: Math.max(0, Number(params.get("minmin") ?? "0") || 0),
     luck: Math.min(100, Math.max(0, Number(params.get("luck") ?? "0") || 0)),
-    wowy: params.get("wowy") ?? "",
+    wowy: params.get("on-off") ?? params.get("onoff") ?? params.get("wowy") ?? "",
     size: Math.min(5, Math.max(2, Number(params.get("size") ?? "5") || 5)),
   };
 }

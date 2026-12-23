@@ -55,3 +55,26 @@ export function nbaSeasonLabel(season: number): string {
 export function splitLabel(split: SeasonSplit): string {
   return split === "ps" ? "Postseason" : "Regular season";
 }
+
+/** Query Lab floors stay high for finished seasons and scale down while the active season is young. */
+export function nbaQueryFloors(season: number, now = new Date()): { minGames: string; minFloor: string } {
+  const latest = nbaLatestSeason(now);
+  if (season < latest) return { minGames: "40", minFloor: "24" };
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(now);
+  const year = Number(parts.find((part) => part.type === "year")?.value);
+  const month = Number(parts.find((part) => part.type === "month")?.value);
+  const day = Number(parts.find((part) => part.type === "day")?.value);
+  const start = Date.UTC(season, 9, 20);
+  const today = Date.UTC(year, month - 1, day);
+  const weeks = Math.max(0, (today - start) / (7 * 24 * 60 * 60 * 1000));
+  if (weeks < 2) return { minGames: "2", minFloor: "8" };
+  if (weeks < 4) return { minGames: "6", minFloor: "12" };
+  if (weeks < 8) return { minGames: "12", minFloor: "16" };
+  if (weeks < 12) return { minGames: "22", minFloor: "20" };
+  return { minGames: "40", minFloor: "24" };
+}

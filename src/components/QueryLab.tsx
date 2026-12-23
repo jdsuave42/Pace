@@ -8,10 +8,11 @@ import { PLAIN_LABELS } from "@/lib/labels";
 import MetricTooltip from "@/components/MetricTooltip";
 import LastUpdated from "@/components/LastUpdated";
 import { mlbIsLocked } from "@/lib/launch";
-import { initials } from "@/lib/format";
-import { parseNbaQuery, QUERY_EXAMPLES, type SearchTeam } from "@/lib/nba-search";
+import { parseNbaQuery, type SearchTeam } from "@/lib/nba-search";
 import type { TeamPower } from "@/lib/nba-power";
-import { NBA_DESK_SEASON, NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
+import { NBA_DESK_SEASON, NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaQueryFloors, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
+import { Download, Share2, SlidersHorizontal } from "lucide-react";
+import Monogram from "@/components/Monogram";
 import {
   applyQuery,
   emptyRule,
@@ -33,11 +34,13 @@ type Preset = {
   state: QueryState;
 };
 
+const NBA_FLOORS = nbaQueryFloors(nbaLatestSeason());
+
 const NBA_DEFAULT: QueryState = {
   team: "ALL",
   pos: "ALL",
-  minGames: "40",
-  minFloor: "24",
+  minGames: NBA_FLOORS.minGames,
+  minFloor: NBA_FLOORS.minFloor,
   sort: "pts36",
   dir: "desc",
   limit: "25",
@@ -177,6 +180,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   const [applied, setApplied] = useState<string[]>([]);
   const [naturalNote, setNaturalNote] = useState("");
   const [searchTeams, setSearchTeams] = useState<SearchTeam[]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const deskSeason = data?.deskSeason ?? NBA_DESK_SEASON;
   const seasons = nbaSeasonYears(NBA_QUERY_FIRST_SEASON, deskSeason).slice().reverse();
   const seasonFrom = state.seasonFrom || state.season || String(nbaLatestSeason());
@@ -375,7 +379,13 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   const presets = sport === "nba" ? NBA_PRESETS : MLB_PRESETS;
   const sampleInView = sport === "nba" && resultMetrics.some((metric) => metric.sample);
   const otherHref = sport === "nba" ? (mlbIsLocked() ? "/mlb" : "/mlb/query") : "/nba/query";
-  const otherLabel = sport === "nba" ? (mlbIsLocked() ? "MLB · Coming Soon" : "Open the MLB Query Lab") : "Open the NBA Query Lab";
+  const otherLabel = sport === "nba" ? (mlbIsLocked() ? "MLB · Soon" : "Open the MLB Query Lab") : "Open the NBA Query Lab";
+  const activeFilters = [
+    state.team !== "ALL",
+    state.pos !== "ALL",
+    sport === "nba" && state.minGames !== "" && state.minGames !== NBA_DEFAULT.minGames,
+    state.minFloor !== "" && state.minFloor !== (sport === "nba" ? NBA_DEFAULT.minFloor : fallback.minFloor),
+  ].filter(Boolean).length + state.rules.filter((rule) => rule.value.trim()).length;
 
   return (
     <main>
@@ -401,8 +411,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
         <Link href={otherHref}>{otherLabel}</Link>
       </p>
       {sport === "nba" && (
-        <section className="site-search card" aria-label="Natural language Query Lab fill">
-          <p className="kicker">Plain-English fill</p>
+        <section className="query-top card" aria-label="Natural language Query Lab fill">
           <form
             className="site-search-form"
             onSubmit={(event) => {
@@ -418,6 +427,11 @@ export default function QueryLab({ sport }: { sport: Sport }) {
             />
             <button type="submit" className="btn primary">Fill filters</button>
           </form>
+          <div className="query-chips" aria-label="Starter queries">
+            {presets.slice(0, 4).map((preset) => (
+              <button key={preset.id} type="button" className="chip" onClick={() => applyPreset(preset)}>{preset.label}</button>
+            ))}
+          </div>
           {(applied.length > 0 || naturalNote) && (
             <div className="applied-strip" role="status">
               <span>{applied.length ? applied.join(" · ") : naturalNote}</span>
@@ -425,22 +439,24 @@ export default function QueryLab({ sport }: { sport: Sport }) {
               <button type="button" className="btn" onClick={clearNatural}>Clear</button>
             </div>
           )}
-          <div className="query-chips" aria-label="Example Query Lab sentences">
-            {QUERY_EXAMPLES.map((example) => (
-              <button key={example} type="button" className="chip" onClick={() => void applyNatural(example)}>{example}</button>
-            ))}
-          </div>
         </section>
       )}
       {error && <p className="muted">{error}</p>}
-      <div className="preset-row" aria-label="Starter queries">
-        {presets.map((preset) => (
-          <button key={preset.id} type="button" className="preset" onClick={() => applyPreset(preset)}>
-            <strong>{preset.label}</strong>
-            <span>{preset.blurb}</span>
-          </button>
-        ))}
-      </div>
+      {sport === "mlb" && (
+        <div className="preset-row" aria-label="Starter queries">
+          {presets.map((preset) => (
+            <button key={preset.id} type="button" className="preset" onClick={() => applyPreset(preset)}>
+              <strong>{preset.label}</strong>
+              <span>{preset.blurb}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <button type="button" className="btn filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+        <SlidersHorizontal size={16} aria-hidden="true" />
+        Filters ({activeFilters} active)
+      </button>
+      {filtersOpen && (
       <section className="card query-card">
         <div className="toolbar">
           {sport === "mlb" && (
@@ -542,10 +558,11 @@ export default function QueryLab({ sport }: { sport: Sport }) {
           </button>
         </div>
       </section>
+      )}
       <div className="actions">
-        <button type="button" className="btn primary" onClick={() => copyText("link", window.location.href)}>Copy share link</button>
-        <button type="button" className="btn" onClick={() => copyText("csv", rowsToCsv(rows, metrics, showMetric))}>Copy CSV</button>
-        <button type="button" className="btn" onClick={downloadCsv}>Download CSV</button>
+        <button type="button" className="btn primary" onClick={() => copyText("link", window.location.href)}><Share2 size={15} aria-hidden="true" /> Copy share link</button>
+        <button type="button" className="btn" onClick={() => copyText("csv", rowsToCsv(rows, metrics, showMetric))}><Download size={15} aria-hidden="true" /> Copy CSV</button>
+        <button type="button" className="btn" onClick={downloadCsv}><Download size={15} aria-hidden="true" /> Download CSV</button>
         {copied && <span className="muted">{copied === "link" ? "Share link copied." : "CSV copied."}</span>}
       </div>
       <section className="panel" style={{ marginTop: 16 }}>
@@ -582,7 +599,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                 <tr key={`${player.id}-${rowSeason}-${rowSplit}`}>
                   <td className="left">
                     <Link href={href} className="who">
-                      <span className="mono">{initials(player.name)}</span>
+                      <Monogram name={player.name} team={player.team} />
                       <span>{player.name}</span>
                     </Link>
                   </td>
