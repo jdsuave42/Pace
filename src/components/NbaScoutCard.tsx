@@ -29,6 +29,41 @@ const PLAYTYPES = [
   { name: "FINISHING", freq: "finishingFreq", rts: "finishingRts", glossaryId: "play-finishing" },
 ];
 
+const RING_KEYS = ["ts", "pts36", "ast36", "reb36", "stocks36", "boxNet"];
+
+function PercentRing({ label, value, display, pct }: { label: string; value: number | undefined; display: string; pct: number | null }) {
+  const size = 92;
+  const stroke = 7;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const filled = pct == null ? 0 : Math.max(0, Math.min(100, pct)) / 100;
+  const tone = pct == null ? "" : pct >= 67 ? "high" : pct >= 34 ? "mid" : "low";
+  return (
+    <div className={`pring ${tone}`} title={pct == null ? `${label}: no percentile` : `${label}: ${percentileOrdinal(pct)} percentile`}>
+      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true">
+        <circle className="pring-track" cx={size / 2} cy={size / 2} r={radius} strokeWidth={stroke} fill="none" strokeDasharray="3 3" />
+        <circle
+          className="pring-fill"
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${circumference * filled} ${circumference}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </svg>
+      <span className="pring-center">
+        <b>{pct == null ? "—" : Math.round(pct)}</b>
+        <small>%ILE</small>
+      </span>
+      <span className="pring-label">{label}</span>
+      <span className="pring-value">{value == null ? "—" : display}</span>
+    </div>
+  );
+}
+
 /** A play type used on half of a player's possessions fills the frequency bar. */
 const FREQ_SCALE = 0.5;
 
@@ -181,6 +216,11 @@ export default function NbaScoutCard({
         <EmptySplit name={player.name} season={season} split={split} sport="nba" />
       ) : (
         <>
+      <section className="ring-strip" aria-label="Headline percentiles">
+        {RING_KEYS.map((key) => (
+          <PercentRing key={key} label={metric(key).label} value={player.values[key]} display={showMetric(metric(key), player.values[key])} pct={pctOf(player, key, scope)} />
+        ))}
+      </section>
       <section className="card scout-panel">
         <p className="scout-takeaway">{player.name} is at {showMetric(metric("ts"), player.values.ts ?? 0)} TS% and {showMetric(metric("pts36"), player.values.pts36 ?? 0)} PTS/36, with {showMetric(metric("ast36"), player.values.ast36 ?? 0)} AST/36.</p>
         <p className="scout-role">{roleLine(player)}</p>

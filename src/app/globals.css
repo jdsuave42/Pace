@@ -1856,3 +1856,129 @@ a.btn, a.btn:hover, a.chip, a.chip:hover { text-decoration: none; }
 @media (max-width: 720px) {
   .team-cards-sort select { min-height: 38px; font-size: 14px; padding: 6px 10px; border-radius: var(--radius-control); }
 }
+
+/* ==========================================================================
+   Pace & Pitch v3: "control room"
+   Structural moves away from a stats-table site: a side rail for navigation on
+   wide screens, angled HUD panels with corner brackets, segmented LED bars,
+   and percentile rings on player pages.
+   ========================================================================== */
+
+/* Side rail navigation on wide screens. */
+@media (min-width: 1100px) {
+  .shell { padding-left: 92px; }
+  .mast-nav {
+    position: fixed; z-index: 60; left: 0; top: 0; bottom: 0; width: 92px;
+    display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+    padding: 84px 8px 16px; margin: 0; overflow-y: auto;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 92%, transparent), color-mix(in srgb, var(--newsprint) 96%, transparent));
+    border-right: 1px solid color-mix(in srgb, var(--accent) 18%, var(--hairline));
+    backdrop-filter: blur(12px);
+  }
+  .mast-nav::before {
+    content: "P&P"; position: absolute; top: 22px; left: 0; right: 0; text-align: center;
+    font-family: var(--font-mono), ui-monospace, monospace; font-weight: 700; font-size: 15px; letter-spacing: 0.12em;
+    color: var(--accent); text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  .mast-nav::after {
+    content: ""; position: absolute; top: 56px; left: 22px; right: 22px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: 0.6;
+  }
+  .mast-nav a {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    padding: 11px 4px; border-radius: 12px; border: 0;
+    font-size: 10.5px; line-height: 1.15; text-align: center; letter-spacing: 0.02em;
+    color: var(--muted); text-decoration: none;
+  }
+  .mast-nav a svg { width: 20px; height: 20px; }
+  .mast-nav a:hover { color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .mast-nav a.active {
+    color: var(--accent-ink); background: var(--accent-soft);
+    box-shadow: inset 2px 0 0 var(--accent), 0 0 18px -8px var(--accent);
+  }
+  .mast-nav a.active::after { display: none; }
+  .masthead .mast-top { padding-left: 4px; }
+}
+
+/* HUD panels: angled corners, a lit edge and corner brackets. */
+.card, .panel, .start-here a, .team-card, .hero-panel {
+  --cut: 14px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--elevated), var(--elevated)) padding-box,
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 55%, transparent) 0%, color-mix(in srgb, var(--hairline) 100%, transparent) 22%, color-mix(in srgb, var(--hairline) 100%, transparent) 78%, color-mix(in srgb, var(--violet) 55%, transparent) 100%) border-box;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  border-radius: 4px;
+  box-shadow: none;
+}
+.card:hover, .start-here a:hover, .team-card:hover { box-shadow: none; }
+.start-here a:hover, .team-card:hover {
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 6%, var(--elevated)), color-mix(in srgb, var(--accent) 6%, var(--elevated))) padding-box,
+    linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--hairline) 100%, transparent) 30%, color-mix(in srgb, var(--hairline) 100%, transparent) 70%, var(--violet) 100%) border-box;
+}
+.slate-game.card, .card.game { --cut: 10px; }
+.metric-tip-pop, .searchresults { clip-path: none; }
+
+/* Section labels read like instrument readouts. */
+.section-label span:first-child::before, .panel-head h2::before, .scout-panel h2::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: middle;
+  background: var(--accent); box-shadow: 0 0 10px var(--accent); transform: rotate(45deg);
+}
+
+/* Segmented LED bars for every percentile and frequency bar. */
+.pct-track i, .pct-bar i, .mirror-row .fill, .freq-track i {
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px);
+  mask-image: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px);
+  border-radius: 1px;
+}
+.mirror-row .fill:first-child, .mirror-row > div:first-of-type .fill {
+  -webkit-mask-image: repeating-linear-gradient(270deg, #000 0 7px, transparent 7px 9px);
+  mask-image: repeating-linear-gradient(270deg, #000 0 7px, transparent 7px 9px);
+}
+.pct-track, .pct-bar, .freq-track, .rts-track { border-radius: 1px; }
+
+/* Percentile rings on player pages. */
+.ring-strip {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px;
+}
+.pring {
+  position: relative; display: grid; justify-items: center; gap: 4px; padding: 14px 6px 12px;
+  border: 1px solid transparent;
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+    linear-gradient(var(--elevated), var(--elevated)) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 35%, transparent), var(--hairline)) border-box;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+.pring svg { display: block; }
+.pring-track { stroke: color-mix(in srgb, var(--muted) 30%, transparent); }
+.pring-fill { stroke: var(--muted); filter: drop-shadow(0 0 6px currentColor); transition: stroke-dasharray 0.6s ease; }
+.pring.low .pring-fill { stroke: var(--pct-low); color: var(--pct-low); }
+.pring.mid .pring-fill { stroke: var(--pct-mid); color: var(--pct-mid); }
+.pring.high .pring-fill { stroke: var(--pct-high); color: var(--pct-high); }
+.pring-center {
+  position: absolute; top: 14px; left: 50%; width: 92px; height: 92px; transform: translateX(-50%);
+  display: grid; place-content: center; text-align: center; line-height: 1;
+}
+.pring-center b { font-family: var(--font-mono), ui-monospace, monospace; font-size: 24px; font-weight: 600; }
+.pring-center small { font-size: 9px; letter-spacing: 0.16em; color: var(--muted); margin-top: 3px; }
+.pring-label { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.pring-value { font-family: var(--font-mono), ui-monospace, monospace; font-size: 15px; }
+@media (max-width: 900px) { .ring-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 420px) {
+  .pring svg { width: 76px; height: 76px; }
+  .pring-center { width: 76px; height: 76px; }
+  .pring-center b { font-size: 20px; }
+}
+
+/* Headline type: tighter, wider-set display face with a faint glow. */
+.hero h1, .scout h1.profile-name {
+  letter-spacing: -0.02em;
+  text-shadow: 0 0 32px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.kicker { color: var(--accent-ink); }
+.kicker::before { content: "// "; opacity: 0.6; }
+
+/* Light theme keeps the same structure with softer edges. */
+html[data-theme="light"] .mast-nav::before { text-shadow: none; }
