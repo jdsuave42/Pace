@@ -7,6 +7,7 @@ import {
   collectParsed,
   engineCoverage,
   hydrateParsedGames,
+  advancePlayWarm,
   kickLeaguePlayWarm,
   kickPlayWarm,
   readSettledGame,
@@ -1019,16 +1020,23 @@ function liveTakeaway(query: LineupQuery, rates: LineupRates | null, on: string[
 
 function liveTopGroups(roster: LineupPlayer[], pool: LiveStint[], query: LineupQuery, teamNet: number): TopLineup[] {
   const ids = roster.map((player) => player.id);
-  const rows: TopLineup[] = [];
+  const candidates: TopLineup[] = [];
   for (const group of combinations(ids, query.size)) {
     const rates = liveRates(pool.filter((stint) => group.every((id) => stint.players.includes(id))), teamNet, query.luck);
-    if (!rates || rates.min < query.minMin || rates.poss < query.minPoss) continue;
-    rows.push({
+    if (!rates || rates.poss <= 0) continue;
+    candidates.push({
       size: query.size,
       names: group.map((id) => roster.find((player) => player.id === id)?.name ?? "—"),
       rates,
       smallSample: rates.min < 48 || rates.poss < 80,
     });
+  }
+  let rows = candidates.filter((row) => row.rates.min >= query.minMin && row.rates.poss >= query.minPoss);
+  // A narrow filter (clutch, home only, garbage time) can leave no group over the usual floor.
+  // Then show the groups with the most possessions instead of an empty table, marked as small samples.
+  if (!rows.length && candidates.length) {
+    const floor = Math.max(10, Math.round(query.minPoss / 4));
+    rows = candidates.filter((row) => row.rates.poss >= floor).map((row) => ({ ...row, smallSample: true }));
   }
   const ranked = rows.sort((a, b) => query.order === "worst" ? a.rates.net - b.rates.net : b.rates.net - a.rates.net);
   return ranked.slice(0, 8);
@@ -1060,6 +1068,32 @@ async function warmLeagueSeason(season: number, split: LineupQuery["split"]): Pr
     }
   }
   kickLeaguePlayWarm(games);
+}
+
+/** Parse the league's finished games during a scheduled run, within a time budget, so lineup play data fills in without visitors. */
+export async function advanceLeaguePlays(season: number, split: SeasonSplit, budgetMs: number): Promise<void> {
+  if (!goatEnabled()) return;
+  const games: Array<{ id: number; homeId: number; awayId: number; season: number }> = [];
+  for (const team of NBA_TEAMS) {
+    const rows = ((await fetchGoatTeamGames(season, team.id, split === "ps")) ?? []) as Array<{
+      id?: number;
+      status?: string;
+      status_state?: string;
+      home_team?: { id?: number };
+      visitor_team?: { id?: number };
+      home_team_id?: number;
+      visitor_team_id?: number;
+    }>;
+    for (const game of rows) {
+      if (!isFinalGame(game)) continue;
+      const id = Number(game.id);
+      const homeId = Number(game.home_team?.id ?? game.home_team_id);
+      const awayId = Number(game.visitor_team?.id ?? game.visitor_team_id);
+      if (Number.isInteger(id) && id > 0 && homeId && awayId && !games.some((row) => row.id === id)) games.push({ id, homeId, awayId, season });
+    }
+  }
+  games.sort((a, b) => b.id - a.id);
+  await advancePlayWarm(games, budgetMs);
 }
 
 export async function loadLineups(query: LineupQuery): Promise<LineupPayload> {
