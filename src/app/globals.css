@@ -1785,3 +1785,20 @@ html[data-theme="dark"] .mono.conf-west, html[data-theme="dark"] .scout-badge.co
   .chip, .btn { min-height: 40px; }
   .tablewrap { -webkit-overflow-scrolling: touch; }
 }
+
+/* v2: explain-links read as quiet hints, not heavy underlines. */
+.metric-tip-trigger,
+.metric-sort-label > button,
+.hint-btn {
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-decoration-thickness: 1px;
+}
+.metric-tip-trigger:hover,
+.metric-sort-label > button:hover,
+.hint-btn:hover { color: var(--accent-ink); text-decoration-color: var(--accent); }
+h2 .metric-tip-trigger, h3 .metric-tip-trigger { text-decoration-style: dotted; }
+.metric-tip-pop { border-radius: var(--radius-control); box-shadow: var(--shadow-pop); border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline)); }
+
+/* v2: percentile pills large enough to read at a glance; button links never underline. */
+.pct-badge { font-size: 11.5px; min-width: 2.1em; padding: 1px 6px; line-height: 1.4; font-family: var(--font-mono), ui-monospace, monospace; }
+a.btn, a.btn:hover, a.chip, a.chip:hover { text-decoration: none; }
