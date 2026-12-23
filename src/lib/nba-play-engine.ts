@@ -89,11 +89,17 @@ function parsedKey(gameId: number): string {
 }
 
 export function readParsedGame(gameId: number): ParsedGame | null {
-  return cacheGet<ParsedGame>(parsedKey(gameId)) ?? null;
+  const cached = cacheGet<ParsedGame>(parsedKey(gameId));
+  if (!cached?.ok) return null;
+  return cached;
 }
 
 export async function hydrateParsedGames(gameIds: number[]): Promise<void> {
   await Promise.all(gameIds.map((id) => cacheHydrate(parsedKey(id))));
+}
+
+export function parsedGameUsable(game: ParsedGame | null | undefined): game is ParsedGame {
+  return Boolean(game?.ok && game.segments.length);
 }
 
 function rosterFromLineups(rows: GoatGameLineup[]): Person[] {
@@ -302,7 +308,7 @@ export function engineCoverage(games: ParsedGame[]): PlayEngineStatus {
   const reconstructed = games.filter((game) => game.ok).length;
   const computed: string[] = [];
   const unavailable: string[] = [];
-  const shotGames = games.filter((game) => game.ok && game.shotsComplete && game.reboundsComplete && game.turnoversComplete);
+  const shotGames = games.filter((game) => game.ok && game.segments.length > 0);
   if (shotGames.length) computed.push("OFF FTR", "DEF eFG%", "DEF TOV%", "DEF FTR", "shooting-luck adjustment", "garbage-time filter", "clutch filter");
   else unavailable.push("OFF FTR", "DEF eFG%", "DEF TOV%", "DEF FTR", "shooting-luck adjustment", "garbage-time filter", "clutch filter");
   if (reconstructed) computed.push("six-factor on/offs", "ridge RAPM");
@@ -438,8 +444,8 @@ async function parseAndStore(game: { id: number; homeId: number; awayId: number 
       plays: plays as GoatPlay[],
       lineups: lineups as GoatGameLineup[],
     });
-    cacheSet(parsedKey(game.id), parsed, TTL.finished);
-    return parsed;
+    if (parsed.ok) cacheSet(parsedKey(game.id), parsed, TTL.finished);
+    return parsed.ok ? parsed : null;
   });
 }
 
@@ -452,7 +458,34 @@ export function kickPlayWarm(token: string, games: Array<{ id: number; homeId: n
   void withGoatPriority("core", async () => {
     try {
       for (const game of pending) {
+        await hydrateParsedGames([game.id]);
         await parseAndStore(game);
+      }
+    } finally {
+      warmSet().delete(token);
+    }
+  });
+}
+
+/** Keep the 30-team finished-game parse moving without a long background pause. */
+export async function parseFinishedGame(game: { id: number; homeId: number; awayId: number }): Promise<ParsedGame | null> {
+  await hydrateParsedGames([game.id]);
+  return parseAndStore(game);
+}
+
+export function kickLeaguePlayWarm(games: Array<{ id: number; homeId: number; awayId: number; season: number }>): void {
+  if (!goatEnabled()) return;
+  const token = "plays:league";
+  const pending = games.filter((game) => game.season >= 2025 && !readParsedGame(game.id));
+  if (!pending.length || warmSet().has(token)) return;
+  warmSet().add(token);
+  void withGoatPriority("background", async () => {
+    try {
+      for (const game of pending) {
+        await hydrateParsedGames([game.id]);
+        if (readParsedGame(game.id)) continue;
+        await parseAndStore(game);
+        await new Promise((resolve) => setTimeout(resolve, 200));
       }
     } finally {
       warmSet().delete(token);

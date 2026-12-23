@@ -93,7 +93,7 @@ export function goatPriority(path: string): GoatPriority {
   const historical = Number.isInteger(season) && season > 0 && season < nbaLatestSeason();
   if (/\/season_averages\/(tracking|playtype|hustle|defense|shooting|shotdashboard)\b/.test(clean ?? "")) return "background";
   if (/\/season_averages\/general\b/.test(clean ?? "") && params.get("type") === "usage") return "background";
-  if (clean === "/v1/plays" || clean === "/nba/v1/plays" || clean === "/nba/v1/lineups") return "background";
+  if (clean === "/v1/plays" || clean === "/nba/v1/plays" || clean === "/nba/v1/lineups") return "normal";
   if (historical) return "normal";
   if (
     clean === "/v1/teams" ||
@@ -187,7 +187,7 @@ async function fetchGoatPath<T>(path: string, ttlMs: number): Promise<T | null> 
         rememberRateLimit(res, path);
         if (res.status === 429) {
           if (priority === "background") {
-            pauseBackground(60_000);
+            pauseBackground(1_500);
             return null;
           }
           if (attempt < attempts - 1) {

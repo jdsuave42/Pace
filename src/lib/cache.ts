@@ -151,7 +151,7 @@ export function cacheSet<T>(key: string, value: T, ttlMs: number): void {
 
 /** Pull one Upstash entry into memory when this process has not seen the key yet. */
 export async function cacheHydrate(key: string): Promise<void> {
-  if (lookup(key) || externalCacheMode() !== "upstash") return;
+  if (cacheFresh(key) || externalCacheMode() !== "upstash") return;
   const remote = await upstashGet(key);
   if (!remote) return;
   cacheMap().set(key, { value: remote.value, expires: remote.expires });

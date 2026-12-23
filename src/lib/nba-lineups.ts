@@ -1,11 +1,14 @@
 import sample from "@/data/nba-sample.json";
-import { goatEnabled } from "./nba-goat";
+import { fetchGoatTeamGames, goatEnabled } from "./nba-goat";
+import { isFinalGame } from "./nba-goat-map";
 import { loadLiveLineupPool, type LiveStint } from "./nba-live";
 import {
   collectParsed,
   engineCoverage,
   hydrateParsedGames,
+  kickLeaguePlayWarm,
   kickPlayWarm,
+  parsedGameUsable,
   luckAdjust,
   orientSegment,
   ratesFromBox,
@@ -659,7 +662,7 @@ function enrichLiveStints(stints: LiveStint[], parsed: ParsedGame[], teamId: num
   const byGame = new Map(parsed.filter((game) => game.ok).map((game) => [game.gameId, game]));
   return stints.map((stint) => {
     const game = byGame.get(stint.gameId);
-    if (!game || !game.shotsComplete || !game.turnoversComplete || !game.reboundsComplete) return stint;
+    if (!parsedGameUsable(game)) return stint;
     const showPass = passTurnoversAreExposed(game.coverage);
     const showLive = liveTurnoversAreExposed(game.coverage);
     const showFoul = offensiveFoulsAreExposed(game.coverage);
@@ -680,6 +683,7 @@ function enrichLiveStints(stints: LiveStint[], parsed: ParsedGame[], teamId: num
       ...stint,
       dEfg: rates.dEfg,
       dTov: rates.dTov,
+      dreb: Number.isFinite(stint.dreb) ? stint.dreb : rates.dOreb,
       oFtr: rates.oFtr,
       dFtr: rates.dFtr,
       oppTs: ratesFromBox(opp, team, seconds)?.ts,
@@ -718,7 +722,7 @@ function playFilteredStints(
   query: LineupQuery,
   base: LiveStint[],
 ): LiveStint[] | null {
-  const usable = parsed.filter((game) => game.ok && game.shotsComplete && game.turnoversComplete && game.reboundsComplete);
+  const usable = parsed.filter((game) => parsedGameUsable(game));
   if (!usable.length) return null;
   const meta = new Map(base.map((stint) => [stint.gameId, stint]));
   const rows: LiveStint[] = [];
@@ -865,6 +869,8 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
   const playGames = (pool.games ?? []).filter((game) => game.season >= NBA_PLAYS_FIRST_SEASON);
   await hydrateParsedGames(playGames.map((game) => game.id));
   kickPlayWarm(`plays:${query.team}:${query.from}:${query.to}:${query.split}`, playGames);
+  kickLeaguePlayWarm(playGames);
+  void warmLeagueSeason(query.from, query.split);
   const parsed = collectParsed(playGames.map((game) => game.id));
   const coverage = engineCoverage(parsed);
   const warming = playGames.some((game) => !parsed.some((row) => row.gameId === game.id));
@@ -1005,6 +1011,34 @@ function liveTopGroups(roster: LineupPlayer[], pool: LiveStint[], query: LineupQ
   }
   const ranked = rows.sort((a, b) => query.order === "worst" ? a.rates.net - b.rates.net : b.rates.net - a.rates.net);
   return ranked.slice(0, 8);
+}
+
+const leagueWarm = globalThis as unknown as { ppLeaguePlayWarm?: string };
+
+async function warmLeagueSeason(season: number, split: LineupQuery["split"]): Promise<void> {
+  const token = `${season}:${split}`;
+  if (leagueWarm.ppLeaguePlayWarm === token) return;
+  leagueWarm.ppLeaguePlayWarm = token;
+  const games: Array<{ id: number; homeId: number; awayId: number; season: number }> = [];
+  for (const team of NBA_TEAMS) {
+    const rows = ((await fetchGoatTeamGames(season, team.id, split === "ps")) ?? []) as Array<{
+      id?: number;
+      status?: string;
+      status_state?: string;
+      home_team?: { id?: number };
+      visitor_team?: { id?: number };
+      home_team_id?: number;
+      visitor_team_id?: number;
+    }>;
+    for (const game of rows) {
+      if (!isFinalGame(game)) continue;
+      const id = Number(game.id);
+      const homeId = Number(game.home_team?.id ?? game.home_team_id);
+      const awayId = Number(game.visitor_team?.id ?? game.visitor_team_id);
+      if (Number.isInteger(id) && id > 0 && homeId && awayId) games.push({ id, homeId, awayId, season });
+    }
+  }
+  kickLeaguePlayWarm(games);
 }
 
 export async function loadLineups(query: LineupQuery): Promise<LineupPayload> {

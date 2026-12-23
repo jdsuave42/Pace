@@ -21,6 +21,7 @@ import {
   type GameLike,
   type SyncSlot,
 } from "./nba-goat-map";
+import { parseFinishedGame } from "./nba-play-engine";
 import { nbaLatestSeason } from "./season";
 import { isNbaMatchup } from "./nba-teams";
 
@@ -101,7 +102,7 @@ async function invalidateDerived(): Promise<void> {
   ]);
 }
 
-async function ingestFinal(gameId: number): Promise<void> {
+async function ingestFinal(gameId: number, homeId = 0, awayId = 0): Promise<void> {
   const box = await fetchGoatBoxScore(gameId);
   if (box) cacheSet(`box:${gameId}`, box, TTL.box);
   const lineups = await fetchGoatLineupStats([gameId]);
@@ -113,6 +114,7 @@ async function ingestFinal(gameId: number): Promise<void> {
   if (gameLineups) cacheSet(`game-lineups:${gameId}`, gameLineups, TTL.lineups);
   const plays = await fetchGoatPlays(gameId);
   if (plays) cacheSet(`plays:${gameId}`, plays, TTL.finished);
+  if (homeId && awayId) await parseFinishedGame({ id: gameId, homeId, awayId });
   if (box) cacheSet(`box:${gameId}`, box, TTL.finished);
   if (box) state().ingested.add(gameId);
 }
@@ -197,7 +199,12 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
       .map((game) => Number(game.id))
       .filter((id) => Number.isInteger(id) && latest.ingested.has(id) && !latest.lineupReady.has(id));
     for (const id of [...fresh, ...retryLineups]) {
-      await ingestFinal(id);
+      const game = games.find((row) => Number(row.id) === id);
+      await ingestFinal(
+        id,
+        Number(game?.home_team?.id ?? game?.home_team_id) || 0,
+        Number(game?.visitor_team?.id ?? game?.visitor_team_id) || 0,
+      );
     }
     if (fresh.length) {
       await cacheDeletePrefixAsync("goat:/nba/v1/season_averages");

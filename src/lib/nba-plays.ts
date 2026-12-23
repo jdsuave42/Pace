@@ -242,7 +242,7 @@ export function coverageOf(plays: GoatPlay[]): PlayCoverage {
 }
 
 export function shotsAreComplete(coverage: PlayCoverage): boolean {
-  return coverage.shots > 0 && coverage.makes > 0 && coverage.misses > 0 && coverage.freeThrows > 0;
+  return coverage.shots > 0 && (coverage.makes > 0 || coverage.misses > 0);
 }
 
 export function turnoversAreComplete(coverage: PlayCoverage): boolean {
