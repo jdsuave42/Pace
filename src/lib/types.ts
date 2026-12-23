@@ -48,6 +48,8 @@ export type PlayerRow = {
   positionalPercentiles?: Record<string, number>;
   appeared?: boolean;
   seasons?: number[];
+  season?: number;
+  split?: "rs" | "ps";
 };
 
 export type AnalyticsPayload = {

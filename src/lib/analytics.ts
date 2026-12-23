@@ -26,7 +26,7 @@ import {
   samplePlayerById,
   sampleSplitPlayers,
 } from "./nba-sample-career";
-import { MLB_DESK_SEASON, NBA_DESK_SEASON, nbaSeasonLabel, type SeasonSplit } from "./season";
+import { MLB_DESK_SEASON, NBA_DESK_SEASON, nbaSeasonLabel, nbaSeasonYears, type SeasonSplit } from "./season";
 import type { AnalyticsPayload, MlbRole, PlayerRow, Sport } from "./types";
 
 type CareerBook = {
@@ -243,6 +243,34 @@ export async function loadAnalytics(
   const season = options.season ?? NBA_DESK_SEASON;
   if (options.season || options.split || options.playerId) return loadNbaDesk(season, split, options.playerId);
   return loadNbaDesk(NBA_DESK_SEASON, "rs");
+}
+
+export async function loadNbaQueryDesk(from: number, to: number, split: SeasonSplit): Promise<AnalyticsPayload> {
+  const start = Math.max(2020, Math.min(from, to));
+  const end = Math.min(NBA_DESK_SEASON, Math.max(from, to));
+  const seasons = nbaSeasonYears(start, end);
+  const boards: AnalyticsPayload[] = [];
+  for (const season of seasons) boards.push(await loadNbaDesk(season, split));
+  const latest = boards[boards.length - 1] ?? await loadNbaDesk(end, split);
+  const players = boards.flatMap((board) =>
+    board.players
+      .filter((player) => player.appeared !== false)
+      .map((player) => ({ ...player, season: board.season ?? end, split })),
+  );
+  const live = boards.length > 0 && boards.every((board) => board.mode === "live");
+  const label = start === end ? nbaSeasonLabel(end) : `${nbaSeasonLabel(start)} through ${nbaSeasonLabel(end)}`;
+  return {
+    ...latest,
+    mode: live ? "live" : latest.mode,
+    modeLabel: live ? `Live ${label}` : latest.modeLabel,
+    note: start === end
+      ? latest.note
+      : "Each result row is one player-season. A player appears only for the seasons that match the rules.",
+    seasonLabel: start === end ? latest.seasonLabel : `${label} NBA seasons`,
+    season: end,
+    split,
+    players,
+  };
 }
 
 export function dataStatus() {

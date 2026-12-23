@@ -876,6 +876,10 @@ footer .inner { display: grid; gap: 10px; }
   text-transform: uppercase;
   color: var(--muted);
 }
+.season-mark {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
 .season-select select {
   background: var(--white);
   border: 1px solid var(--hairline);

@@ -1,4 +1,4 @@
-import { loadAnalytics } from "@/lib/analytics";
+import { loadAnalytics, loadNbaQueryDesk } from "@/lib/analytics";
 import { mlbIsLocked } from "@/lib/launch";
 import { parseSeason, parseSplit, MLB_DESK_SEASON, NBA_DESK_SEASON } from "@/lib/season";
 import type { MlbRole, Sport } from "@/lib/types";
@@ -19,6 +19,17 @@ export async function GET(request: Request) {
   const seasonParam = url.searchParams.get("season");
   const splitParam = url.searchParams.get("split");
   const playerId = url.searchParams.get("player") ?? undefined;
+  const fromParam = url.searchParams.get("from");
+  const toParam = url.searchParams.get("to");
+  if (sport === "nba" && !playerId && (fromParam || toParam)) {
+    const split = splitParam ? parseSplit(splitParam) : "rs";
+    const from = parseSeason(fromParam ?? seasonParam, NBA_DESK_SEASON);
+    const to = parseSeason(toParam ?? seasonParam, NBA_DESK_SEASON);
+    const payload = await loadNbaQueryDesk(from, to, split);
+    return Response.json(payload, {
+      headers: { "cache-control": "private, max-age=30" },
+    });
+  }
   const payload = await loadAnalytics(sport as Sport, role, {
     season: seasonParam ? parseSeason(seasonParam, fallback) : undefined,
     split: splitParam ? parseSplit(splitParam) : undefined,

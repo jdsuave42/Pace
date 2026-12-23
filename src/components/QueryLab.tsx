@@ -11,7 +11,7 @@ import { mlbIsLocked } from "@/lib/launch";
 import { initials } from "@/lib/format";
 import { parseNbaQuery, QUERY_EXAMPLES, type SearchTeam } from "@/lib/nba-search";
 import type { TeamPower } from "@/lib/nba-power";
-import { NBA_DESK_SEASON, NBA_LINEUP_FIRST_SEASON, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
+import { NBA_DESK_SEASON, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
 import {
   applyQuery,
   emptyRule,
@@ -41,6 +41,7 @@ const NBA_DEFAULT: QueryState = {
   limit: "25",
   rules: [],
   season: "2025",
+  seasonFrom: "2025",
   split: "rs",
 };
 
@@ -174,7 +175,9 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   const [applied, setApplied] = useState<string[]>([]);
   const [naturalNote, setNaturalNote] = useState("");
   const [searchTeams, setSearchTeams] = useState<SearchTeam[]>([]);
-  const seasons = nbaSeasonYears(NBA_LINEUP_FIRST_SEASON, NBA_DESK_SEASON).slice().reverse();
+  const seasons = nbaSeasonYears(2020, NBA_DESK_SEASON).slice().reverse();
+  const seasonFrom = state.seasonFrom || state.season || "2025";
+  const seasonTo = state.season || "2025";
 
   const role: MlbRole = state.role === "pitchers" ? "pitchers" : "hitters";
   const metricLabel = (metric: { key: string; label: string; sample?: boolean }) => {
@@ -187,6 +190,8 @@ export default function QueryLab({ sport }: { sport: Sport }) {
     if (sport === "mlb") next.set("role", role);
     if (sport === "nba") {
       next.set("season", state.season || "2025");
+      next.set("from", state.seasonFrom || state.season || "2025");
+      next.set("to", state.season || "2025");
       next.set("split", state.split === "ps" ? "ps" : "rs");
     }
     setData(null);
@@ -206,7 +211,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
         setError("");
       })
       .catch((err: Error) => setError(err.message));
-  }, [sport, role, state.season, state.split]);
+  }, [sport, role, state.season, state.seasonFrom, state.split]);
 
   useEffect(() => {
     if (sport !== "nba") return;
@@ -255,7 +260,13 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   }
 
   function applyPreset(preset: Preset) {
-    setState({ ...preset.state, rules: preset.state.rules.map((rule) => ({ ...rule })) });
+    setState({
+      ...preset.state,
+      season: state.season,
+      seasonFrom: state.seasonFrom,
+      split: state.split,
+      rules: preset.state.rules.map((rule) => ({ ...rule })),
+    });
   }
 
   async function applyNatural(text: string) {
@@ -263,6 +274,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
     setNatural(query);
     if (!query || sport !== "nba") return;
     const season = state.season || "2025";
+    const from = state.seasonFrom || season;
     const split = state.split === "ps" ? "ps" : "rs";
     let payload = data;
     const preview = parseNbaQuery(query, {
@@ -270,10 +282,13 @@ export default function QueryLab({ sport }: { sport: Sport }) {
       teams: searchTeams,
       metrics: payload?.queryMetrics ?? [],
     });
-    const nextSeason = preview.state.season || season;
+    const namedSeason = preview.summary.some((item) => /^\d{4}-\d{2}$/.test(item));
+    const allSeasons = /\ball seasons\b|\bsince 2020\b|\bback to 2020\b/.test(query.toLowerCase());
+    const nextFrom = allSeasons ? "2020" : namedSeason ? preview.state.season || season : from;
+    const nextSeason = allSeasons ? String(NBA_DESK_SEASON) : namedSeason ? preview.state.season || season : season;
     const nextSplit = preview.state.split === "ps" ? "ps" : "rs";
-    if (!payload || String(payload.season ?? season) !== nextSeason || (payload.split ?? split) !== nextSplit) {
-      const params = new URLSearchParams({ sport: "nba", season: nextSeason, split: nextSplit });
+    if (!payload || String(payload.season ?? season) !== nextSeason || (payload.split ?? split) !== nextSplit || from !== nextFrom) {
+      const params = new URLSearchParams({ sport: "nba", season: nextSeason, from: nextFrom, to: nextSeason, split: nextSplit });
       payload = await fetch(`/api/analytics?${params}`).then((response) => response.json()) as AnalyticsPayload;
       setData(payload);
     }
@@ -289,6 +304,9 @@ export default function QueryLab({ sport }: { sport: Sport }) {
     }
     setState({
       ...parsed.state,
+      season: nextSeason,
+      seasonFrom: nextFrom,
+      split: nextSplit,
       minGames: parsed.state.minGames || NBA_DEFAULT.minGames,
       minFloor: parsed.state.minFloor || NBA_DEFAULT.minFloor,
       limit: parsed.state.limit || NBA_DEFAULT.limit,
@@ -408,11 +426,32 @@ export default function QueryLab({ sport }: { sport: Sport }) {
           {sport === "nba" && (
             <>
               <label className="season-select">
-                <span>Season</span>
-                <select value={state.season || "2025"} onChange={(e) => update({ season: e.target.value })} aria-label="Season">
+                <span>From</span>
+                <select
+                  value={seasonFrom}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    update({ seasonFrom: next, season: Number(next) > Number(seasonTo) ? next : seasonTo });
+                  }}
+                  aria-label="First season"
+                >
                   {seasons.map((season) => <option key={season} value={String(season)}>{nbaSeasonLabel(season)}</option>)}
                 </select>
               </label>
+              <label className="season-select">
+                <span>To</span>
+                <select
+                  value={seasonTo}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    update({ season: next, seasonFrom: Number(next) < Number(seasonFrom) ? next : seasonFrom });
+                  }}
+                  aria-label="Last season"
+                >
+                  {seasons.map((season) => <option key={season} value={String(season)}>{nbaSeasonLabel(season)}</option>)}
+                </select>
+              </label>
+              <button type="button" className="btn" onClick={() => update({ seasonFrom: "2020", season: String(NBA_DESK_SEASON) })}>All seasons</button>
               <div className="desk" role="group" aria-label="Regular season or postseason">
                 <button type="button" className={state.split !== "ps" ? "on" : ""} aria-pressed={state.split !== "ps"} onClick={() => update({ split: "rs" })}>RS</button>
                 <button type="button" className={state.split === "ps" ? "on" : ""} aria-pressed={state.split === "ps"} onClick={() => update({ split: "ps" })}>PS</button>
@@ -485,16 +524,17 @@ export default function QueryLab({ sport }: { sport: Sport }) {
       </div>
       <section className="panel" style={{ marginTop: 16 }}>
         <div className="section-label">
-          <span>{rows.length} names match</span>
+          <span>{rows.length} player-seasons match</span>
           <span>{sport === "nba" ? "Hardwood query ledger" : "Ballpark query ledger"}</span>
         </div>
         {sampleInView && <p className="sample-badge">Sample Tracking & Impact Dataset · tracking columns are illustrative, not official play-by-play</p>}
         <div className="tablewrap">
           <table>
-            <caption>{sport === "nba" ? "NBA" : "MLB"} query results. Player names open the scouting ledger.</caption>
+            <caption>{sport === "nba" ? "NBA query results. Each row is one player-season. Player names open that season on the scouting ledger." : "MLB query results. Player names open the scouting ledger."}</caption>
             <thead>
               <tr>
                 <th className="left" scope="col">Player</th>
+                {sport === "nba" && <th scope="col">Season</th>}
                 <th scope="col">Club</th>
                 <th scope="col">Pos</th>
                 {resultMetrics.map((metric) => (
@@ -505,21 +545,29 @@ export default function QueryLab({ sport }: { sport: Sport }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((player) => (
-                <tr key={player.id}>
+              {rows.map((player) => {
+                const rowSeason = player.season ?? Number(seasonTo);
+                const rowSplit = player.split ?? (state.split === "ps" ? "ps" : "rs");
+                const href = sport === "nba"
+                  ? `/player/nba/${player.id}?season=${rowSeason}&split=${rowSplit}`
+                  : `/player/${sport}/${player.id}`;
+                return (
+                <tr key={`${player.id}-${rowSeason}-${rowSplit}`}>
                   <td className="left">
-                    <Link href={`/player/${sport}/${player.id}`} className="who">
+                    <Link href={href} className="who">
                       <span className="mono">{initials(player.name)}</span>
                       <span>{player.name}</span>
                     </Link>
                   </td>
+                  {sport === "nba" && <td><span className="season-mark">{nbaSeasonLabel(rowSeason)}</span></td>}
                   <td>{player.team}</td>
                   <td>{player.pos}</td>
                   {resultMetrics.map((metric) => (
                     <td className="stat" key={metric.key}>{showMetric(metric, player.values[metric.key])}</td>
                   ))}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

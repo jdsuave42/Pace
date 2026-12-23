@@ -20,6 +20,7 @@ export type QueryState = {
   rules: QueryRule[];
   role?: "hitters" | "pitchers";
   season?: string;
+  seasonFrom?: string;
   split?: "rs" | "ps";
 };
 
@@ -108,6 +109,8 @@ export function readQueryState(params: URLSearchParams, fallback: QueryState): Q
   const dir = params.get("dir") === "asc" ? "asc" : params.get("dir") === "desc" ? "desc" : fallback.dir;
   const role = params.get("role") === "pitchers" ? "pitchers" : params.get("role") === "hitters" ? "hitters" : fallback.role;
   const split = params.get("split") === "ps" ? "ps" : params.get("split") === "rs" ? "rs" : fallback.split;
+  const season = params.get("to") || params.get("season") || fallback.season;
+  const seasonFrom = params.get("from") || params.get("season") || fallback.seasonFrom || season;
   return {
     team: params.get("team") || fallback.team,
     pos: params.get("pos") || fallback.pos,
@@ -118,7 +121,8 @@ export function readQueryState(params: URLSearchParams, fallback: QueryState): Q
     limit: params.get("limit") ?? fallback.limit,
     rules: cleared ? [] : rules.length ? rules : fallback.rules,
     role,
-    season: params.get("season") || fallback.season,
+    season,
+    seasonFrom,
     split,
   };
 }
@@ -127,6 +131,8 @@ export function writeQueryState(state: QueryState, includeRole: boolean, include
   const params = new URLSearchParams();
   if (includeRole && state.role) params.set("role", state.role);
   if (includeSeason && state.season) params.set("season", state.season);
+  if (includeSeason && state.seasonFrom) params.set("from", state.seasonFrom);
+  if (includeSeason && state.season) params.set("to", state.season);
   if (includeSeason && state.split) params.set("split", state.split);
   if (state.team !== "ALL") params.set("team", state.team);
   if (state.pos !== "ALL") params.set("pos", state.pos);
@@ -149,11 +155,13 @@ function csvCell(value: string): string {
 }
 
 export function rowsToCsv(players: PlayerRow[], metrics: MetricDef[], format: (metric: MetricDef, value: number) => string): string {
-  const header = ["Player", "Club", "Pos", ...metrics.map((m) => m.label)];
+  const showSeason = players.some((player) => player.season != null);
+  const header = ["Player", ...(showSeason ? ["Season"] : []), "Club", "Pos", ...metrics.map((m) => m.label)];
   const lines = [header.map(csvCell).join(",")];
   for (const player of players) {
     const cells = [
       player.name,
+      ...(showSeason ? [player.season == null ? "" : `${player.season}-${String(player.season + 1).slice(2)}`] : []),
       player.team,
       player.pos,
       ...metrics.map((metric) => {
