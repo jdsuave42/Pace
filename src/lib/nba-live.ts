@@ -950,7 +950,7 @@ export async function loadLiveLineupPool(
   const teams = await liveTeams();
   const team = teams.find((row) => row.abbr === teamAbbr);
   if (!team) return null;
-  const key = `lineup:${teamAbbr}:${seasons.join("-")}:${split}`;
+  const key = `lineup:roster:${teamAbbr}:${seasons.join("-")}:${split}`;
   const cached = cacheGet<{
     roster: LineupPlayer[];
     stints: LiveStint[];
@@ -1024,6 +1024,20 @@ export async function loadLiveLineupPool(
           gameId: Number(row.game_id) || 0,
         });
       }
+    }
+    const active = await activeIndex();
+    for (const person of active.values()) {
+      const onClub = person.team?.id === team.id || person.team?.abbreviation === teamAbbr;
+      if (!onClub || !person.id) continue;
+      const liveId = livePlayerId(person.id);
+      if (rosterMap.has(liveId)) continue;
+      rosterMap.set(liveId, {
+        id: liveId,
+        name: `${person.first_name ?? ""} ${person.last_name ?? ""}`.trim(),
+        team: teamAbbr,
+        pos: normalizePos(person.position),
+        start: seasons[0] ?? nbaLatestSeason(),
+      });
     }
     const ids = [...rosterMap.values()].map((player) => parseLivePlayerId(player.id)).filter((id): id is number => Boolean(id));
     const directory = await playerDirectory(ids);

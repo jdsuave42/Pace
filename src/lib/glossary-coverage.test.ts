@@ -153,6 +153,10 @@ test("displayed NBA metrics are not filled from a simulated tracking dataset", (
   assert.match(source("src/app/teams/[abbr]/page.tsx"), /teamDtov/);
   assert.match(source("src/lib/nba-live.ts"), /"opponent"/);
   assert.match(source("src/lib/nba-power.ts"), /"dtov"/);
+  assert.match(source("src/components/LineupLab.tsx"), /const \[builderOpen, setBuilderOpen\] = useState\(true\)/);
+  assert.match(source("src/components/LineupLab.tsx"), /const \[seasonsOpen, setSeasonsOpen\] = useState\(false\)/);
+  assert.match(source("src/components/LineupLab.tsx"), /const \[drawer, setDrawer\] = useState\(false\)/);
+  assert.match(source("src/lib/nba-live.ts"), /activeIndex\(\)/);
 });
 
 test("Top Lineups Sample column renders shared minutes as a number", () => {

@@ -1388,11 +1388,12 @@ th button { display: inline-flex; align-items: center; gap: 4px; }
 .lineup-page { display: flex; flex-direction: column; gap: 14px; }
 .lineup-page > .hero { order: 1; }
 .lineup-page > .lineup-filters { order: 2; }
+.lineup-page > .lineup-combination { order: 3; }
 .lineup-page > .lineup-results,
 .lineup-page > .empty-split,
-.lineup-page > p { order: 3; }
-.lineup-page > .lineup-secondary { order: 4; }
-.lineup-secondary { display: grid; gap: 10px; }
+.lineup-page > p { order: 4; }
+.lineup-page > .lineup-secondary { order: 5; }
+.lineup-combination, .lineup-secondary { display: grid; gap: 10px; }
 
 .scout-sticky {
   position: sticky;

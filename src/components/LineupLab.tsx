@@ -25,7 +25,7 @@ export default function LineupLab() {
   const [tab, setTab] = useState<Tab>("Overview");
   const [drawer, setDrawer] = useState(false);
   const [seasonsOpen, setSeasonsOpen] = useState(false);
-  const [builderOpen, setBuilderOpen] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
   const [sides, setSides] = useState<Record<string, LineupSide>>({});
   const [minDraft, setMinDraft] = useState(search.get("minmin") ?? "0");
@@ -186,7 +186,7 @@ export default function LineupLab() {
         )}
       </section>
 
-      <div className="lineup-secondary">
+      <div className="lineup-combination">
       <button type="button" className="btn lineup-drawer-toggle" aria-expanded={builderOpen} onClick={() => setBuilderOpen((open) => !open)}>
         {builderOpen ? "Hide lineup combination" : "Lineup combination"}
       </button>
@@ -253,7 +253,9 @@ export default function LineupLab() {
         )}
       </section>
       )}
+      </div>
 
+      <div className="lineup-secondary">
       <button type="button" className="btn lineup-drawer-toggle" aria-expanded={drawer} onClick={() => setDrawer((open) => !open)}>
         {drawer ? "Hide situational filters" : "Situational filters"}
       </button>
