@@ -142,6 +142,15 @@ export function percentileRank(values: number[], value: number, higherBetter: bo
   return Math.max(0, Math.min(99, Math.round(ranked)));
 }
 
+export function recomputeNbaPercentiles(rows: PlayerRow[]): void {
+  for (const row of rows) {
+    row.percentiles = {};
+    row.positionalPercentiles = {};
+  }
+  applyPercentiles(rows, NBA_RATE_METRICS);
+  applyPositionalPercentiles(rows, NBA_RATE_METRICS);
+}
+
 function applyPercentiles(rows: PlayerRow[], metrics: MetricDef[], target: "percentiles" | "positionalPercentiles" = "percentiles"): void {
   for (const metric of metrics) {
     const vals = rows.map((r) => r.values[metric.key]).filter((value) => Number.isFinite(value));

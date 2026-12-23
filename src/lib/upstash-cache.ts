@@ -1,6 +1,6 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 
-const TIMEOUT_MS = 2500;
+const TIMEOUT_MS = 8000;
 
 type Packed = { z: 1; d: string; expires: number };
 
@@ -68,6 +68,20 @@ export async function upstashGet(key: string): Promise<{ value: unknown; expires
   const unpacked = unpackCacheValue(raw);
   if (!unpacked || Date.now() > unpacked.expires) return null;
   return unpacked;
+}
+
+export async function upstashMGet(keys: string[]): Promise<Array<{ key: string; value: unknown; expires: number }>> {
+  if (!config() || !keys.length) return [];
+  const raw = await command(["MGET", ...keys.map(redisKey)]);
+  if (!Array.isArray(raw)) return [];
+  const found: Array<{ key: string; value: unknown; expires: number }> = [];
+  raw.forEach((item, index) => {
+    if (typeof item !== "string" || !item) return;
+    const unpacked = unpackCacheValue(item);
+    if (!unpacked || Date.now() > unpacked.expires) return;
+    found.push({ key: keys[index], value: unpacked.value, expires: unpacked.expires });
+  });
+  return found;
 }
 
 export async function upstashSet(key: string, value: unknown, expires: number): Promise<void> {

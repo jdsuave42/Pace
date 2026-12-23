@@ -1,19 +1,15 @@
-import { cacheHydrate, cachePeek, externalCacheMode, goatQueueState } from "@/lib/cache";
+import { externalCacheMode, goatQueueState } from "@/lib/cache";
 import { goatEnabled } from "@/lib/nba-goat";
+import { loadLiveDesk, loadLivePower } from "@/lib/nba-live";
 import { nbaLatestSeason, nbaSeasonLabel } from "@/lib/season";
-import type { AnalyticsPayload } from "@/lib/types";
-import type { TeamPower } from "@/lib/nba-power";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const season = nbaLatestSeason();
-  await Promise.all([
-    cacheHydrate(`desk:${season}:rs`),
-    cacheHydrate(`power:dtov:${season}:rs`),
-  ]);
-  const desk = cachePeek<AnalyticsPayload>(`desk:${season}:rs`);
-  const power = cachePeek<{ teams?: TeamPower[] }>(`power:dtov:${season}:rs`);
+  const [desk, power] = goatEnabled()
+    ? await Promise.all([loadLiveDesk(season, "rs"), loadLivePower(season, "rs")])
+    : [null, null];
   return Response.json({
     hasKey: goatEnabled(),
     externalCache: externalCacheMode(),

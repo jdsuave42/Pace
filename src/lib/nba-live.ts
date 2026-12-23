@@ -1,5 +1,5 @@
-import { cacheFresh, cacheGet, cacheHydrate, cachePeek, cacheSet, dedupe, TTL } from "./cache";
-import { buildNbaRows } from "./metrics";
+import { cacheFresh, cacheGet, cacheHydrate, cachePeek, cacheSet, cacheSetAndWait, dedupe, TTL } from "./cache";
+import { buildNbaRows, recomputeNbaPercentiles } from "./metrics";
 import {
   fetchGoatActivePlayers,
   fetchGoatPlayersByIds,
@@ -591,7 +591,8 @@ function hydrateDesk(season: number, split: SeasonSplit): void {
       );
       return { ...player, values: { ...player.values, ...extra } };
     });
-    cacheSet(key, { ...current, players }, TTL.averages);
+    recomputeNbaPercentiles(players);
+    await cacheSetAndWait(key, { ...current, players }, TTL.averages);
     void seasonIndex(split);
   }).catch((error: unknown) => {
     const message = error instanceof Error ? error.message : "hydrate failed";
@@ -617,7 +618,13 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
   const marked = cachePeek<"ready" | "unavailable">(marker);
   const desk = cachePeek<AnalyticsPayload>(deskKey);
   const current = desk?.players.find((player) => player.id === playerId);
-  if (current && hasAny(current, PLAYTYPE_KEYS) && hasAny(current, DEFENSE_KEYS)) return "ready";
+  if (current && hasAny(current, PLAYTYPE_KEYS) && hasAny(current, DEFENSE_KEYS)) {
+    if (desk && DEFENSE_KEYS.some((key) => current.values[key] != null && current.percentiles[key] == null)) {
+      recomputeNbaPercentiles(desk.players);
+      await cacheSetAndWait(deskKey, desk, TTL.averages);
+    }
+    return "ready";
+  }
   if (marked === "unavailable" && current && !hasAny(current, PLAYTYPE_KEYS) && !hasAny(current, DEFENSE_KEYS)) return "unavailable";
 
   const fetched = await dedupe(marker, () => withGoatPriority("core", async () => {
@@ -657,7 +664,8 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
     { ts: latest.league.ts },
   );
   const players = latest.players.map((row) => row.id === playerId ? { ...row, values: { ...row.values, ...extra } } : row);
-  cacheSet(deskKey, { ...latest, players }, TTL.averages);
+  recomputeNbaPercentiles(players);
+  await cacheSetAndWait(deskKey, { ...latest, players }, TTL.averages);
   const updated = players.find((row) => row.id === playerId);
   const status = updated && (hasAny(updated, PLAYTYPE_KEYS) || hasAny(updated, DEFENSE_KEYS)) ? "ready" : "unavailable";
   cacheSet(marker, status, TTL.averages);
@@ -671,6 +679,10 @@ export async function loadLiveDesk(season: number, split: SeasonSplit, playerId?
   await cacheHydrate(key);
   const cached = cachePeek<AnalyticsPayload>(key);
   if (cached?.players.length) {
+    if (cached.players.some((player) => DEFENSE_KEYS.some((metric) => player.values[metric] != null && player.percentiles[metric] == null))) {
+      recomputeNbaPercentiles(cached.players);
+      await cacheSetAndWait(key, cached, TTL.averages);
+    }
     if (!cacheFresh(key)) void dedupe(key, () => refreshDesk(season, split));
     if (!playerId || cached.players.some((player) => player.id === playerId)) {
       return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
@@ -691,8 +703,8 @@ async function refreshDesk(season: number, split: SeasonSplit): Promise<Analytic
   if (!found) return null;
   const payload = await buildCoreDesk(found.season, split, found.rows);
   if (!payload) return null;
-  cacheSet(`desk:${found.season}:${split}`, payload, TTL.averages);
-  if (found.season === season) cacheSet(`desk:${season}:${split}`, payload, TTL.averages);
+  await cacheSetAndWait(`desk:${found.season}:${split}`, payload, TTL.averages);
+  if (found.season === season) await cacheSetAndWait(`desk:${season}:${split}`, payload, TTL.averages);
   hydrateDesk(found.season, split);
   return payload;
 }
@@ -900,11 +912,16 @@ export async function loadLivePower(season = nbaLatestSeason(), split: SeasonSpl
   const key = `power:dtov:${season}:${split}`;
   await cacheHydrate(key);
   const cached = cachePeek<NonNullable<Awaited<ReturnType<typeof loadLivePower>>>>(key);
-  if (cached?.teams.length && cached.teams.every((team) => "dtov" in team)) {
-    if (!cacheFresh(key) || cached.teams.some((team) => team.defEfg == null)) void dedupe(key, () => refreshPower(season, split));
+  const complete = (teams: TeamPower[]) => teams.length === 30 && teams.every((team) =>
+    Number.isFinite(team.rim) && Number.isFinite(team.dtov) && Number.isFinite(team.defEfg) && Number.isFinite(team.defTov) && Number.isFinite(team.defFtr),
+  );
+  if (cached?.teams.length && complete(cached.teams)) {
+    if (!cacheFresh(key)) void dedupe(key, () => refreshPower(season, split));
     return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
   }
-  return dedupe(key, () => refreshPower(season, split));
+  const refreshed = await dedupe(key, () => refreshPower(season, split));
+  if (refreshed?.teams.length) return refreshed;
+  return cached?.teams.length ? { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt } : null;
 }
 
 async function refreshPower(season: number, split: SeasonSplit): Promise<{
@@ -927,15 +944,15 @@ async function refreshPower(season: number, split: SeasonSplit): Promise<{
     if (base?.length) cacheSet("live:active-season", active, TTL.averages);
   }
   if (!base?.length) return null;
-  const [teams, advanced, standings, opponent] = await Promise.all([
+  const [teams, advanced, standings, opponent, defense, shooting] = await Promise.all([
     liveTeams(),
-    within(fetchGoatTeamSeasonAverages(active, split, "general", "advanced"), 8000, null),
-    within(fetchGoatStandings(active), 8000, null),
-    within(fetchGoatTeamSeasonAverages(active, split, "general", "opponent"), 8000, null),
+    fetchGoatTeamSeasonAverages(active, split, "general", "advanced"),
+    fetchGoatStandings(active),
+    fetchGoatTeamSeasonAverages(active, split, "general", "opponent"),
+    fetchGoatTeamSeasonAverages(active, split, "general", "defense"),
+    fetchGoatTeamSeasonAverages(active, split, "shooting", "by_zone_opponent"),
   ]);
   if (!teams.length) return null;
-  const shooting: unknown[] | null = null;
-  void within(fetchGoatTeamSeasonAverages(active, split, "shooting", "by_zone_base"), 8000, null);
   if (!base?.length && !advanced?.length) return null;
   const standingMap = new Map<string, StandingRow>();
   for (const row of (standings ?? []) as StandingRow[]) {
@@ -948,6 +965,7 @@ async function refreshPower(season: number, split: SeasonSplit): Promise<{
     const bag = teamBag(base, team.abbr);
     const adv = teamBag(advanced, team.abbr);
     const opp = teamBag(opponent, team.abbr);
+    const against = teamBag(defense, team.abbr);
     const shoot = teamBag(shooting, team.abbr);
     const off = num(adv, "off_rating", "offensive_rating");
     const def = num(adv, "def_rating", "defensive_rating");
@@ -963,10 +981,10 @@ async function refreshPower(season: number, split: SeasonSplit): Promise<{
     const efg = fgm != null && fga ? teamRate((fgm ?? 0) + 0.5 * (fg3m ?? 0), fga) : asPercentPoints(num(bag, "fg_pct"));
     const tovPct = tov != null && fga != null ? teamRate(tov, fga + 0.44 * (fta ?? 0) + tov) : asPercentPoints(num(adv, "tm_tov_pct"));
     const oppRate = turnoverRatePct(
-      num(opp, "tov", "turnover"),
-      num(opp, "fga"),
-      num(opp, "fta"),
-      num(opp, "tm_tov_pct", "tov_pct", "opp_tov_pct"),
+      num(opp, "tov", "turnover", "opp_tov") ?? num(against, "opp_tov", "tov"),
+      num(opp, "fga", "opp_fga") ?? num(against, "opp_fga", "fga"),
+      num(opp, "fta", "opp_fta") ?? num(against, "opp_fta", "fta"),
+      num(against, "opp_turnover_pct", "opp_tov_pct") ?? num(opp, "tm_tov_pct", "tov_pct", "opp_tov_pct", "opp_turnover_pct"),
     );
     if (oppRate != null) oppTovPct.set(team.abbr, oppRate);
     const ftr = fta != null && fga ? teamRate(fta, fga) : undefined;
@@ -988,19 +1006,19 @@ async function refreshPower(season: number, split: SeasonSplit): Promise<{
       tov: round1(tovPct ?? Number.NaN),
       oreb: round1(asPercentPoints(oreb) ?? Number.NaN),
       ftr: round1(ftr ?? Number.NaN),
-      rim: round1(findRim(shoot) ?? Number.NaN),
+      rim: round1(findRim(shoot) ?? asPercentPoints(num(against, "opp_fg_pct", "defended_at_rim_fg_pct")) ?? Number.NaN),
       glass: round1(asPercentPoints(dreb) ?? Number.NaN),
       dtov: Number.NaN,
-      defEfg: round1((() => {
-        const oppFgm = num(opp, "fgm");
-        const oppFga = num(opp, "fga");
-        const oppFg3m = num(opp, "fg3m");
+      defEfg: round1(asPercentPoints(num(against, "opp_efg_pct") ?? num(opp, "opp_efg_pct")) ?? (() => {
+        const oppFgm = num(opp, "fgm", "opp_fgm");
+        const oppFga = num(opp, "fga", "opp_fga");
+        const oppFg3m = num(opp, "fg3m", "opp_fg3m");
         return oppFgm != null && oppFga ? teamRate((oppFgm ?? 0) + 0.5 * (oppFg3m ?? 0), oppFga) ?? Number.NaN : Number.NaN;
       })()),
       defTov: round1(oppRate ?? Number.NaN),
-      defFtr: round1((() => {
-        const oppFta = num(opp, "fta");
-        const oppFga = num(opp, "fga");
+      defFtr: round1(asPercentPoints(num(against, "opp_free_throw_attempt_rate", "opp_ftr") ?? num(opp, "opp_free_throw_attempt_rate")) ?? (() => {
+        const oppFta = num(opp, "fta", "opp_fta");
+        const oppFga = num(opp, "fga", "opp_fga");
         return oppFta != null && oppFga ? teamRate(oppFta, oppFga) ?? Number.NaN : Number.NaN;
       })()),
       ranks: {},
@@ -1018,8 +1036,8 @@ async function refreshPower(season: number, split: SeasonSplit): Promise<{
     average: leagueAverage(ranked),
     updatedAt: cachedUpdatedAt() || new Date().toISOString(),
   };
-  if (active === season) cacheSet(key, payload, TTL.averages);
-  else cacheSet(`power:dtov:${active}:${split}`, payload, TTL.averages);
+  if (active === season) await cacheSetAndWait(key, payload, TTL.averages);
+  else await cacheSetAndWait(`power:dtov:${active}:${split}`, payload, TTL.averages);
   return payload;
 }
 

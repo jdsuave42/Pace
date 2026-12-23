@@ -29,7 +29,7 @@ export type TeamPower = {
 };
 
 const KEYS = ["net", "off", "def", "pace", "efg", "tov", "oreb", "ftr", "rim", "glass", "dtov", "defEfg", "defTov", "defFtr"] as const;
-const LOWER_BETTER = new Set(["def", "tov", "defEfg", "defFtr"]);
+const LOWER_BETTER = new Set(["def", "tov", "rim", "defEfg", "defFtr"]);
 
 export function rankTeamPower(rows: TeamPower[]): TeamPower[] {
   const ranked = rows.map((row) => ({ ...row, ranks: { ...row.ranks } }));

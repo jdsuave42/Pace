@@ -22,7 +22,7 @@ export default function DisclaimerPage() {
         Figures may be delayed, incomplete, or inaccurate. Sample NBA statistics are illustrative and are labeled when shown. Always verify important figures independently. {LEGAL.owner} is not responsible for decisions made in reliance on this website.
       </p>
       <h2>Contact</h2>
-      <p>{LEGAL.email}</p>
+      <p>{LEGAL.owner}. {LEGAL.email}</p>
     </main>
   );
 }

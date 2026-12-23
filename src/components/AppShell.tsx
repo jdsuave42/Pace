@@ -178,7 +178,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           return;
         }
         if (!payload.playersCount || !payload.teamsCount) {
-          setLiveNote("Live BALLDONTLIE players or teams did not load. The board is empty until the next successful read.");
+          Promise.all([
+            fetch("/api/analytics?sport=nba").then((response) => response.json() as Promise<{ players?: unknown[] }>),
+            fetch("/api/power").then((response) => response.json() as Promise<{ teams?: unknown[] }>),
+          ]).then(([analytics, power]) => {
+            if (cancelled) return;
+            if ((analytics.players?.length ?? 0) > 0 && (power.teams?.length ?? 0) > 0) {
+              setLiveNote("");
+              return;
+            }
+            setLiveNote("Live BALLDONTLIE players or teams did not load. The board is empty until the next successful read.");
+          }).catch(() => {
+            if (!cancelled) setLiveNote("Live BALLDONTLIE players or teams did not load. The board is empty until the next successful read.");
+          });
           return;
         }
         setLiveNote("");

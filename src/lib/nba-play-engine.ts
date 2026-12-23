@@ -1,4 +1,4 @@
-import { cacheGet, cacheHydrate, cacheSet, dedupe, TTL } from "./cache";
+import { cacheGet, cacheHydrateMany, cacheSetAndWait, dedupe, TTL } from "./cache";
 import { livePlayerId } from "./nba-goat-map";
 import { fetchGoatBoxScore, fetchGoatGameLineups, fetchGoatPlays, goatEnabled, withGoatPriority } from "./nba-goat";
 import {
@@ -95,7 +95,7 @@ export function readParsedGame(gameId: number): ParsedGame | null {
 }
 
 export async function hydrateParsedGames(gameIds: number[]): Promise<void> {
-  await Promise.all(gameIds.map((id) => cacheHydrate(parsedKey(id))));
+  await cacheHydrateMany(gameIds.map((id) => parsedKey(id)));
 }
 
 export function parsedGameUsable(game: ParsedGame | null | undefined): game is ParsedGame {
@@ -444,7 +444,7 @@ async function parseAndStore(game: { id: number; homeId: number; awayId: number 
       plays: plays as GoatPlay[],
       lineups: lineups as GoatGameLineup[],
     });
-    if (parsed.ok) cacheSet(parsedKey(game.id), parsed, TTL.finished);
+    if (parsed.ok) await cacheSetAndWait(parsedKey(game.id), parsed, TTL.finished);
     return parsed.ok ? parsed : null;
   });
 }
@@ -491,6 +491,18 @@ export function kickLeaguePlayWarm(games: Array<{ id: number; homeId: number; aw
       warmSet().delete(token);
     }
   });
+}
+
+/** Parse the next missing games during this request so a cold instance still advances. */
+export async function advancePlayWarm(games: Array<{ id: number; homeId: number; awayId: number; season: number }>, budgetMs = 9000): Promise<void> {
+  if (!goatEnabled()) return;
+  await hydrateParsedGames(games.map((game) => game.id));
+  const started = Date.now();
+  for (const game of games) {
+    if (game.season < 2025 || readParsedGame(game.id)) continue;
+    if (Date.now() - started > budgetMs) break;
+    await parseFinishedGame(game);
+  }
 }
 
 export function collectParsed(gameIds: number[]): ParsedGame[] {

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { externalCacheMode, upstashDelete, upstashDeletePrefix, upstashGet, upstashSet } from "./upstash-cache";
+import { externalCacheMode, upstashDelete, upstashDeletePrefix, upstashGet, upstashMGet, upstashSet } from "./upstash-cache";
 
 export { externalCacheMode };
 
@@ -155,6 +155,22 @@ export async function cacheHydrate(key: string): Promise<void> {
   const remote = await upstashGet(key);
   if (!remote) return;
   cacheMap().set(key, { value: remote.value, expires: remote.expires });
+}
+
+export async function cacheHydrateMany(keys: string[]): Promise<void> {
+  if (externalCacheMode() !== "upstash") return;
+  const missing = keys.filter((key) => !cacheFresh(key));
+  for (let index = 0; index < missing.length; index += 40) {
+    const slice = missing.slice(index, index + 40);
+    const rows = await upstashMGet(slice);
+    for (const row of rows) cacheMap().set(row.key, { value: row.value, expires: row.expires });
+  }
+}
+
+export async function cacheSetAndWait<T>(key: string, value: T, ttlMs: number): Promise<void> {
+  cacheSet(key, value, ttlMs);
+  const expires = Date.now() + ttlMs;
+  if (persistable(key, ttlMs) || ttlMs >= TTL.finished) await upstashSet(key, value, expires);
 }
 
 export function cacheDelete(key: string): void {

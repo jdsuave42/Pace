@@ -77,7 +77,7 @@ export default function LineupLab() {
     let cancelled = false;
     let tries = 0;
     const load = () => {
-      fetch(`/api/lineups?${params}`)
+      fetch(`/api/lineups?${params}&_=${Date.now()}`, { cache: "no-store" })
         .then((response) => response.json())
         .then((payload: LineupPayload) => {
           if (cancelled) return;
