@@ -149,6 +149,10 @@ test("displayed NBA metrics are not filled from a simulated tracking dataset", (
   assert.match(source("src/components/LineupLab.tsx"), /Shooting-luck adjustment/);
   assert.match(source("src/components/LineupLab.tsx"), /OFF FTR/);
   assert.match(source("src/components/LineupLab.tsx"), /DEF eFG%/);
+  assert.match(source("src/app/teams/page.tsx"), /dTOV/);
+  assert.match(source("src/app/teams/[abbr]/page.tsx"), /teamDtov/);
+  assert.match(source("src/lib/nba-live.ts"), /"opponent"/);
+  assert.match(source("src/lib/nba-power.ts"), /"dtov"/);
 });
 
 test("Top Lineups Sample column renders shared minutes as a number", () => {

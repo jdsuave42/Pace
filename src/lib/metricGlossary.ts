@@ -81,6 +81,7 @@ export const METRIC_GLOSSARY: MetricGlossaryEntry[] = [
   entry("teamFtr", "Free-Throw Rate", "Team free-throw figure on the Power Rankings board. Computed from BALLDONTLIE GOAT team totals.", "FTr = FTA / FGA", "FTr"),
   entry("teamRim", "Rim Field Goal Percentage", "Team rim shooting figure. Higher is better. Shown only when BALLDONTLIE GOAT returns a rim or restricted-area percentage.", "Rim FG% = BALLDONTLIE GOAT rim or restricted-area FG%", "Rim FG%"),
   entry("teamGlass", "Defensive Glass", "Team defensive-rebound figure. Higher is better. Uses the BALLDONTLIE GOAT defensive-rebound percentage when it is returned.", "DREB% = BALLDONTLIE GOAT team dreb_pct", "Glass", ["defensive glass"]),
+  entry("teamDtov", "dTOV influence", "How much a club raises or lowers its opponents' turnover rate relative to league average for the selected season. A positive mark means the defense forced more turnovers than the league average. The live Teams board computes opponent turnover rate from BALLDONTLIE GOAT opponent totals. Sample mode leaves the figure blank.", "dTOV = Opponent TOV% − League Avg TOV%", "dTOV", ["dTOV influence", "defensive turnover influence"]),
   entry("teamRecord", "Record", "Win-loss record from BALLDONTLIE GOAT standings.", "Record = GOAT wins − GOAT losses", "W-L"),
 
   entry("lineupPoss", "Possessions", "Possessions in the selected lineup window. More possessions make the rates steadier. Summed from BALLDONTLIE GOAT lineup rows.", "POSS = sum of GOAT lineup possessions", "POSS"),
@@ -163,6 +164,7 @@ export const TEAM_METRIC_IDS: Record<string, string> = {
   ftr: "teamFtr",
   rim: "teamRim",
   glass: "teamGlass",
+  dtov: "teamDtov",
   wins: "teamRecord",
 };
 
@@ -174,7 +176,7 @@ export const REQUIRED_DESK_METRIC_IDS = [
   "creationFreq", "spacingFreq", "transitionFreq", "finishingFreq",
   "creationRts", "spacingRts", "transitionRts", "finishingRts",
   "dfga36", "dfgDiff", "rimDfga36", "rimDiff", "lballs36", "defl36",
-  "teamNet", "teamOff", "teamDef", "teamPace", "teamEfg", "teamTov", "teamOreb", "teamFtr", "teamRim", "teamGlass",
+  "teamNet", "teamOff", "teamDef", "teamPace", "teamEfg", "teamTov", "teamOreb", "teamFtr", "teamRim", "teamGlass", "teamDtov",
   "lineupPoss", "lineupMin", "lineupNet", "lineupOff", "lineupDef", "lineupPace", "lineupTs", "lineupEfg", "lineupSwing",
   "lineupOefg", "lineupOtov", "lineupOoreb", "lineupDoreb",
   "lineupOftr", "lineupDefg", "lineupDtov", "lineupDftr",

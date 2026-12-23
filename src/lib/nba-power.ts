@@ -1,5 +1,8 @@
 import sample from "@/data/nba-sample.json";
+import { applyDtovInfluence, dtovInfluence, leagueTurnoverAverage, turnoverRatePct } from "./dtov";
 import { nbaLatestSeason } from "./season";
+
+export { applyDtovInfluence, dtovInfluence, leagueTurnoverAverage, turnoverRatePct };
 
 export type TeamPower = {
   abbr: string;
@@ -18,10 +21,11 @@ export type TeamPower = {
   ftr: number;
   rim: number;
   glass: number;
+  dtov: number;
   ranks: Record<string, number>;
 };
 
-const KEYS = ["net", "off", "def", "pace", "efg", "tov", "oreb", "ftr", "rim", "glass"] as const;
+const KEYS = ["net", "off", "def", "pace", "efg", "tov", "oreb", "ftr", "rim", "glass", "dtov"] as const;
 const LOWER_BETTER = new Set(["def", "tov"]);
 
 export function rankTeamPower(rows: TeamPower[]): TeamPower[] {
@@ -82,6 +86,7 @@ export function teamPowerRatings(season = nbaLatestSeason()): TeamPower[] {
       ftr: round1(22 + ((seed >> 1) % 40) / 10),
       rim: round1(58 + ((seed >> 7) % 40) / 10),
       glass: round1(70 + ((seed >> 8) % 40) / 10),
+      dtov: Number.NaN,
       ranks: {} as Record<string, number>,
     };
   });
@@ -110,6 +115,7 @@ export function leagueAverage(rows: TeamPower[]): TeamPower {
     ftr: avg("ftr"),
     rim: avg("rim"),
     glass: avg("glass"),
+    dtov: avg("dtov"),
     ranks: {},
   };
 }

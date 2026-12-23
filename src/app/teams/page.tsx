@@ -8,9 +8,10 @@ import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
 import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
 import { nbaSeasonLabel } from "@/lib/season";
 import type { TeamPower } from "@/lib/nba-power";
+import { formatLineupDelta, lineupDeltaTone } from "@/lib/lineup-delta";
 import LastUpdated from "@/components/LastUpdated";
 
-type SortKey = "net" | "off" | "def" | "pace" | "efg" | "tov" | "oreb" | "ftr" | "rim" | "glass" | "wins";
+type SortKey = "net" | "off" | "def" | "pace" | "efg" | "tov" | "oreb" | "ftr" | "rim" | "glass" | "dtov" | "wins";
 
 export default function TeamsPage() {
   return (
@@ -51,7 +52,11 @@ function TeamsBoard() {
 
   const rows = useMemo(() => {
     const sign = dir === "desc" ? -1 : 1;
-    return [...teams].sort((a, b) => ((a[sortKey] - b[sortKey]) * sign) || a.name.localeCompare(b.name));
+    return [...teams].sort((a, b) => {
+      const left = Number.isFinite(a[sortKey]) ? a[sortKey] : (dir === "desc" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY);
+      const right = Number.isFinite(b[sortKey]) ? b[sortKey] : (dir === "desc" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY);
+      return ((left - right) * sign) || a.name.localeCompare(b.name);
+    });
   }, [teams, sortKey, dir]);
 
   function header(key: SortKey, label: string) {
@@ -107,6 +112,7 @@ function TeamsBoard() {
                 {header("ftr", "FTR")}
                 {header("rim", "Rim FG%")}
                 {header("glass", "DREB%")}
+                {header("dtov", "dTOV")}
               </tr>
             </thead>
             <tbody>
@@ -127,6 +133,8 @@ function PowerRow({ team, rank, pinned, seasonQuery }: { team: TeamPower; rank: 
       {team.ranks[key] ? <small className="rank-inline"> {team.ranks[key]}</small> : null}
     </td>
   );
+  const dtov = Number.isFinite(team.dtov) ? formatLineupDelta(team.dtov) : "—";
+  const dtovTone = Number.isFinite(team.dtov) ? lineupDeltaTone("dtov", team.dtov) : "flat";
   return (
     <tr className={pinned ? "league-avg" : ""}>
       <td>{rank}</td>
@@ -142,6 +150,10 @@ function PowerRow({ team, rank, pinned, seasonQuery }: { team: TeamPower; rank: 
       {cell("ftr")}
       {cell("rim")}
       {cell("glass")}
+      <td className="stat">
+        <span className={`signed ${dtovTone}`}>{dtov}</span>
+        {team.ranks.dtov ? <small className="rank-inline"> {team.ranks.dtov}</small> : null}
+      </td>
     </tr>
   );
 }

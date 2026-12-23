@@ -1090,6 +1090,9 @@ footer .inner { display: grid; gap: 10px; }
 .delta.better { color: #166534; }
 .delta.worse { color: #b91c1c; }
 .delta.flat { color: var(--muted); }
+.signed.better { color: #166534; }
+.signed.worse { color: #b91c1c; }
+.signed.flat { color: inherit; }
 .onoff-line { line-height: 1.55; }
 .lineup-row { cursor: pointer; }
 .lineup-row.on { background: var(--accent-soft); }
@@ -1230,6 +1233,8 @@ html[data-theme="dark"] tbody tr:nth-child(even) { background: #101722; }
 html[data-theme="dark"] .query-hit { background: #3a2a12; }
 html[data-theme="dark"] .delta.better { color: #4ade80; }
 html[data-theme="dark"] .delta.worse { color: #f87171; }
+html[data-theme="dark"] .signed.better { color: #4ade80; }
+html[data-theme="dark"] .signed.worse { color: #f87171; }
 html[data-theme="dark"] .chip.on,
 html[data-theme="dark"] .btn.primary,
 html[data-theme="dark"] .desk button.on { color: #1c1408; }

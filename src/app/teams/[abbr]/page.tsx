@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { initials } from "@/lib/format";
 import type { TeamPower } from "@/lib/nba-power";
+import { formatLineupDelta, lineupDeltaTone } from "@/lib/lineup-delta";
 import { onSeasonRoster } from "@/lib/nba-roster";
 import { nbaSeasonLabel } from "@/lib/season";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
@@ -63,6 +64,7 @@ function TeamDesk() {
   const factors = [
     ["teamOff", "Offense Rating", team.off, team.ranks.off],
     ["teamDef", "Defense Rating", team.def, team.ranks.def],
+    ["teamDtov", "dTOV influence", team.dtov, team.ranks.dtov],
     ["teamNet", "Net Rating", team.net, team.ranks.net],
     ["teamPace", "Pace", team.pace, team.ranks.pace],
     ["teamEfg", "Shot Making", team.efg, team.ranks.efg],
@@ -96,7 +98,13 @@ function TeamDesk() {
           {factors.map(([id, label, value, rank]) => (
             <div key={id}>
               <span className="muted"><MetricTooltip id={id} label={label} /></span>
-              <strong>{Number.isFinite(value) ? value.toFixed(1) : "—"} <small className="rank-inline">{rank || "—"}</small></strong>
+              <strong>
+                {id === "teamDtov"
+                  ? <span className={`signed ${Number.isFinite(value) ? lineupDeltaTone("dtov", value) : "flat"}`}>{Number.isFinite(value) ? formatLineupDelta(value) : "—"}</span>
+                  : (Number.isFinite(value) ? value.toFixed(1) : "—")}
+                {" "}
+                <small className="rank-inline">{rank || "—"}</small>
+              </strong>
             </div>
           ))}
         </div>
