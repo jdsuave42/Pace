@@ -1,4 +1,5 @@
-import { cacheDeletePrefixAsync, cacheGet, cacheSet, dedupe, TTL } from "./cache";
+import { cacheDeletePrefixAsync, cacheExpirePrefixAsync, cacheGet, cacheHydrateMany, cacheSet, dedupe, TTL } from "./cache";
+import { upstashGet } from "./upstash-cache";
 import {
   fetchGoatBoxScore,
   fetchGoatGameLineups,
@@ -31,6 +32,7 @@ type RefreshState = {
   lastPoll: number;
   updatedAt: string;
   seasonDirtyUntil: number;
+  lastExpire: number;
   syncDone: Partial<Record<SyncSlot, string>>;
   backfillDone: boolean;
   backfillCursor: number;
@@ -40,6 +42,7 @@ type RefreshState = {
 const store = globalThis as unknown as { ppRefresh?: RefreshState };
 
 const HISTORY_FIRST_SEASON = 2020;
+const DIRTY_RECHECK_MS = 15 * 60 * 1000;
 
 const SLOW_AVERAGES: Array<{ category: "tracking" | "playtype" | "defense" | "shooting" | "hustle" | "general"; type?: string }> = [
   { category: "general", type: "base" },
@@ -66,12 +69,69 @@ function state(): RefreshState {
     lastPoll: 0,
     updatedAt: "",
     seasonDirtyUntil: 0,
+    lastExpire: 0,
     syncDone: {},
     backfillDone: false,
     backfillCursor: 0,
     lineupBackfillCursor: 0,
   };
   return store.ppRefresh;
+}
+
+type SharedRefresh = {
+  lastPoll: number;
+  updatedAt: string;
+  syncDone: Partial<Record<SyncSlot, string>>;
+  backfillDone: boolean;
+  seasonDirtyUntil: number;
+  lastExpire: number;
+};
+
+const SHARED_KEY = "refresh:shared";
+
+/**
+ * On Vercel each server instance starts with empty memory. The refresh bookkeeping is shared
+ * through Upstash so a new instance does not repeat a poll, a slow sync or a backfill that
+ * another instance already ran.
+ */
+async function loadShared(): Promise<void> {
+  const remote = await upstashGet(SHARED_KEY);
+  const shared = remote?.value as Partial<SharedRefresh> | undefined;
+  if (!shared) return;
+  const local = state();
+  local.lastPoll = Math.max(local.lastPoll, shared.lastPoll ?? 0);
+  if ((shared.updatedAt ?? "") > local.updatedAt) local.updatedAt = shared.updatedAt ?? local.updatedAt;
+  for (const [slot, date] of Object.entries(shared.syncDone ?? {}) as Array<[SyncSlot, string | undefined]>) {
+    if (date && (!local.syncDone[slot] || date > (local.syncDone[slot] ?? ""))) local.syncDone[slot] = date;
+  }
+  local.backfillDone ||= Boolean(shared.backfillDone);
+  local.seasonDirtyUntil = Math.max(local.seasonDirtyUntil, shared.seasonDirtyUntil ?? 0);
+  local.lastExpire = Math.max(local.lastExpire, shared.lastExpire ?? 0);
+}
+
+function saveShared(): void {
+  const local = state();
+  const shared: SharedRefresh = {
+    lastPoll: local.lastPoll,
+    updatedAt: local.updatedAt,
+    syncDone: local.syncDone,
+    backfillDone: local.backfillDone,
+    seasonDirtyUntil: local.seasonDirtyUntil,
+    lastExpire: local.lastExpire,
+  };
+  cacheSet(SHARED_KEY, shared, TTL.history);
+}
+
+/** A game counts as ingested when its box score is already in the shared cache. */
+async function rememberIngested(ids: number[]): Promise<void> {
+  const local = state();
+  const unknown = ids.filter((id) => !local.ingested.has(id) || !local.lineupReady.has(id));
+  if (!unknown.length) return;
+  await cacheHydrateMany(unknown.flatMap((id) => [`box:${id}`, `lineup-game:${id}`]));
+  for (const id of unknown) {
+    if (cacheGet(`box:${id}`)) local.ingested.add(id);
+    if (cacheGet(`lineup-game:${id}`)) local.lineupReady.add(id);
+  }
 }
 
 export function lastUpdatedAt(): string {
@@ -86,12 +146,17 @@ export function ingestedFinalIds(): number[] {
   return [...state().ingested];
 }
 
+/**
+ * Built boards are only marked stale, never deleted, so pages keep showing the last good
+ * board while a new one is built. Raw BALLDONTLIE pages are deleted so the rebuild reads new data.
+ */
 async function invalidateDerived(): Promise<void> {
+  state().lastExpire = Date.now();
   await Promise.all([
-    cacheDeletePrefixAsync("desk:"),
-    cacheDeletePrefixAsync("avg:"),
-    cacheDeletePrefixAsync("power:"),
-    cacheDeletePrefixAsync("lineup:"),
+    cacheExpirePrefixAsync("desk:"),
+    cacheExpirePrefixAsync("avg:"),
+    cacheExpirePrefixAsync("power:"),
+    cacheExpirePrefixAsync("lineup:"),
     cacheDeletePrefixAsync("goat:/nba/v1/season_averages"),
     cacheDeletePrefixAsync("goat:/nba/v1/team_season_averages"),
     cacheDeletePrefixAsync("goat:/nba/v1/lineup_stats"),
@@ -164,6 +229,7 @@ async function backfillHistoryNow(): Promise<void> {
   if (current.lineupBackfillCursor >= lineupJobs.length) {
     current.backfillDone = true;
     cacheSet("refresh:backfill", "done", TTL.history);
+    saveShared();
   }
 }
 
@@ -175,11 +241,15 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
     return { updatedAt: current.updatedAt, refreshed: [] };
   }
   return dedupe("refresh:poll", async () => {
+    await loadShared();
     const latest = state();
     const due = dueSyncSlot(now, latest.syncDone);
     if (Date.now() - latest.lastPoll < TTL.games && latest.updatedAt && !due && latest.backfillDone) {
       return { updatedAt: latest.updatedAt, refreshed: [] };
     }
+    // Claim this poll right away so other instances skip it while it runs.
+    latest.lastPoll = Date.now();
+    saveShared();
     const today = etToday(now);
     const yesterday = shiftDate(today, -1);
     const games = (((await fetchGoatGames([today, yesterday])) ?? []) as Array<GameLike & {
@@ -193,6 +263,7 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
       game.home_team?.id ?? game.home_team_id,
       game.visitor_team?.id ?? game.visitor_team_id,
     ));
+    await rememberIngested(games.filter((game) => isFinalGame(game)).map((game) => Number(game.id)).filter((id) => Number.isInteger(id) && id > 0));
     const fresh = newlyFinalIds(games, latest.ingested);
     const retryLineups = games
       .filter((game) => isFinalGame(game))
@@ -229,13 +300,17 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
     if (!latest.backfillDone) {
       void dedupe("refresh:backfill", () => backfillHistory());
     }
-    if (fresh.length || retryLineups.length || due || Date.now() < latest.seasonDirtyUntil) {
+    // After games go final, BALLDONTLIE keeps correcting box scores for a while. Recheck every
+    // 15 minutes in that window instead of on every 2.5-minute poll.
+    const dirtyRecheck = Date.now() < latest.seasonDirtyUntil && Date.now() - latest.lastExpire >= DIRTY_RECHECK_MS;
+    if (fresh.length || retryLineups.length || due || dirtyRecheck) {
       await invalidateDerived();
     }
     if (fresh.length) latest.seasonDirtyUntil = Date.now() + 6 * 60 * 60 * 1000;
     latest.lastPoll = Date.now();
     latest.updatedAt = new Date().toISOString();
     cacheSet("refresh:updatedAt", latest.updatedAt, TTL.averages);
+    saveShared();
     return { updatedAt: latest.updatedAt, refreshed: fresh };
   });
 }

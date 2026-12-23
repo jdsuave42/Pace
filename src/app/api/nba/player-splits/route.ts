@@ -3,10 +3,12 @@ import { ensurePlayerSplits, loadLiveDesk } from "@/lib/nba-live";
 import type { AnalyticsPayload } from "@/lib/types";
 import { canonicalNbaPlayerId } from "@/lib/player-id";
 import { NBA_DESK_SEASON, parseSeason, parseSplit } from "@/lib/season";
+import { finishInBackground } from "@/lib/keep-alive";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  finishInBackground();
   const url = new URL(request.url);
   const playerId = canonicalNbaPlayerId(url.searchParams.get("player") ?? "");
   if (!playerId) {

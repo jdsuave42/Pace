@@ -101,6 +101,11 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
     return () => window.removeEventListener("keydown", onKey);
   }, [share]);
 
+  const playerName = player?.name;
+  useEffect(() => {
+    if (playerName) document.title = `${playerName} · Pace & Pitch`;
+  }, [playerName]);
+
   const headlines = useMemo(() => {
     if (!data) return [];
     const preferred = sport === "nba" ? ["pts36", "ts", "ast36", "rts"] : data.role === "pitchers" ? ["era", "fip", "whip", "k9"] : ["ops", "woba", "obp", "opsPlus"];

@@ -26,7 +26,7 @@ function TeamsBoard() {
   const [teams, setTeams] = useState<TeamPower[]>([]);
   const [average, setAverage] = useState<TeamPower | null>(null);
   const [mode, setMode] = useState<"sample" | "live">("sample");
-  const [modeLabel, setModeLabel] = useState("Sample Team Power Ratings");
+  const [modeLabel, setModeLabel] = useState("Loading ratings…");
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
   const [loadNote, setLoadNote] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("net");
@@ -81,7 +81,7 @@ function TeamsBoard() {
         <div>
           <p className="kicker">Hardwood desk</p>
           <h1>Teams</h1>
-          <p>{nbaSeasonLabel(season)} Power Rankings are ordered purely by Net Rating, highest first. There is no composite formula. Click a column to sort by that figure; Rank stays the Net Rating rank. League rank sits beside each figure. No club logos.</p>
+          <p>{nbaSeasonLabel(season)} Power Rankings, ordered by Net Rating: points scored minus points allowed per 100 possessions. Click a column to sort by it; Rank stays the Net Rating rank, and the small number beside each figure is its league rank.</p>
         </div>
         <div>
           <span className={`statusline ${mode === "live" ? "live" : "sample"}`}>{modeLabel}</span>
@@ -121,8 +121,70 @@ function TeamsBoard() {
             </tbody>
           </table>
         </div>
+        <div className="team-cards" aria-label="Power Rankings as cards">
+          <label className="team-cards-sort">
+            <span>Sort by</span>
+            <select value={sortKey} onChange={(event) => {
+              const key = event.target.value as SortKey;
+              setSortKey(key);
+              setDir(key === "def" || key === "tov" ? "asc" : "desc");
+            }}>
+              {SORT_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          <ol>
+            {rows.map((team) => <TeamCard key={team.abbr} team={team} seasonQuery={seasonQuery} />)}
+          </ol>
+          {average ? <p className="muted team-cards-avg">League average: NET {fmtSigned(average.net)} · ORTG {fmt(average.off)} · DRTG {fmt(average.def)} · PACE {fmt(average.pace)}</p> : null}
+        </div>
       </section>
     </main>
+  );
+}
+
+const SORT_OPTIONS: [SortKey, string][] = [
+  ["net", "Net Rating"], ["wins", "Record"], ["off", "Offense (ORTG)"], ["def", "Defense (DRTG)"], ["pace", "Pace"],
+  ["efg", "eFG%"], ["tov", "TOV%"], ["oreb", "OREB%"], ["ftr", "FTR"], ["rim", "Rim FG%"], ["glass", "DREB%"],
+];
+
+function fmt(value: number, digits = 1) {
+  return Number.isFinite(value) ? value.toFixed(digits) : "—";
+}
+
+function fmtSigned(value: number) {
+  if (!Number.isFinite(value)) return "—";
+  return `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+}
+
+function TeamCard({ team, seasonQuery }: { team: TeamPower; seasonQuery: string }) {
+  const tone = Number.isFinite(team.net) ? (team.net > 0 ? "better" : team.net < 0 ? "worse" : "") : "";
+  const stat = (label: string, key: "off" | "def" | "pace" | "efg") => (
+    <span>
+      <small>{label}</small>
+      <b>{fmt(team[key])}</b>
+      {team.ranks[key] ? <i>#{team.ranks[key]}</i> : null}
+    </span>
+  );
+  return (
+    <li>
+      <Link className="team-card" href={`/teams/${team.abbr}?${seasonQuery}`}>
+        <span className="team-card-rank">{team.ranks.net || "—"}</span>
+        <span className="team-card-name">
+          <strong>{team.name}</strong>
+          <small>{team.abbr} · {team.record}</small>
+        </span>
+        <span className={`team-card-net signed ${tone}`}>
+          <small>NET</small>
+          {fmtSigned(team.net)}
+        </span>
+        <span className="team-card-stats">
+          {stat("ORTG", "off")}
+          {stat("DRTG", "def")}
+          {stat("PACE", "pace")}
+          {stat("eFG%", "efg")}
+        </span>
+      </Link>
+    </li>
   );
 }
 

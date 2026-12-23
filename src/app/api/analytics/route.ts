@@ -3,11 +3,14 @@ import { mlbIsLocked } from "@/lib/launch";
 import { parseSeason, parseSplit, MLB_DESK_SEASON, NBA_DESK_SEASON, nbaLatestSeason } from "@/lib/season";
 import { goatEnabled } from "@/lib/nba-goat";
 import { canonicalNbaPlayerId } from "@/lib/player-id";
+import { SHARED_DATA_CACHE } from "@/lib/http";
 import type { MlbRole, Sport } from "@/lib/types";
+import { finishInBackground } from "@/lib/keep-alive";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  finishInBackground();
   const url = new URL(request.url);
   const sport = url.searchParams.get("sport") === "mlb" ? "mlb" : "nba";
   if (sport === "mlb" && mlbIsLocked()) {
@@ -62,6 +65,6 @@ export async function GET(request: Request) {
     );
   }
   return Response.json(payload, {
-    headers: { "cache-control": "no-store" },
+    headers: { "cache-control": payload.players.length ? SHARED_DATA_CACHE : "no-store" },
   });
 }

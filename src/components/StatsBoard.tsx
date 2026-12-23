@@ -154,7 +154,7 @@ export default function StatsBoard() {
       )}
       {(!data || data.players.length > 0) && <section className="panel">
         <div className="section-label">
-          <span>{rows.length} names</span>
+          <span>{data ? `${rows.length} names` : "Loading names…"}</span>
           <span>Rates and per-36 figures</span>
         </div>
         <div className="tablewrap">

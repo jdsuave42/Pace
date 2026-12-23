@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
-import { Figtree, IBM_Plex_Mono, Newsreader } from "next/font/google";
+import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import Providers from "@/components/Providers";
 import { BRAND } from "@/lib/brand";
 import "./globals.css";
 
-const sans = Figtree({ subsets: ["latin"], variable: "--font-sans" });
-const serif = Newsreader({ subsets: ["latin"], variable: "--font-serif" });
-const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-mono" });
+// Body text, display headings (kept on the --font-serif variable the stylesheet already uses)
+// and tabular figures.
+const sans = Inter({ subsets: ["latin"], variable: "--font-sans" });
+const serif = Space_Grotesk({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-serif" });
+const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-mono" });
 
-const THEME_BOOT = `(function(){try{var saved=localStorage.getItem("pp-theme");var theme=saved==="light"||saved==="dark"?saved:(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme;}catch(e){}})();`;
+const THEME_BOOT = `(function(){try{var saved=localStorage.getItem("pp-theme");var theme=saved==="light"||saved==="dark"?saved:"dark";document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme;}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: `${BRAND.name} · NBA analytics desk`,

@@ -1126,7 +1126,13 @@ export async function loadLiveLineupPool(
     games: Array<{ id: number; homeId: number; awayId: number; season: number }>;
   }>(key);
   if (cached) return cached;
-  return dedupe(key, async () => {
+  const stale = cachePeek<{
+    roster: LineupPlayer[];
+    stints: LiveStint[];
+    empty: boolean;
+    games: Array<{ id: number; homeId: number; awayId: number; season: number }>;
+  }>(key);
+  const rebuild = () => dedupe(key, async () => {
     const power = await loadLivePower(nbaLatestSeason(), "rs");
     const rank = new Map((power?.teams ?? []).map((row) => [row.abbr, row.ranks.net]));
     const rosterMap = new Map<string, LineupPlayer>();
@@ -1221,6 +1227,12 @@ export async function loadLiveLineupPool(
     if (stints.length || empty) cacheSet(key, payload, TTL.lineups);
     return payload;
   });
+  // Serve the last lineup book at once while a stale one is rebuilt in the background.
+  if (stale) {
+    void rebuild().catch(() => undefined);
+    return stale;
+  }
+  return rebuild();
 }
 
 export function liveModeLabel(season: number, updatedAt?: string): string {

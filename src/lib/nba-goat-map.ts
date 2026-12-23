@@ -116,14 +116,18 @@ export function parseLivePlayerId(id: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * Collapse BALLDONTLIE positions to G, F or C. Feeds mix forms like "G-F", "PG", "SF",
+ * "Guard" and "Forward-Center"; the first listed position wins.
+ */
 export function normalizePos(position: string | undefined): string {
   const raw = (position ?? "").trim().toUpperCase();
   if (!raw) return "—";
-  if (raw === "G" || raw === "F" || raw === "C") return raw;
-  if (raw.startsWith("C")) return "C";
-  if (raw.startsWith("G")) return "G";
-  if (raw.startsWith("F")) return "F";
-  return raw.slice(0, 1);
+  const first = raw.split(/[-/\s,]+/)[0] ?? raw;
+  if (first === "PG" || first === "SG" || first.startsWith("G")) return "G";
+  if (first === "SF" || first === "PF" || first.startsWith("F")) return "F";
+  if (first.startsWith("C")) return "C";
+  return "—";
 }
 
 export function mapSeasonLine(row: SeasonAverageRow): MappedSeasonLine | null {

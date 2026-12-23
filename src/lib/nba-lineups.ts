@@ -6,7 +6,6 @@ import { loadLiveLineupPool, type LiveStint } from "./nba-live";
 import {
   collectParsed,
   engineCoverage,
-  advancePlayWarm,
   hydrateParsedGames,
   kickLeaguePlayWarm,
   kickPlayWarm,
@@ -876,7 +875,8 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
   const prior = cachePeek<{ gameKey: string; gamesParsed: number; status: string; payload: LineupPayload }>(snapKey);
   if (prior?.status === "ready" && prior.gameKey === gameKey && prior.payload) return prior.payload;
   await hydrateParsedGames(playGames.map((game) => game.id));
-  await advancePlayWarm(playGames, 6000);
+  // Play-by-play parsing runs in the background (kept alive by after() on Vercel). The page shows
+  // "warming" and polls until it lands, so the request itself never waits on it.
   kickPlayWarm(`plays:${query.team}:${query.from}:${query.to}:${query.split}`, playGames);
   kickLeaguePlayWarm(playGames);
   void warmLeagueSeason(query.from, query.split);

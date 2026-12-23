@@ -72,7 +72,7 @@ export function useSport(): [Sport, (s: Sport) => void] {
 function readTheme(): "light" | "dark" {
   const saved = window.localStorage.getItem("pp-theme");
   if (saved === "light" || saved === "dark") return saved;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "dark";
 }
 
 export default function AppShell({ children }: { children: React.ReactNode }) {

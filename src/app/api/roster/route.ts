@@ -6,10 +6,12 @@ import { onSeasonRoster } from "@/lib/nba-roster";
 import { parseTeamId } from "@/lib/request-guards";
 import { nbaLatestSeason } from "@/lib/season";
 import { isNbaTeamAbbr } from "@/lib/nba-teams";
+import { finishInBackground } from "@/lib/keep-alive";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  finishInBackground();
   const url = new URL(request.url);
   const teamIdRaw = url.searchParams.get("teamId");
   const abbr = (url.searchParams.get("abbr") ?? "").toUpperCase();

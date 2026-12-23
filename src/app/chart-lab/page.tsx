@@ -25,6 +25,8 @@ function ChartLab() {
   const [xKey, setXKey] = useState("ts");
   const [yKey, setYKey] = useState("pts36");
   const [team, setTeam] = useState("ALL");
+  const [minMinutes, setMinMinutes] = useState("15");
+  const [loadError, setLoadError] = useState("");
   const [highlightQuery, setHighlightQuery] = useState("");
   const [highlightIds, setHighlightIds] = useState<string[]>([]);
 
@@ -32,20 +34,30 @@ function ChartLab() {
     const params = new URLSearchParams({ sport });
     if (sport === "mlb") params.set("role", role);
     if (sport === "nba") params.set("season", nbaSeasonLabel(season));
+    setLoadError("");
     fetch(`/api/analytics?${params}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      })
       .then((payload: AnalyticsPayload) => {
         setData(payload);
         const keys = (payload.rateMetrics ?? payload.metrics).map((m) => m.key);
         setXKey(keys.includes("ts") ? "ts" : keys.includes("ops") ? "ops" : keys.includes("era") ? "era" : keys[0]);
         setYKey(keys.includes("pts36") ? "pts36" : keys.includes("woba") ? "woba" : keys.includes("fip") ? "fip" : keys[1] ?? keys[0]);
-      });
+      })
+      .catch(() => setLoadError("The chart data could not be loaded. Refresh the page to try again."));
   }, [sport, role, season]);
 
   const teams = useMemo(() => Array.from(new Set(data?.players.map((p) => p.team) ?? [])).sort(), [data]);
   const rows = useMemo(
-    () => (data?.players ?? []).filter((p) => team === "ALL" || p.team === team),
-    [data, team],
+    () => {
+      // Tiny samples (a few minutes a night) stretch the axes and bury everyone else.
+      const floor = Number(minMinutes);
+      const useFloor = sport === "nba" && minMinutes !== "" && Number.isFinite(floor);
+      return (data?.players ?? []).filter((p) => (team === "ALL" || p.team === team) && (!useFloor || (p.values.min ?? 0) >= floor));
+    },
+    [data, team, minMinutes, sport],
   );
   const chartMetrics = data?.rateMetrics ?? data?.metrics ?? [];
   const plotted = rows.filter((player) => Number.isFinite(player.values[xKey]) && Number.isFinite(player.values[yKey]));
@@ -79,6 +91,12 @@ function ChartLab() {
           <option value="ALL">All clubs</option>
           {teams.map((t) => <option key={t}>{t}</option>)}
         </select>
+        {sport === "nba" && (
+          <label className="floor">
+            Min minutes
+            <input value={minMinutes} onChange={(e) => setMinMinutes(e.target.value)} inputMode="decimal" aria-label="Minimum minutes per game" />
+          </label>
+        )}
         {data && (
           <>
             <select value={xKey} onChange={(e) => setXKey(e.target.value)} aria-label="Horizontal axis">
@@ -98,7 +116,7 @@ function ChartLab() {
       </div>
       <section className="panel">
         <div className="section-label">
-          <span>{plotted.length} names</span>
+          <span>{data ? `${plotted.length} names` : loadError ? "Not loaded" : "Loading names…"}</span>
           <span>Axis ticks · hairline grid · player tooltip</span>
         </div>
         <div className="toolbar">
@@ -115,6 +133,7 @@ function ChartLab() {
             setHighlightQuery("");
           }}>Highlight</button>
         </div>
+        {loadError && <p className="muted" role="alert">{loadError}</p>}
         {data && <ScatterPlot players={rows} metrics={chartMetrics} xKey={xKey} yKey={yKey} highlightIds={highlightIds} />}
         <p><button type="button" className="btn" onClick={() => {
           const svg = document.querySelector(".scatter svg");

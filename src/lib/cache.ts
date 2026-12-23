@@ -28,10 +28,12 @@ const store = globalThis as unknown as {
   ppPumping?: boolean;
   ppBackgroundPausedUntil?: number;
   ppDiskReady?: boolean;
+  ppBackground?: Set<Promise<unknown>>;
 };
 
-const MAX_IN_FLIGHT = 2;
-const MIN_START_GAP_MS = 150;
+/** Four parallel reads with a 110 ms start gap stays under the per-minute ceiling below. */
+const MAX_IN_FLIGHT = 4;
+const MIN_START_GAP_MS = 110;
 const DISK_TTL_FLOOR = 6 * 60 * 60 * 1000;
 
 function cacheMap(): Map<string, Entry<unknown>> {
@@ -60,7 +62,9 @@ function diskFile(key: string): string {
 
 function persistable(key: string, ttlMs: number): boolean {
   if (ttlMs >= DISK_TTL_FLOOR) return true;
-  return /^(desk:|power:|live:|queryboard:|goat:)/.test(key);
+  // games:, meta: and refresh: are short-lived but shared, so new server instances on Vercel
+  // can serve them without calling BALLDONTLIE again.
+  return /^(desk:|power:|live:|queryboard:|goat:|games:|meta:|refresh:)/.test(key);
 }
 
 function writeDisk(key: string, value: unknown, expires: number): void {
@@ -146,7 +150,7 @@ export function cacheSet<T>(key: string, value: T, ttlMs: number): void {
   const expires = Date.now() + ttlMs;
   cacheMap().set(key, { value, expires });
   if (persistable(key, ttlMs)) writeDisk(key, value, expires);
-  if (persistable(key, ttlMs) || ttlMs >= TTL.finished) void upstashSet(key, value, expires);
+  if (persistable(key, ttlMs) || ttlMs >= TTL.finished) trackBackground(upstashSet(key, value, expires));
 }
 
 /** Pull one Upstash entry into memory when this process has not seen the key yet. */
@@ -191,6 +195,26 @@ export function cacheDeletePrefix(prefix: string): void {
     if (key.startsWith(prefix)) cacheDelete(key);
   }
   void upstashDeletePrefix(prefix);
+}
+
+/**
+ * Mark entries stale without throwing them away. Pages keep serving the old value through
+ * cachePeek while a refresh rebuilds it, so nobody ever sees an empty board.
+ */
+export function cacheExpire(key: string): void {
+  const hit = cacheMap().get(key);
+  if (!hit) return;
+  const expires = Date.now() - 1;
+  cacheMap().set(key, { value: hit.value, expires });
+  if (readDisk(key)) writeDisk(key, hit.value, expires);
+}
+
+export async function cacheExpirePrefixAsync(prefix: string): Promise<void> {
+  for (const key of [...cacheMap().keys()]) {
+    if (key.startsWith(prefix)) cacheExpire(key);
+  }
+  // Other server instances keep their own stale copy and rebuild it on their next read.
+  await upstashDeletePrefix(prefix);
 }
 
 export async function cacheDeletePrefixAsync(prefix: string): Promise<void> {
@@ -272,6 +296,7 @@ async function pump(): Promise<void> {
       if (!job) break;
       const gap = MIN_START_GAP_MS - (Date.now() - (store.ppLastStart ?? 0));
       if (gap > 0) await sleep(gap);
+      while (!takeUpstreamSlot()) await sleep(250);
       if ((store.ppInFlight ?? 0) >= MAX_IN_FLIGHT) {
         queue().unshift(job);
         break;
@@ -322,7 +347,36 @@ export function dedupe<T>(key: string, work: () => Promise<T>): Promise<T> {
     inflightMap().delete(key);
   });
   inflightMap().set(key, next);
+  trackBackground(next);
   return next;
+}
+
+function backgroundSet(): Set<Promise<unknown>> {
+  store.ppBackground ??= new Set();
+  return store.ppBackground;
+}
+
+/** Remember work that outlives a response, so a serverless function can wait for it. */
+export function trackBackground<T>(work: Promise<T>): Promise<T> {
+  const tracked = work.catch(() => undefined);
+  backgroundSet().add(tracked);
+  void tracked.finally(() => backgroundSet().delete(tracked));
+  return work;
+}
+
+/**
+ * Wait for background refreshes started by this request (and any others on this instance) to
+ * finish, up to maxMs. Routes call this through Next's after(), which keeps a Vercel function
+ * alive after the response has been sent.
+ */
+export async function settleBackground(maxMs = 55_000): Promise<void> {
+  const deadline = Date.now() + maxMs;
+  while (Date.now() < deadline) {
+    const pending = [...backgroundSet()];
+    if (!pending.length && !queue().length && !(store.ppInFlight ?? 0)) return;
+    const left = deadline - Date.now();
+    await Promise.race([Promise.allSettled(pending), sleep(Math.min(left, pending.length ? left : 250))]);
+  }
 }
 
 export const TTL = {

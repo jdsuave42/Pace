@@ -1,8 +1,8 @@
-import { cacheFresh, cacheGet, cacheHydrate, cachePeek, cacheSet, enqueueGoat, TTL } from "./cache";
+import { cacheFresh, cacheGet, cacheHydrate, cachePeek, cacheSet, dedupe, enqueueGoat, TTL } from "./cache";
 import { goatEnabled } from "./nba-goat";
 import { isFinalGame } from "./nba-goat-map";
 import { isNbaMatchup, isNbaTeamRow } from "./nba-teams";
-import { cachedUpdatedAt, ensureFreshness } from "./nba-refresh";
+import { cachedUpdatedAt, kickFreshness } from "./nba-refresh";
 import type { NbaGame, NbaRaw, NbaTeam } from "./types";
 import sample from "@/data/nba-sample.json";
 
@@ -106,18 +106,26 @@ export async function getTeams(): Promise<{ teams: NbaTeam[]; live: boolean }> {
   return payload;
 }
 
-export async function getGames(date: string): Promise<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }> {
-  if (goatEnabled()) await ensureFreshness();
+type GamesPayload = { games: NbaGame[]; live: boolean; note: string; updatedAt?: string };
+
+function servedGames(payload: GamesPayload): GamesPayload {
+  return {
+    ...payload,
+    games: payload.games.filter((game) => isNbaMatchup(game.homeAbbr, game.awayAbbr)),
+    updatedAt: cachedUpdatedAt() || payload.updatedAt,
+  };
+}
+
+/**
+ * Scoreboard for one ET date. The freshness check runs in the background and never holds the
+ * response. A stale scoreboard is served at once while a new one is fetched behind it.
+ */
+export async function getGames(date: string): Promise<GamesPayload> {
+  if (goatEnabled()) kickFreshness();
   const key = `games:${date}`;
   await cacheHydrate(key);
-  const cached = cachePeek<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }>(key) ?? cacheGet<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }>(key);
-  if (cached && cacheFresh(key)) {
-    return {
-      ...cached,
-      games: cached.games.filter((game) => isNbaMatchup(game.homeAbbr, game.awayAbbr)),
-      updatedAt: cachedUpdatedAt() || cached.updatedAt,
-    };
-  }
+  const cached = cachePeek<GamesPayload>(key);
+  if (cached && cacheFresh(key)) return servedGames(cached);
   if (!keyConfigured()) {
     return {
       games: [],
@@ -125,24 +133,22 @@ export async function getGames(date: string): Promise<{ games: NbaGame[]; live: 
       note: "Live games are unavailable until the BALLDONTLIE key is configured.",
     };
   }
-  const res = await bdlGet<{ data: BdlGame[] }>(`/games?dates[]=${encodeURIComponent(date)}&per_page=100`);
-  if (!res.ok) {
-    if (cached) {
-      return {
-        ...cached,
-        games: cached.games.filter((game) => isNbaMatchup(game.homeAbbr, game.awayAbbr)),
-        note: "Showing the last live scoreboard while the feed refreshes.",
-      };
-    }
-    return {
-      games: [],
-      live: false,
-      note:
-        res.status === 429
-          ? "Live requests are paused briefly to stay within the GOAT rate limit. Sample scores are not substituted."
-          : "Live games are unavailable right now. Sample scores are not substituted.",
-    };
+  if (cached) {
+    void dedupe(key, () => fetchGames(date)).catch(() => undefined);
+    return servedGames(cached);
   }
+  const fetched = await dedupe(key, () => fetchGames(date));
+  return fetched ? servedGames(fetched) : {
+    games: [],
+    live: false,
+    note: "Live games are unavailable right now. Sample scores are not substituted.",
+  };
+}
+
+async function fetchGames(date: string): Promise<GamesPayload | null> {
+  const key = `games:${date}`;
+  const res = await bdlGet<{ data: BdlGame[] }>(`/games?dates[]=${encodeURIComponent(date)}&per_page=100`).catch(() => null);
+  if (!res?.ok) return null;
   const games = res.data.data.filter((g) => isNbaMatchup(g.home_team?.abbreviation, g.visitor_team?.abbreviation, g.home_team?.id, g.visitor_team?.id)).map((g) => ({
     id: String(g.id),
     date: g.date,
@@ -156,7 +162,7 @@ export async function getGames(date: string): Promise<{ games: NbaGame[]; live: 
     awayName: g.visitor_team.full_name,
     awayScore: g.visitor_team_score,
   }));
-  const payload = {
+  const payload: GamesPayload = {
     games,
     live: true,
     note: "Live games from the BALLDONTLIE API, checked every few minutes.",
@@ -300,30 +306,6 @@ function mapSeason(row: SeasonRow): NbaRaw | null {
     fta: row.fta ?? 0,
     pf: row.pf ?? 0,
   };
-}
-
-function sampleGames(date: string): NbaGame[] {
-  const pairs: [string, string, string, string, number, number, string][] = [
-    ["BOS", "Boston Celtics", "NYK", "New York Knicks", 112, 104, "Final"],
-    ["LAL", "Los Angeles Lakers", "GSW", "Golden State Warriors", 118, 121, "Final"],
-    ["DEN", "Denver Nuggets", "MIN", "Minnesota Timberwolves", 109, 101, "Final"],
-    ["MIL", "Milwaukee Bucks", "CLE", "Cleveland Cavaliers", 98, 0, "7:30 pm"],
-    ["OKC", "Oklahoma City Thunder", "DAL", "Dallas Mavericks", 0, 0, "8:00 pm"],
-    ["PHX", "Phoenix Suns", "SAC", "Sacramento Kings", 0, 0, "10:00 pm"],
-  ];
-  return pairs.map((p, i) => ({
-    id: `sample-${date}-${i}`,
-    date,
-    status: p[6],
-    period: p[6] === "Final" ? 4 : 0,
-    time: "",
-    homeAbbr: p[0],
-    homeName: p[1],
-    homeScore: p[4],
-    awayAbbr: p[2],
-    awayName: p[3],
-    awayScore: p[5],
-  }));
 }
 
 export function currentNbaSeason(now = new Date()): number {

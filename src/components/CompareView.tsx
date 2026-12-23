@@ -22,19 +22,28 @@ export default function CompareView() {
   const [b, setB] = useState(params.get("b") ?? "");
   const [aQuery, setAQuery] = useState("");
   const [bQuery, setBQuery] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     const q = new URLSearchParams({ sport });
     if (sport === "mlb") q.set("role", role);
     if (sport === "nba") q.set("season", nbaSeasonLabel(season));
+    setLoadError("");
     fetch(`/api/analytics?${q}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      })
       .then((payload: AnalyticsPayload) => {
         setData(payload);
-        const ranked = [...payload.players].sort((a, b) => (b.values.min ?? 0) - (a.values.min ?? 0) || (b.values.usgPct ?? 0) - (a.values.usgPct ?? 0));
+        // Open on the two biggest regular scorers, so the first view is a matchup fans recognise.
+        const regulars = payload.players.filter((p) => (p.values.min ?? 0) >= 25 && (p.values.gp ?? 99) >= 5);
+        const pool = regulars.length >= 2 ? regulars : payload.players;
+        const ranked = [...pool].sort((a, b) => (b.values.pts36 ?? 0) * (b.values.min ?? 0) - (a.values.pts36 ?? 0) * (a.values.min ?? 0));
         setA((cur) => cur || ranked[0]?.id || "");
         setB((cur) => cur || ranked[1]?.id || ranked[0]?.id || "");
-      });
+      })
+      .catch(() => setLoadError("Player figures could not be loaded. Refresh the page to try again."));
   }, [sport, role, season]);
 
   const left = data?.players.find((p) => p.id === a);
@@ -74,6 +83,8 @@ export default function CompareView() {
           ariaLabel="Search the second player"
         />
       </div>
+      {!data && !loadError && <p className="muted" role="status">Loading player figures…</p>}
+      {loadError && <p className="muted" role="alert">{loadError}</p>}
       {left && right && data && (
         <div className="comparegrid">
           <section className="card" style={{ gridColumn: "1 / -1" }}>
@@ -104,7 +115,9 @@ export default function CompareView() {
                 <tr><th className="left">Figure</th><th>{left.name}</th><th>{right.name}</th><th>Gap</th></tr>
               </thead>
               <tbody>
-                {(sport === "nba" ? (data.rateMetrics ?? data.metrics) : data.metrics).map((m) => {
+                {(sport === "nba" ? (data.rateMetrics ?? data.metrics) : data.metrics)
+                  .filter((m) => left.values[m.key] != null || right.values[m.key] != null)
+                  .map((m) => {
                   const lv = left.values[m.key];
                   const rv = right.values[m.key];
                   const diff = lv == null || rv == null ? null : lv - rv;
@@ -121,6 +134,11 @@ export default function CompareView() {
               </tbody>
             </table>
             </div>
+            {(() => {
+              const hidden = (sport === "nba" ? (data.rateMetrics ?? data.metrics) : data.metrics)
+                .filter((m) => left.values[m.key] == null && right.values[m.key] == null).length;
+              return hidden ? <p className="muted">{hidden} tracking figures are not available for either player yet, so they are left out.</p> : null;
+            })()}
           </section>
         </div>
       )}

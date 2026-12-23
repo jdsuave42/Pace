@@ -5,6 +5,7 @@ import {
   isFinalGame,
   mapSeasonLine,
   newlyFinalIds,
+  normalizePos,
   parseMin,
   shiftDate,
 } from "./nba-goat-map";
@@ -114,4 +115,16 @@ test("scheduled full sync is due at 3:30 AM ET and 9:30 AM ET", () => {
   assert.equal(dueSyncSlot(morning, { "0330": "2026-12-23" }), null);
   assert.equal(dueSyncSlot(lateMorning, { "0330": "2026-12-23" }), "0930");
   assert.equal(dueSyncSlot(lateMorning, { "0330": "2026-12-23", "0930": "2026-12-23" }), null);
+});
+
+test("positions collapse to guard, forward or center whatever form the feed uses", () => {
+  assert.equal(normalizePos("G-F"), "G");
+  assert.equal(normalizePos("SG"), "G");
+  assert.equal(normalizePos("PG"), "G");
+  assert.equal(normalizePos("SF"), "F");
+  assert.equal(normalizePos("PF"), "F");
+  assert.equal(normalizePos("Forward-Center"), "F");
+  assert.equal(normalizePos("C"), "C");
+  assert.equal(normalizePos(""), "—");
+  assert.equal(normalizePos("X"), "—");
 });
