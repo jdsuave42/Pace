@@ -20,5 +20,5 @@ export async function GET(request: Request) {
     values: player?.values ?? {},
     percentiles: player?.percentiles ?? {},
     positionalPercentiles: player?.positionalPercentiles ?? {},
-  }, { headers: { "cache-control": "private, max-age=30" } });
+  }, { headers: { "cache-control": "no-store" } });
 }

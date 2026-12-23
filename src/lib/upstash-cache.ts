@@ -70,10 +70,10 @@ export async function upstashGet(key: string): Promise<{ value: unknown; expires
   return unpacked;
 }
 
-export async function upstashMGet(keys: string[]): Promise<Array<{ key: string; value: unknown; expires: number }>> {
+export async function upstashMGet(keys: string[]): Promise<Array<{ key: string; value: unknown; expires: number }> | null> {
   if (!config() || !keys.length) return [];
   const raw = await command(["MGET", ...keys.map(redisKey)]);
-  if (!Array.isArray(raw)) return [];
+  if (!Array.isArray(raw)) return null;
   const found: Array<{ key: string; value: unknown; expires: number }> = [];
   raw.forEach((item, index) => {
     if (typeof item !== "string" || !item) return;

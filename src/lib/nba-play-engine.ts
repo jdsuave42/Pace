@@ -94,6 +94,11 @@ export function readParsedGame(gameId: number): ParsedGame | null {
   return cached;
 }
 
+export function readSettledGame(gameId: number): boolean {
+  const cached = cacheGet<ParsedGame>(parsedKey(gameId));
+  return Boolean(cached && (cached.ok || cached.reason));
+}
+
 export async function hydrateParsedGames(gameIds: number[]): Promise<void> {
   await cacheHydrateMany(gameIds.map((id) => parsedKey(id)));
 }
@@ -444,15 +449,16 @@ async function parseAndStore(game: { id: number; homeId: number; awayId: number 
       plays: plays as GoatPlay[],
       lineups: lineups as GoatGameLineup[],
     });
-    if (parsed.ok) await cacheSetAndWait(parsedKey(game.id), parsed, TTL.finished);
-    return parsed.ok ? parsed : null;
+    const settled = parsed.ok ? parsed : { ...parsed, reason: parsed.reason || "BALLDONTLIE plays could not be reconstructed." };
+    await cacheSetAndWait(parsedKey(game.id), settled, TTL.finished);
+    return settled.ok ? settled : null;
   });
 }
 
 /** Parse uncached games for the team a visitor just opened, ahead of background warming. */
 export function kickPlayWarm(token: string, games: Array<{ id: number; homeId: number; awayId: number; season: number }>): void {
   if (!goatEnabled()) return;
-  const pending = games.filter((game) => game.season >= 2025 && !readParsedGame(game.id));
+  const pending = games.filter((game) => game.season >= 2025 && !readSettledGame(game.id));
   if (!pending.length || warmSet().has(token)) return;
   warmSet().add(token);
   void withGoatPriority("core", async () => {
@@ -476,14 +482,14 @@ export async function parseFinishedGame(game: { id: number; homeId: number; away
 export function kickLeaguePlayWarm(games: Array<{ id: number; homeId: number; awayId: number; season: number }>): void {
   if (!goatEnabled()) return;
   const token = "plays:league";
-  const pending = games.filter((game) => game.season >= 2025 && !readParsedGame(game.id));
+  const pending = games.filter((game) => game.season >= 2025 && !readSettledGame(game.id));
   if (!pending.length || warmSet().has(token)) return;
   warmSet().add(token);
   void withGoatPriority("background", async () => {
     try {
       for (const game of pending) {
         await hydrateParsedGames([game.id]);
-        if (readParsedGame(game.id)) continue;
+        if (readSettledGame(game.id)) continue;
         await parseAndStore(game);
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
@@ -499,7 +505,7 @@ export async function advancePlayWarm(games: Array<{ id: number; homeId: number;
   await hydrateParsedGames(games.map((game) => game.id));
   const started = Date.now();
   for (const game of games) {
-    if (game.season < 2025 || readParsedGame(game.id)) continue;
+    if (game.season < 2025 || readSettledGame(game.id)) continue;
     if (Date.now() - started > budgetMs) break;
     await parseFinishedGame(game);
   }

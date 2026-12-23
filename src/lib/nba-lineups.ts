@@ -9,6 +9,7 @@ import {
   hydrateParsedGames,
   kickLeaguePlayWarm,
   kickPlayWarm,
+  readSettledGame,
   parsedGameUsable,
   luckAdjust,
   orientSegment,
@@ -873,14 +874,16 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
   kickPlayWarm(`plays:${query.team}:${query.from}:${query.to}:${query.split}`, playGames);
   kickLeaguePlayWarm(playGames);
   void warmLeagueSeason(query.from, query.split);
+  await hydrateParsedGames(playGames.map((game) => game.id));
   const parsed = collectParsed(playGames.map((game) => game.id));
   const coverage = engineCoverage(parsed);
-  const warming = playGames.some((game) => !parsed.some((row) => row.gameId === game.id));
+  const settled = playGames.filter((game) => readSettledGame(game.id)).length;
+  const warming = settled < playGames.length;
   const playEngine: PlayEngineStatus = {
     ...coverage,
-    status: !playGames.length ? "unavailable" : warming ? "warming" : parsed.length ? "ready" : "warming",
+    status: !playGames.length ? "unavailable" : warming ? "warming" : "ready",
     gamesNeeded: playGames.length,
-    gamesParsed: parsed.length,
+    gamesParsed: settled,
   };
   const situational = query.garbage !== "all" || query.leverage !== "all";
   const enriched = enrichLiveStints(pool.stints, parsed, teamId);

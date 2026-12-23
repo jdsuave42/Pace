@@ -158,11 +158,18 @@ export async function cacheHydrate(key: string): Promise<void> {
 }
 
 export async function cacheHydrateMany(keys: string[]): Promise<void> {
-  if (externalCacheMode() !== "upstash") return;
-  const missing = keys.filter((key) => !cacheFresh(key));
-  for (let index = 0; index < missing.length; index += 40) {
-    const slice = missing.slice(index, index + 40);
-    const rows = await upstashMGet(slice);
+  if (externalCacheMode() !== "upstash" || !keys.length) return;
+  for (let index = 0; index < keys.length; index += 8) {
+    const slice = keys.slice(index, index + 8);
+    let rows = await upstashMGet(slice);
+    if (!rows) rows = await upstashMGet(slice);
+    if (!rows) {
+      for (const key of slice) {
+        const remote = await upstashGet(key);
+        if (remote) cacheMap().set(key, { value: remote.value, expires: remote.expires });
+      }
+      continue;
+    }
     for (const row of rows) cacheMap().set(row.key, { value: row.value, expires: row.expires });
   }
 }
