@@ -2,6 +2,8 @@ import { settleBackground } from "@/lib/cache";
 import { goatEnabled } from "@/lib/nba-goat";
 import { kickFreshness } from "@/lib/nba-refresh";
 import { warmMainBoards } from "@/lib/warm";
+import { ensureDeskTracking } from "@/lib/nba-live";
+import { nbaLatestSeason } from "@/lib/season";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -18,6 +20,7 @@ export async function GET() {
   const started = Date.now();
   kickFreshness();
   await warmMainBoards();
+  await ensureDeskTracking(nbaLatestSeason(), "rs").catch(() => undefined);
   await settleBackground(100_000);
   return Response.json({ ok: true, ms: Date.now() - started }, { headers: { "cache-control": "no-store" } });
 }

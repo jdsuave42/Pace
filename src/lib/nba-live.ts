@@ -190,6 +190,7 @@ function extrasFromBags(
   const rimFga = per36(num(bags.rim ?? {}, "fga_lt_06"), line.min);
   if (rimFga != null) extras.rimDfga36 = rimFga;
   const play = bags.playtypes ?? {};
+  if (bags.playtypes) extras.ptv = PLAYTYPE_VERSION;
   const freq = (keys: string[]) => {
     const values = keys.map((key) => num(play[key] ?? {}, "poss_pct", "freq", "frequency")).filter((value): value is number => value != null);
     if (!values.length) return undefined;
@@ -211,10 +212,27 @@ function extrasFromBags(
     const rate = Math.abs(ts) <= 1.5 ? ts : ts / 100;
     return rate - league.ts;
   };
-  const creationRts = playTs("isolation") ?? playTs("prballhandler");
+  /** Shooting across several play types, weighted by how often each one is used. */
+  const groupTs = (keys: string[]) => {
+    let total = 0;
+    let weight = 0;
+    let fallback: number | undefined;
+    for (const key of keys) {
+      const rel = playTs(key);
+      if (rel == null) continue;
+      fallback ??= rel;
+      const share = num(play[key] ?? {}, "poss_pct", "freq", "frequency");
+      if (share == null || share <= 0) continue;
+      const w = Math.abs(share) <= 1.5 ? share : share / 100;
+      total += rel * w;
+      weight += w;
+    }
+    return weight > 0 ? total / weight : fallback;
+  };
+  const creationRts = groupTs(["isolation", "prballhandler"]);
   const spacingRts = playTs("spotup");
   const transitionRts = playTs("transition");
-  const finishingRts = playTs("cut") ?? playTs("prrollman");
+  const finishingRts = groupTs(["cut", "prrollman", "offrebound"]);
   if (creationRts != null) extras.creationRts = creationRts;
   if (spacingRts != null) extras.spacingRts = spacingRts;
   if (transitionRts != null) extras.transitionRts = transitionRts;
@@ -528,12 +546,12 @@ async function buildCoreDesk(season: number, split: SeasonSplit, rows: SeasonAve
   };
 }
 
-function hydrateDesk(season: number, split: SeasonSplit): void {
-  void dedupe(`desk-extra:${season}:${split}`, async () => {
+function hydrateDesk(season: number, split: SeasonSplit): Promise<void> {
+  return dedupe(`desk-extra:${season}:${split}`, async () => {
     const key = `desk:${season}:${split}`;
     const current = cachePeek<AnalyticsPayload>(key);
     if (!current?.players.length) return;
-    const [usage, passing, hustle, defense, rim, possessions, isolation, spotup, transition, cut, roll, ballhandler] = await Promise.all([
+    const [usage, passing, hustle, defense, rim, possessions, isolation, spotup, transition, cut, roll, ballhandler, putback] = await Promise.all([
       fetchGoatSeasonAverages(season, split, "general", "usage"),
       fetchGoatSeasonAverages(season, split, "tracking", "passing"),
       fetchGoatSeasonAverages(season, split, "hustle"),
@@ -546,6 +564,7 @@ function hydrateDesk(season: number, split: SeasonSplit): void {
       fetchGoatSeasonAverages(season, split, "playtype", "cut"),
       fetchGoatSeasonAverages(season, split, "playtype", "prrollman"),
       fetchGoatSeasonAverages(season, split, "playtype", "prballhandler"),
+      fetchGoatSeasonAverages(season, split, "playtype", "offrebound"),
     ]);
     const maps = {
       usage: indexByPlayer(usage),
@@ -560,6 +579,7 @@ function hydrateDesk(season: number, split: SeasonSplit): void {
       cut: indexByPlayer(cut),
       roll: indexByPlayer(roll),
       ballhandler: indexByPlayer(ballhandler),
+      putback: indexByPlayer(putback),
     };
     const base = await fetchGoatSeasonAverages(season, split, "general", "base");
     const minutes = new Map<number, number>();
@@ -586,6 +606,7 @@ function hydrateDesk(season: number, split: SeasonSplit): void {
             cut: maps.cut.get(id) ?? {},
             prrollman: maps.roll.get(id) ?? {},
             prballhandler: maps.ballhandler.get(id) ?? {},
+            offrebound: maps.putback.get(id) ?? {},
           },
         },
         { ts: current.league.ts },
@@ -594,6 +615,7 @@ function hydrateDesk(season: number, split: SeasonSplit): void {
     });
     recomputeNbaPercentiles(players);
     await cacheSetAndWait(key, { ...current, players }, TTL.averages);
+    await cacheSetAndWait(`desk-tracking-at:${season}:${split}`, Date.now(), TTL.averages);
     void seasonIndex(split);
   }).catch((error: unknown) => {
     const message = error instanceof Error ? error.message : "hydrate failed";
@@ -601,6 +623,8 @@ function hydrateDesk(season: number, split: SeasonSplit): void {
   });
 }
 
+/** Bumped when play-type figures are built differently, so stored players get rebuilt. */
+export const PLAYTYPE_VERSION = 2;
 const PLAYTYPE_KEYS = ["creationFreq", "spacingFreq", "transitionFreq", "finishingFreq", "creationRts", "spacingRts", "transitionRts", "finishingRts"];
 const DEFENSE_KEYS = ["dfga36", "dfgDiff", "rimDfga36", "rimDiff"];
 
@@ -652,17 +676,18 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
   if (desk) await ensureContestingPool(season, split, deskKey);
   const pooled = cachePeek<AnalyticsPayload>(deskKey);
   const pooledPlayer = pooled?.players.find((player) => player.id === playerId);
-  if (pooledPlayer && hasAny(pooledPlayer, PLAYTYPE_KEYS) && hasAny(pooledPlayer, DEFENSE_KEYS) && pooledPlayer.percentiles.dfga36 != null) {
+  const current_ = (row?: PlayerRow) => row?.values.ptv === PLAYTYPE_VERSION;
+  if (pooledPlayer && current_(pooledPlayer) && hasAny(pooledPlayer, PLAYTYPE_KEYS) && hasAny(pooledPlayer, DEFENSE_KEYS) && pooledPlayer.percentiles.dfga36 != null) {
     return "ready";
   }
-  if (current && hasAny(current, PLAYTYPE_KEYS) && hasAny(current, DEFENSE_KEYS) && current.percentiles.dfga36 != null) {
+  if (current && current_(current) && hasAny(current, PLAYTYPE_KEYS) && hasAny(current, DEFENSE_KEYS) && current.percentiles.dfga36 != null) {
     return "ready";
   }
-  if (marked === "unavailable" && current && !hasAny(current, PLAYTYPE_KEYS) && !hasAny(current, DEFENSE_KEYS)) return "unavailable";
+  if (marked === "unavailable" && current_(current) && current && !hasAny(current, PLAYTYPE_KEYS) && !hasAny(current, DEFENSE_KEYS)) return "unavailable";
 
   const fetched = await dedupe(marker, () => withGoatPriority("core", async () => {
     const ids = [numeric];
-    const [defense, rim, isolation, spotup, transition, cut, roll, ballhandler] = await Promise.all([
+    const [defense, rim, isolation, spotup, transition, cut, roll, ballhandler, putback] = await Promise.all([
       fetchGoatSeasonAverages(season, split, "defense", "overall", ids),
       fetchGoatSeasonAverages(season, split, "defense", "less_than_6ft", ids),
       fetchGoatSeasonAverages(season, split, "playtype", "isolation", ids),
@@ -671,9 +696,10 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
       fetchGoatSeasonAverages(season, split, "playtype", "cut", ids),
       fetchGoatSeasonAverages(season, split, "playtype", "prrollman", ids),
       fetchGoatSeasonAverages(season, split, "playtype", "prballhandler", ids),
+      fetchGoatSeasonAverages(season, split, "playtype", "offrebound", ids),
     ]);
     if ([defense, rim, isolation, spotup, transition, cut, roll, ballhandler].some((rows) => rows == null)) return null;
-    return { defense, rim, isolation, spotup, transition, cut, roll, ballhandler };
+    return { defense, rim, isolation, spotup, transition, cut, roll, ballhandler, putback: putback ?? [] };
   }));
   if (!fetched) return "warming";
 
@@ -692,6 +718,7 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
         cut: indexByPlayer(fetched.cut).get(numeric) ?? {},
         prrollman: indexByPlayer(fetched.roll).get(numeric) ?? {},
         prballhandler: indexByPlayer(fetched.ballhandler).get(numeric) ?? {},
+        offrebound: indexByPlayer(fetched.putback).get(numeric) ?? {},
       },
     },
     { ts: latest.league.ts },
@@ -753,15 +780,53 @@ function emptySplitDesk(season: number, split: SeasonSplit): AnalyticsPayload {
   };
 }
 
+/** Tracking and play-type figures come from a slower second pass. Keep the last ones while the box lines refresh. */
+const TRACKING_KEYS = [...PLAYTYPE_KEYS, ...DEFENSE_KEYS, "onBall", "potAst36", "pa1m", "lballs36", "defl36", "ptv"];
+
+export function carryTracking(next: AnalyticsPayload, previous: AnalyticsPayload | null | undefined): AnalyticsPayload {
+  if (!previous?.players.length || !next.players.length) return next;
+  const before = new Map(previous.players.map((player) => [player.id, player]));
+  let carried = false;
+  const players = next.players.map((player) => {
+    const old = before.get(player.id);
+    if (!old) return player;
+    const values = { ...player.values };
+    for (const key of TRACKING_KEYS) {
+      if (values[key] == null && old.values[key] != null) {
+        values[key] = old.values[key];
+        carried = true;
+      }
+    }
+    return { ...player, values };
+  });
+  if (!carried) return next;
+  recomputeNbaPercentiles(players);
+  return { ...next, players };
+}
+
+/** Fill tracking and play-type figures for the whole board when they are missing or over an hour old. */
+export async function ensureDeskTracking(season: number, split: SeasonSplit): Promise<void> {
+  const key = `desk:${season}:${split}`;
+  await cacheHydrate(key);
+  await cacheHydrate(`desk-tracking-at:${season}:${split}`);
+  const desk = cachePeek<AnalyticsPayload>(key);
+  if (!desk?.players.length) return;
+  const at = cachePeek<number>(`desk-tracking-at:${season}:${split}`) ?? 0;
+  const covered = desk.players.filter((player) => player.values.ptv === PLAYTYPE_VERSION).length;
+  if (covered >= desk.players.length * 0.5 && Date.now() - at < 60 * 60 * 1000) return;
+  await hydrateDesk(season, split);
+}
+
 async function refreshDesk(season: number, split: SeasonSplit): Promise<AnalyticsPayload | null> {
   const found = await baseRowsFor(season, split);
   if (!found) return null;
-  const payload = found.rows.length ? await buildCoreDesk(found.season, split, found.rows) : emptySplitDesk(found.season, split);
-  if (!payload) return null;
+  const built = found.rows.length ? await buildCoreDesk(found.season, split, found.rows) : emptySplitDesk(found.season, split);
+  if (!built) return null;
+  const payload = carryTracking(built, cachePeek<AnalyticsPayload>(`desk:${found.season}:${split}`));
   await cacheSetAndWait(`desk:${found.season}:${split}`, payload, TTL.averages);
   await cacheSetAndWait(`meta:counts:${found.season}:${split}`, { players: payload.players.length }, TTL.averages);
   if (found.season === season) await cacheSetAndWait(`desk:${season}:${split}`, payload, TTL.averages);
-  hydrateDesk(found.season, split);
+  void hydrateDesk(found.season, split);
   return payload;
 }
 

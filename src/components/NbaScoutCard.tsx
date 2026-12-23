@@ -29,6 +29,9 @@ const PLAYTYPES = [
   { name: "FINISHING", freq: "finishingFreq", rts: "finishingRts", glossaryId: "play-finishing" },
 ];
 
+/** A play type used on half of a player's possessions fills the frequency bar. */
+const FREQ_SCALE = 0.5;
+
 const SHARE_PREFERRED = ["boxNet", "rts", "fga36", "potAst36", "rimDiff", "stl36"];
 const SHARE_FALLBACK = ["ts", "pts36", "ast36", "reb36", "fg3Pct", "blk36", "ftr", "tpar"];
 
@@ -258,10 +261,10 @@ export default function NbaScoutCard({
               key={play.name}
               aria-label={`${play.name} frequency ${showMetric(metric(play.freq), freq)}, relative true shooting ${showMetric(metric(play.rts), rts)}`}
             >
-              <div className="freq-track" aria-hidden="true"><i className={freqTier ?? ""} style={{ width: `${Math.max(4, (freq ?? 0) * 100)}%` }} /></div>
+              <div className="freq-track" aria-hidden="true">{freq != null ? <i className={freqTier ?? ""} style={{ width: `${Math.max(4, Math.min(100, (freq / FREQ_SCALE) * 100))}%` }} /> : null}</div>
               <div className="playtype-name">
                 <MetricTooltip id={play.freq} label={play.name} />
-                <span className="num">{showMetric(metric(play.freq), freq)}</span>
+                <span className="num">{freq != null ? showMetric(metric(play.freq), freq) : "Too few plays"}</span>
               </div>
               <div className="rts-track" aria-hidden="true">
                 <i className={`${side}${rtsTier ? ` ${rtsTier}` : ""}`} style={{ width: `${width}%` }} />
