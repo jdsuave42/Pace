@@ -49,6 +49,7 @@ export type LineupQuery = {
   luck: number;
   wowy: string;
   size: number;
+  order: "best" | "worst";
 };
 
 export type LineupRates = {
@@ -532,6 +533,7 @@ export function parseLineupQuery(params: URLSearchParams): LineupQuery {
     luck: Math.min(100, Math.max(0, Number(params.get("luck") ?? "0") || 0)),
     wowy: params.get("on-off") ?? params.get("onoff") ?? params.get("wowy") ?? "",
     size: Math.min(5, Math.max(2, Number(params.get("size") ?? "5") || 5)),
+    order: params.get("order") === "worst" ? "worst" : "best",
   };
 }
 
@@ -1001,7 +1003,8 @@ function liveTopGroups(roster: LineupPlayer[], pool: LiveStint[], query: LineupQ
       smallSample: rates.min < 48 || rates.poss < 80,
     });
   }
-  return rows.sort((a, b) => b.rates.net - a.rates.net).slice(0, 8);
+  const ranked = rows.sort((a, b) => query.order === "worst" ? a.rates.net - b.rates.net : b.rates.net - a.rates.net);
+  return ranked.slice(0, 8);
 }
 
 export async function loadLineups(query: LineupQuery): Promise<LineupPayload> {
@@ -1154,5 +1157,6 @@ function topGroups(roster: LineupPlayer[], pool: Stint[], query: LineupQuery, te
       smallSample: rates.min < 48 || rates.poss < 80,
     });
   }
-  return rows.sort((a, b) => b.rates.net - a.rates.net).slice(0, 8);
+  const ranked = rows.sort((a, b) => query.order === "worst" ? a.rates.net - b.rates.net : b.rates.net - a.rates.net);
+  return ranked.slice(0, 8);
 }

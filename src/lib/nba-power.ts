@@ -22,11 +22,14 @@ export type TeamPower = {
   rim: number;
   glass: number;
   dtov: number;
+  defEfg: number;
+  defTov: number;
+  defFtr: number;
   ranks: Record<string, number>;
 };
 
-const KEYS = ["net", "off", "def", "pace", "efg", "tov", "oreb", "ftr", "rim", "glass", "dtov"] as const;
-const LOWER_BETTER = new Set(["def", "tov"]);
+const KEYS = ["net", "off", "def", "pace", "efg", "tov", "oreb", "ftr", "rim", "glass", "dtov", "defEfg", "defTov", "defFtr"] as const;
+const LOWER_BETTER = new Set(["def", "tov", "defEfg", "defFtr"]);
 
 export function rankTeamPower(rows: TeamPower[]): TeamPower[] {
   const ranked = rows.map((row) => ({ ...row, ranks: { ...row.ranks } }));
@@ -87,6 +90,9 @@ export function teamPowerRatings(season = nbaLatestSeason()): TeamPower[] {
       rim: round1(58 + ((seed >> 7) % 40) / 10),
       glass: round1(70 + ((seed >> 8) % 40) / 10),
       dtov: Number.NaN,
+      defEfg: Number.NaN,
+      defTov: Number.NaN,
+      defFtr: Number.NaN,
       ranks: {} as Record<string, number>,
     };
   });
@@ -116,6 +122,9 @@ export function leagueAverage(rows: TeamPower[]): TeamPower {
     rim: avg("rim"),
     glass: avg("glass"),
     dtov: avg("dtov"),
+    defEfg: avg("defEfg"),
+    defTov: avg("defTov"),
+    defFtr: avg("defFtr"),
     ranks: {},
   };
 }

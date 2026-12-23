@@ -25,6 +25,8 @@ function ChartLab() {
   const [xKey, setXKey] = useState("ts");
   const [yKey, setYKey] = useState("pts36");
   const [team, setTeam] = useState("ALL");
+  const [highlightQuery, setHighlightQuery] = useState("");
+  const [highlightIds, setHighlightIds] = useState<string[]>([]);
 
   useEffect(() => {
     const params = new URLSearchParams({ sport });
@@ -99,17 +101,41 @@ function ChartLab() {
           <span>{plotted.length} names</span>
           <span>Axis ticks · hairline grid · player tooltip</span>
         </div>
-        {data && <ScatterPlot players={rows} metrics={chartMetrics} xKey={xKey} yKey={yKey} />}
+        <div className="toolbar">
+          <input
+            value={highlightQuery}
+            onChange={(event) => setHighlightQuery(event.target.value)}
+            placeholder="Highlight up to 5 players"
+            aria-label="Highlight players on the chart"
+          />
+          <button type="button" className="btn" onClick={() => {
+            const hit = rows.find((player) => player.name.toLowerCase().includes(highlightQuery.trim().toLowerCase()));
+            if (!hit || highlightIds.includes(hit.id) || highlightIds.length >= 5) return;
+            setHighlightIds((current) => [...current, hit.id]);
+            setHighlightQuery("");
+          }}>Highlight</button>
+        </div>
+        {data && <ScatterPlot players={rows} metrics={chartMetrics} xKey={xKey} yKey={yKey} highlightIds={highlightIds} />}
         <p><button type="button" className="btn" onClick={() => {
           const svg = document.querySelector(".scatter svg");
           if (!(svg instanceof SVGSVGElement)) return;
-          const blob = new Blob([svg.outerHTML], { type: "image/svg+xml" });
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = "chart-lab.svg";
-          link.click();
-          URL.revokeObjectURL(url);
+          const xml = new XMLSerializer().serializeToString(svg);
+          const image = new Image();
+          image.onload = () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 860;
+            canvas.height = 500;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(image, 0, 0);
+            const link = document.createElement("a");
+            link.href = canvas.toDataURL("image/png");
+            link.download = "chart-lab.png";
+            link.click();
+          };
+          image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
         }}>Download Chart PNG</button></p>
       </section>
     </main>

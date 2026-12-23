@@ -1246,6 +1246,8 @@ html[data-theme="dark"] .pct-badge.mid { background: #854d0e; color: #fff7d6; }
 .split-skeleton { display: grid; gap: 8px; }
 .split-skeleton i { display: block; height: 10px; background: var(--hairline); border-radius: 999px; }
 .scout-role { margin: 0 0 10px; font-weight: 650; }
+.slate-toggle { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: inherit; padding: 0; }
+.slate-preview { margin-top: 8px; }
 .tablewrap { box-shadow: inset -12px 0 12px -12px color-mix(in srgb, var(--ink) 28%, transparent); }
 html[data-theme="dark"] .pct-badge.high { background: #14532d; color: #dcfce7; }
 html[data-theme="dark"] .tier-low { color: #f87171; }

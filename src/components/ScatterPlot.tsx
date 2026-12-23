@@ -9,11 +9,13 @@ export default function ScatterPlot({
   metrics,
   xKey,
   yKey,
+  highlightIds = [],
 }: {
   players: PlayerRow[];
   metrics: MetricDef[];
   xKey: string;
   yKey: string;
+  highlightIds?: string[];
 }) {
   const [hover, setHover] = useState<PlayerRow | null>(null);
   const xMetric = metrics.find((m) => m.key === xKey) ?? metrics[0];
@@ -69,8 +71,8 @@ export default function ScatterPlot({
           const cy = y(p.values[yMetric.key]);
           return (
             <g key={p.id} onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}>
-              <circle cx={cx} cy={cy} r={hover?.id === p.id ? 6 : 4} fill="var(--accent)" />
-              {(plotted.length <= 40 || hover?.id === p.id || isOutlier(p, plotted, xMetric.key, yMetric.key)) && (
+              <circle cx={cx} cy={cy} r={hover?.id === p.id || highlightIds.includes(p.id) ? 7 : 4} fill={highlightIds.includes(p.id) ? "var(--ink)" : "var(--accent)"} />
+              {(highlightIds.includes(p.id) || plotted.length <= 40 || hover?.id === p.id || isOutlier(p, plotted, xMetric.key, yMetric.key)) && (
                 <text className="scatter-label" x={cx + 7} y={cy - 6} fontSize="11">
                   {p.name.split(" ").slice(-1)[0]}
                 </text>
@@ -79,8 +81,10 @@ export default function ScatterPlot({
             </g>
           );
         })}
-        <text className="scatter-label" x={L + 8} y={40} fontSize="11">Lower volume</text>
-        <text className="scatter-label" x={W - 150} y={40} fontSize="11">High Volume / High Efficiency</text>
+        <text className="scatter-label" x={L + 8} y={40} fontSize="11">Low Volume / High Efficiency</text>
+        <text className="scatter-label" x={W - 210} y={40} fontSize="11">High Volume / High Efficiency</text>
+        <text className="scatter-label" x={L + 8} y={H - B - 8} fontSize="11">Low Volume / Low Efficiency</text>
+        <text className="scatter-label" x={W - 210} y={H - B - 8} fontSize="11">High Volume / Low Efficiency</text>
         <text className="scatter-axis" x={W / 2} y={H - 12} fontSize="13" textAnchor="middle">{xMetric.label}</text>
         <text className="scatter-axis" x={16} y={H / 2} fontSize="13" transform={`rotate(-90 16 ${H / 2})`} textAnchor="middle">{yMetric.label}</text>
         {hover && (() => {

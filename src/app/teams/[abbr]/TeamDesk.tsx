@@ -86,19 +86,40 @@ export default function TeamDesk() {
       </div>
       <section className="card">
         <h2>Offense vs defense Four Factors</h2>
-        <div className="factor-grid">
-          {[
-            ["eFG%", team.efg, team.ranks.efg],
-            ["TOV%", team.tov, team.ranks.tov],
-            ["OREB%", team.oreb, team.ranks.oreb],
-            ["FTR", team.ftr, team.ranks.ftr],
-            ["dTOV", team.dtov, team.ranks.dtov],
-          ].map(([label, value, rank]) => (
-            <div key={String(label)}>
-              <span className="muted">{label}</span>
-              <strong>{Number.isFinite(Number(value)) ? Number(value).toFixed(1) : "—"} <small className="rank-inline">#{rank || "—"}</small></strong>
+        <div className="hub-split">
+          <div>
+            <h3>Offense</h3>
+            <div className="factor-grid">
+              {[
+                ["eFG%", team.efg, team.ranks.efg],
+                ["TOV%", team.tov, team.ranks.tov],
+                ["OREB%", team.oreb, team.ranks.oreb],
+                ["FTR", team.ftr, team.ranks.ftr],
+              ].map(([label, value, rank]) => (
+                <div key={String(label)}>
+                  <span className="muted">{label}</span>
+                  <strong>{typeof value === "number" && Number.isFinite(value) ? value.toFixed(1) : "—"} <small className="rank-inline">#{rank || "—"}</small></strong>
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
+          <div>
+            <h3>Defense</h3>
+            <div className="factor-grid">
+              {[
+                ["DEF eFG%", team.defEfg, team.ranks.defEfg],
+                ["DEF TOV%", team.defTov, team.ranks.defTov],
+                ["DREB%", team.glass, team.ranks.glass],
+                ["DEF FTR", team.defFtr, team.ranks.defFtr],
+                ["dTOV", team.dtov, team.ranks.dtov],
+              ].map(([label, value, rank]) => (
+                <div key={String(label)}>
+                  <span className="muted">{label}</span>
+                  <strong>{typeof value === "number" && Number.isFinite(value) ? value.toFixed(1) : "—"} <small className="rank-inline">#{rank || "—"}</small></strong>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
       <section className="card">

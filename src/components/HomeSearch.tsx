@@ -81,6 +81,8 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
           value={query}
           onChange={(event) => {
             setAsked(false);
+            setSubmitted("");
+            setDismissed(false);
             setQuery(event.target.value);
           }}
           placeholder="Ask the desk: Jokic, compare Wemby and Chet, or best 3PT% guards"
@@ -88,7 +90,7 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
         />
         <button type="submit" className="btn primary">Search</button>
       </form>
-      {query.trim() && suggestions.length > 0 && query.trim().split(/\s+/).length <= 2 && (
+      {!submitted && query.trim() && suggestions.length > 0 && query.trim().split(/\s+/).length <= 2 && (
         <div className="searchresults home-suggest" role="listbox" aria-label="Player suggestions">
           {suggestions.map((player) => (
             <Link key={player.id} href={`/player/nba/${player.id}`} role="option">

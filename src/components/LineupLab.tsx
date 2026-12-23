@@ -506,9 +506,9 @@ export default function LineupLab() {
           <section className="panel">
             <div className="section-label"><span>Top Lineups (48+ MIN / 80+ POSS)</span><span>Shared minutes</span></div>
             <div className="query-chips" aria-label="Top lineup presets">
-              <button type="button" className="chip" onClick={() => write({ size: "5" })}>Starting 5</button>
-              <button type="button" className="chip" onClick={() => write({ size: search.get("size") ?? "5" })}>Best Net</button>
-              <button type="button" className="chip" onClick={() => write({ size: search.get("size") ?? "5" })}>Worst Net</button>
+              <button type="button" className="chip" onClick={() => write({ size: "5", order: "best", minmin: "48", min: "80" })}>Starting 5</button>
+              <button type="button" className="chip" onClick={() => write({ order: "best" })}>Best Net</button>
+              <button type="button" className="chip" onClick={() => write({ order: "worst" })}>Worst Net</button>
             </div>
             <div className="toolbar">
               <label className="season-select">

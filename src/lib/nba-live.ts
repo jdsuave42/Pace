@@ -612,6 +612,8 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
   if (!numeric || !goatEnabled()) return "unavailable";
   const deskKey = `desk:${season}:${split}`;
   const marker = `player-splits:${season}:${split}:${playerId}`;
+  await cacheHydrate(marker);
+  await cacheHydrate(deskKey);
   const marked = cachePeek<"ready" | "unavailable">(marker);
   const desk = cachePeek<AnalyticsPayload>(deskKey);
   const current = desk?.players.find((player) => player.id === playerId);
@@ -668,11 +670,13 @@ export async function loadLiveDesk(season: number, split: SeasonSplit, playerId?
   const key = `desk:${season}:${split}`;
   await cacheHydrate(key);
   const cached = cachePeek<AnalyticsPayload>(key);
-  if (cached?.players.length && !playerId) {
+  if (cached?.players.length) {
     if (!cacheFresh(key)) void dedupe(key, () => refreshDesk(season, split));
-    return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
+    if (!playerId || cached.players.some((player) => player.id === playerId)) {
+      return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
+    }
   }
-  const payload = await dedupe(key, () => refreshDesk(season, split));
+  const payload = cached?.players.length ? cached : await dedupe(key, () => refreshDesk(season, split));
   if (!payload) return null;
   if (!playerId || payload.players.some((player) => player.id === playerId)) {
     return { ...payload, updatedAt: cachedUpdatedAt() || payload.updatedAt };
@@ -800,6 +804,17 @@ function cachedDirectoryPerson(playerId: number): ActivePlayer | undefined {
   return players?.find(([id]) => id === playerId)?.[1];
 }
 
+export async function livePlayerKnown(id: string): Promise<boolean> {
+  const numeric = parseLivePlayerId(id);
+  if (!numeric) return false;
+  await cacheHydrate("live:active");
+  await cacheHydrate("live:players");
+  if (cachedKnownLivePlayer(id, numeric)) return true;
+  const active = await activeIndex();
+  if (!active.size) return true;
+  return active.has(numeric);
+}
+
 function cachedKnownLivePlayer(id: string, playerId: number): boolean {
   if (cachedDirectoryPerson(playerId)) return true;
   for (const split of ["rs", "ps"] as const) {
@@ -886,7 +901,7 @@ export async function loadLivePower(season = nbaLatestSeason(), split: SeasonSpl
   await cacheHydrate(key);
   const cached = cachePeek<NonNullable<Awaited<ReturnType<typeof loadLivePower>>>>(key);
   if (cached?.teams.length && cached.teams.every((team) => "dtov" in team)) {
-    if (!cacheFresh(key)) void dedupe(key, () => refreshPower(season, split));
+    if (!cacheFresh(key) || cached.teams.some((team) => team.defEfg == null)) void dedupe(key, () => refreshPower(season, split));
     return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
   }
   return dedupe(key, () => refreshPower(season, split));
@@ -976,6 +991,18 @@ async function refreshPower(season: number, split: SeasonSplit): Promise<{
       rim: round1(findRim(shoot) ?? Number.NaN),
       glass: round1(asPercentPoints(dreb) ?? Number.NaN),
       dtov: Number.NaN,
+      defEfg: round1((() => {
+        const oppFgm = num(opp, "fgm");
+        const oppFga = num(opp, "fga");
+        const oppFg3m = num(opp, "fg3m");
+        return oppFgm != null && oppFga ? teamRate((oppFgm ?? 0) + 0.5 * (oppFg3m ?? 0), oppFga) ?? Number.NaN : Number.NaN;
+      })()),
+      defTov: round1(oppRate ?? Number.NaN),
+      defFtr: round1((() => {
+        const oppFta = num(opp, "fta");
+        const oppFga = num(opp, "fga");
+        return oppFta != null && oppFga ? teamRate(oppFta, oppFga) ?? Number.NaN : Number.NaN;
+      })()),
       ranks: {},
     });
   }

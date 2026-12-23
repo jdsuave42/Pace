@@ -24,6 +24,7 @@ export default function TodayHub() {
   const [live, setLive] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
   const [modeLabel, setModeLabel] = useState("Live scoreboard");
+  const [openGame, setOpenGame] = useState("");
 
   useEffect(() => {
     document.title = "Today · Pace & Pitch";
@@ -40,16 +41,27 @@ export default function TodayHub() {
     fetch(`/api/analytics?sport=nba&${seasonQuery}`)
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
+        if (payload.players?.length) sessionStorage.setItem(`pp-leaders:${seasonQuery}`, JSON.stringify(payload));
         setPlayers({ ...payload, players: namedPlayers(payload.players ?? []) });
         setLive(payload.mode === "live");
         setModeLabel(payload.mode === "live" ? payload.modeLabel : payload.players.length ? `Sample ${nbaSeasonLabel(season)}` : "Season not available");
         if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
       })
-      .catch(() => setPlayers(null));
+      .catch(() => {
+        const saved = sessionStorage.getItem(`pp-leaders:${seasonQuery}`);
+        if (saved) setPlayers(JSON.parse(saved) as AnalyticsPayload);
+        else setPlayers(null);
+      });
     fetch(`/api/power?${seasonQuery}`)
       .then((r) => r.json())
-      .then((payload: { teams: TeamPower[] }) => setPower([...payload.teams].sort((a, b) => b.net - a.net || a.name.localeCompare(b.name))))
-      .catch(() => setPower([]));
+      .then((payload: { teams: TeamPower[] }) => {
+        if (payload.teams?.length) sessionStorage.setItem(`pp-power:${seasonQuery}`, JSON.stringify(payload.teams));
+        setPower([...payload.teams].sort((a, b) => b.net - a.net || a.name.localeCompare(b.name)));
+      })
+      .catch(() => {
+        const saved = sessionStorage.getItem(`pp-power:${seasonQuery}`);
+        if (saved) setPower(JSON.parse(saved) as TeamPower[]);
+      });
   }, [season, seasonQuery]);
 
   const qualified = (players?.players ?? []).filter((player) => (player.values.min ?? 0) > 15);
@@ -90,13 +102,24 @@ export default function TodayHub() {
                 ? "Level on NET"
                 : `${(awayNet > homeNet ? game.awayAbbr : game.homeAbbr)} +${Math.abs(awayNet - homeNet).toFixed(1)} EDGE`
               : "NET edge pending";
+            const away = power.find((team) => team.abbr === game.awayAbbr);
+            const home = power.find((team) => team.abbr === game.homeAbbr);
             return (
-              <Link className="card game slate-game" key={game.id} href={`/scores?game=${encodeURIComponent(game.id)}&${seasonQuery}`}>
-                <div className="muted tip-time">{formatTipoff(game.time || game.status, game.date) || game.status}</div>
-                <div className="row"><span><Monogram name={game.awayAbbr} team={game.awayAbbr} /> {game.awayName || game.awayAbbr}</span><strong className="score">{gameScoreLabel(game.status, game.awayScore)}</strong></div>
-                <div className="row"><span><Monogram name={game.homeAbbr} team={game.homeAbbr} /> {game.homeName || game.homeAbbr}</span><strong className="score">{gameScoreLabel(game.status, game.homeScore)}</strong></div>
-                <div className="slate-edge">{edge}</div>
-              </Link>
+              <div className="card game slate-game" key={game.id}>
+                <button type="button" className="slate-toggle" onClick={() => setOpenGame((current) => current === game.id ? "" : game.id)}>
+                  <div className="muted tip-time">{formatTipoff(game.time || game.status, game.date) || game.status}</div>
+                  <div className="row"><span><Monogram name={game.awayAbbr} team={game.awayAbbr} /> {game.awayName || game.awayAbbr}</span><strong className="score">{gameScoreLabel(game.status, game.awayScore)}</strong></div>
+                  <div className="row"><span><Monogram name={game.homeAbbr} team={game.homeAbbr} /> {game.homeName || game.homeAbbr}</span><strong className="score">{gameScoreLabel(game.status, game.homeScore)}</strong></div>
+                  <div className="slate-edge">{edge}</div>
+                </button>
+                {openGame === game.id && away && home && (
+                  <div className="slate-preview">
+                    <p>NET edge {away.net === home.net ? "is level" : `${(away.net > home.net ? away.abbr : home.abbr)} +${Math.abs(away.net - home.net).toFixed(1)}`}.</p>
+                    <p>eFG% {away.efg.toFixed(1)} / {home.efg.toFixed(1)} · TOV% {away.tov.toFixed(1)} / {home.tov.toFixed(1)} · OREB% {away.oreb.toFixed(1)} / {home.oreb.toFixed(1)} · FTR {away.ftr.toFixed(1)} / {home.ftr.toFixed(1)} · dTOV {away.dtov.toFixed(1)} / {home.dtov.toFixed(1)}</p>
+                    <Link href={`/scores?game=${encodeURIComponent(game.id)}&${seasonQuery}`}>Open matchup</Link>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>

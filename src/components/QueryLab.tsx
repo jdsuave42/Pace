@@ -51,6 +51,61 @@ const NBA_DEFAULT: QueryState = {
 
 const NBA_PRESETS: Preset[] = [
   {
+    id: "pace",
+    label: "50/40/90 Pace",
+    blurb: "Shooting splits at the 50/40/90 marks, with enough minutes to trust the rates.",
+    state: {
+      ...NBA_DEFAULT,
+      sort: "ts",
+      rules: [
+        { id: "p1", metric: "fgPct", op: "gte", value: "50" },
+        { id: "p2", metric: "fg3Pct", op: "gte", value: "40" },
+        { id: "p3", metric: "ftPct", op: "gte", value: "90" },
+      ],
+    },
+  },
+  {
+    id: "threed",
+    label: "3&D Wings",
+    blurb: "Wings with three-point volume and useful stocks.",
+    state: {
+      ...NBA_DEFAULT,
+      pos: "F",
+      sort: "fg3a36",
+      rules: [
+        { id: "d1", metric: "fg3a36", op: "gte", value: "6" },
+        { id: "d2", metric: "stocks36", op: "gte", value: "1.6" },
+        { id: "d3", metric: "ts", op: "gte", value: "54" },
+      ],
+    },
+  },
+  {
+    id: "lowtov",
+    label: "Low-TOV Creators",
+    blurb: "Playmakers who keep turnovers down.",
+    state: {
+      ...NBA_DEFAULT,
+      sort: "ast36",
+      rules: [
+        { id: "t1", metric: "ast36", op: "gte", value: "5" },
+        { id: "t2", metric: "tovPct", op: "lte", value: "12" },
+      ],
+    },
+  },
+  {
+    id: "ftr",
+    label: "High-FTR Slashers",
+    blurb: "Drivers who get to the line often.",
+    state: {
+      ...NBA_DEFAULT,
+      sort: "ftr",
+      rules: [
+        { id: "f1", metric: "ftr", op: "gte", value: "30" },
+        { id: "f2", metric: "fta36", op: "gte", value: "4" },
+      ],
+    },
+  },
+  {
     id: "creators",
     label: "High-efficiency creators",
     blurb: "Efficient scoring, a strong assist rate, and a clean assist-to-turnover ratio.",
@@ -498,6 +553,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                 </select>
               </label>
               <button type="button" className="btn" onClick={() => update({ seasonFrom: String(NBA_QUERY_FIRST_SEASON), season: String(deskSeason) })}>All seasons</button>
+              <button type="button" className="btn" onClick={() => update({ seasonFrom: "2020", season: String(Math.min(deskSeason, 2027)) })}>2020–27</button>
               <div className="desk" role="group" aria-label="Regular season or postseason">
                 <button type="button" className={state.split !== "ps" ? "on" : ""} aria-pressed={state.split !== "ps"} onClick={() => update({ split: "rs" })}>RS</button>
                 <button type="button" className={state.split === "ps" ? "on" : ""} aria-pressed={state.split === "ps"} onClick={() => update({ split: "ps" })}>PS</button>
@@ -570,6 +626,13 @@ export default function QueryLab({ sport }: { sport: Sport }) {
         {copied && <span className="muted">{copied === "link" ? "Share link copied." : "CSV copied."}</span>}
       </div>
       <section className="panel" style={{ marginTop: 16 }}>
+        {sport === "nba" && state.rules.some((rule) => rule.metric && rule.value.trim()) && (
+          <div className="query-chips" aria-label="Active filters">
+            {state.rules.filter((rule) => rule.metric && rule.value.trim()).map((rule) => (
+              <span className="chip on" key={rule.id}>{metrics.find((metric) => metric.key === rule.metric)?.label ?? rule.metric} {rule.op} {rule.value}</span>
+            ))}
+          </div>
+        )}
         <div className="section-label">
           <span>Showing {rows.length} of {matched.length}</span>
           <span>{sport === "nba" ? "Rates and percentiles" : "Ballpark query ledger"}</span>
