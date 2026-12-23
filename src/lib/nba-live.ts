@@ -112,6 +112,26 @@ export type LiveStint = {
   home: boolean;
   opponent: "top" | "middle" | "bottom" | "unknown";
   gameId: number;
+  dEfg?: number;
+  dTov?: number;
+  oFtr?: number;
+  dFtr?: number;
+  oppTs?: number;
+  oppFgm?: number;
+  oppFga?: number;
+  oppFg3m?: number;
+  oppFg3a?: number;
+  oppFtm?: number;
+  oppFta?: number;
+  oppPts?: number;
+  passTov?: number;
+  sTov?: number;
+  ofd?: number;
+  ownMiss?: number;
+  teamMiss?: number;
+  garbagePoss?: number;
+  clutchPoss?: number;
+  playPoss?: number;
 };
 
 function extrasFromBags(
@@ -883,14 +903,24 @@ export async function loadLiveLineupPool(
   teamAbbr: string,
   seasons: number[],
   split: SeasonSplit,
-): Promise<{ roster: LineupPlayer[]; stints: LiveStint[]; empty: boolean } | null> {
+): Promise<{
+  roster: LineupPlayer[];
+  stints: LiveStint[];
+  empty: boolean;
+  games: Array<{ id: number; homeId: number; awayId: number; season: number }>;
+} | null> {
   if (!goatEnabled()) return null;
   kickFreshness();
   const teams = await liveTeams();
   const team = teams.find((row) => row.abbr === teamAbbr);
   if (!team) return null;
   const key = `lineup:${teamAbbr}:${seasons.join("-")}:${split}`;
-  const cached = cacheGet<{ roster: LineupPlayer[]; stints: LiveStint[]; empty: boolean }>(key);
+  const cached = cacheGet<{
+    roster: LineupPlayer[];
+    stints: LiveStint[];
+    empty: boolean;
+    games: Array<{ id: number; homeId: number; awayId: number; season: number }>;
+  }>(key);
   if (cached) return cached;
   return dedupe(key, async () => {
     const power = await loadLivePower(nbaLatestSeason(), "rs");
@@ -898,6 +928,7 @@ export async function loadLiveLineupPool(
     const rosterMap = new Map<string, LineupPlayer>();
     const stints: LiveStint[] = [];
     let gamesSeen = 0;
+    const playGames: Array<{ id: number; homeId: number; awayId: number; season: number }> = [];
     for (const season of seasons) {
       const games = ((await fetchGoatTeamGames(season, team.id, split === "ps")) ?? []) as GameRow[];
       const finals = games.filter((game) => {
@@ -905,6 +936,14 @@ export async function loadLiveLineupPool(
         return (game.status_state ?? game.status ?? "").toLowerCase().includes("final") || game.status_state === "final";
       });
       gamesSeen += finals.length;
+      for (const game of finals) {
+        const id = Number(game.id);
+        const homeId = Number(game.home_team?.id ?? game.home_team_id);
+        const awayId = Number(game.visitor_team?.id ?? game.visitor_team_id);
+        if (Number.isInteger(id) && id > 0 && isNbaTeamId(homeId) && isNbaTeamId(awayId)) {
+          playGames.push({ id, homeId, awayId, season });
+        }
+      }
       const gameById = new Map(finals.map((game) => [Number(game.id), game]));
       const rows = ((await fetchGoatLineupStatsSeason(season, team.id, split)) ?? []) as LineupStatRow[];
       for (const row of rows) {
@@ -960,7 +999,7 @@ export async function loadLiveLineupPool(
     }
     const empty = split === "ps" && gamesSeen === 0;
     const roster = namedPlayers([...rosterMap.values()]).sort((a, b) => a.name.localeCompare(b.name));
-    const payload = { roster, stints, empty };
+    const payload = { roster, stints, empty, games: playGames };
     if (stints.length || empty) cacheSet(key, payload, TTL.lineups);
     return payload;
   });

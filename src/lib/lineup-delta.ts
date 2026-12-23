@@ -1,4 +1,4 @@
-const LOWER_IS_BETTER = new Set(["def", "oTov"]);
+const LOWER_IS_BETTER = new Set(["def", "oTov", "dEfg", "dFtr", "passTov", "sTov", "dTs"]);
 const NEUTRAL = new Set(["pace"]);
 
 export type DeltaTone = "better" | "worse" | "flat";

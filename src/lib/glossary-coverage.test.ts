@@ -88,6 +88,15 @@ test("every displayed NBA metric has a glossary definition, formula when compute
     "lineupTime",
     "lineupSupport",
     "lineupSample",
+    "lineupLeverage",
+    "lineupLuck",
+    "lineupOts",
+    "lineupOtovGap",
+    "lineupOrebGap",
+    "lineupDts",
+    "lineupDtovGap",
+    "lineupDrebGap",
+    "lineupRapm",
     "wowy",
     "onOff",
     ...REQUIRED_DESK_METRIC_IDS,
@@ -133,11 +142,14 @@ test("displayed NBA metrics are not filled from a simulated tracking dataset", (
   ].join("\n");
   assert.equal(blobs.includes("nba-tracking"), false);
   assert.equal(blobs.includes("sampleTracking"), false);
-  for (const key of ["stovPct", "ownMiss", "teamMiss", "rimAst36", "stopPct", "oSwing", "foulPct", "rFtov"]) {
+  for (const key of ["stovPct", "rimAst36", "stopPct", "oSwing", "foulPct", "rFtov"]) {
     assert.equal(blobs.includes(key), false, key);
   }
   assert.equal(source("src/components/LineupLab.tsx").includes("Shot Profile"), false);
   assert.equal(source("src/components/LineupLab.tsx").includes("Opponent 3PT luck"), false);
+  assert.match(source("src/components/LineupLab.tsx"), /Shooting-luck adjustment/);
+  assert.match(source("src/components/LineupLab.tsx"), /OFF FTR/);
+  assert.match(source("src/components/LineupLab.tsx"), /DEF eFG%/);
 });
 
 test("Top Lineups Sample column renders shared minutes as a number", () => {

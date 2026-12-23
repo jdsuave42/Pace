@@ -38,6 +38,10 @@ export default function LineupLab() {
   const opponent = search.get("opp") ?? "all";
   const location = search.get("loc") ?? "all";
   const minPoss = search.get("min") ?? "0";
+  const garbage = search.get("garbage") ?? "all";
+  const leverage = search.get("leverage") ?? "all";
+  const luck = search.get("luck") ?? "0";
+  const possessions = leverage === "clutch" ? "clutch" : garbage === "exclude" ? "exclude" : "all";
 
   useEffect(() => {
     document.title = "NBA Lineup Data · Pace & Pitch";
@@ -57,10 +61,27 @@ export default function LineupLab() {
     if (!params.get("from")) params.set("from", nbaSeasonLabel(NBA_DESK_SEASON));
     if (!params.get("to")) params.set("to", nbaSeasonLabel(NBA_DESK_SEASON));
     if (!params.get("split")) params.set("split", "rs");
-    fetch(`/api/lineups?${params}`)
-      .then((response) => response.json())
-      .then((payload: LineupPayload) => setData(payload))
-      .catch(() => setData(null));
+    let cancelled = false;
+    let tries = 0;
+    const load = () => {
+      fetch(`/api/lineups?${params}`)
+        .then((response) => response.json())
+        .then((payload: LineupPayload) => {
+          if (cancelled) return;
+          setData(payload);
+          if (payload.playEngine?.status === "warming" && tries < 12) {
+            tries += 1;
+            window.setTimeout(load, 2500);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setData(null);
+        });
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, [search]);
 
   useEffect(() => {
@@ -233,6 +254,35 @@ export default function LineupLab() {
             <span>Min possessions</span>
             <input aria-label="Minimum possessions" type="number" min={0} value={minPoss} onChange={(event) => write({ min: event.target.value })} />
           </label>
+          <label className="season-select">
+            <span><MetricTooltip id="lineupLeverage" label="Possessions" /></span>
+            <select
+              aria-label="Possession filter"
+              value={possessions}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "exclude") write({ garbage: "exclude", leverage: "" });
+                else if (value === "clutch") write({ garbage: "", leverage: "clutch" });
+                else write({ garbage: "", leverage: "" });
+              }}
+            >
+              <option value="all">All possessions</option>
+              <option value="exclude">Exclude garbage time</option>
+              <option value="clutch">Clutch / high-leverage</option>
+            </select>
+          </label>
+          <label className="season-select lineup-luck">
+            <span><MetricTooltip id="lineupLuck" label="Shooting-luck adjustment" /> {luck}%</span>
+            <input
+              aria-label="Shooting-luck adjustment"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={luck}
+              onChange={(event) => write({ luck: event.target.value === "0" ? "" : event.target.value })}
+            />
+          </label>
         </section>
       )}
 
@@ -267,7 +317,7 @@ export default function LineupLab() {
                 <thead>
                   <tr>
                     <th className="left">Combination</th>
-                    {columns(tab).map((column) => (
+                    {columns(tab, data).map((column) => (
                       <th key={column.key}>
                         <MetricTooltip id={LINEUP_METRIC_IDS[column.key] ?? column.key} label={column.label} />
                       </th>
@@ -280,6 +330,7 @@ export default function LineupLab() {
                       key={combo.id}
                       combo={combo}
                       tab={tab}
+                      data={data}
                       reference={lineupReferenceCombo(data.combos)}
                       active={sameCombo(combo, on, off)}
                       onSelect={() => {
@@ -352,7 +403,59 @@ export default function LineupLab() {
                 </div>
               </div>
             )}
+            {data.mode === "live" && data.sixFactors && (
+              <div className="tablewrap">
+                <table>
+                  <caption>Six-factor on/off gaps for {data.sixFactors.name}. The gap is the on-floor rate minus the off-floor rate.</caption>
+                  <thead>
+                    <tr>
+                      <th className="left">Channel</th>
+                      <th>On</th>
+                      <th>Off</th>
+                      <th>Gap</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.sixFactors.channels.map((channel) => (
+                      <tr key={channel.id}>
+                        <td className="left"><MetricTooltip id={SIX_IDS[channel.id]} label={SIX_LABELS[channel.id]} /></td>
+                        <td className="stat">{pctOrDash(channel.on)}</td>
+                        <td className="stat">{pctOrDash(channel.off)}</td>
+                        <td className="stat">{Number.isFinite(channel.gap) ? signed(channel.gap) : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {data.mode !== "live" && <p className="muted">Six-factor on/offs and ridge RAPM stay blank in sample mode. They are computed only from live BALLDONTLIE stints.</p>}
           </section>
+          {data.mode === "live" && data.rapm && (
+            <section className="panel">
+              <div className="section-label"><span><MetricTooltip id="lineupRapm" label="RAPM" /></span><span>{data.rapm.opponentAdjusted ? "Opponent-adjusted" : "Teammate-adjusted"}</span></div>
+              <div className="tablewrap">
+                <table>
+                  <caption>Ridge RAPM for this club, in points per 100 possessions. Lambda is {data.rapm.lambda}.</caption>
+                  <thead>
+                    <tr>
+                      <th className="left">Player</th>
+                      <th><MetricTooltip id="lineupRapm" label="RAPM" /></th>
+                      <th><MetricTooltip id="lineupPoss" label="POSS" /></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.rapm.rows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="left">{row.name}</td>
+                        <td className="stat">{signed(row.rapm)}</td>
+                        <td className="stat">{row.poss}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
           <section className="panel">
             <div className="section-label"><span>Top lineups</span><span>Shared minutes</span></div>
             <div className="toolbar">
@@ -448,14 +551,26 @@ function sameCombo(combo: LineupCombo, on: string[], off: string[]): boolean {
   return combo.on.slice().sort().join(",") === on.slice().sort().join(",") && combo.off.slice().sort().join(",") === off.slice().sort().join(",");
 }
 
-function columns(tab: Tab): Array<{ key: keyof LineupRates; label: string; signed?: boolean; pct?: boolean }> {
+function columns(tab: Tab, data?: LineupPayload | null): Array<{ key: keyof LineupRates; label: string; signed?: boolean; pct?: boolean }> {
   if (tab === "Four Factors") {
-    return [
+    const rows: Array<{ key: keyof LineupRates; label: string; signed?: boolean; pct?: boolean }> = [
       { key: "oEfg", label: "OFF eFG%", pct: true },
       { key: "oTov", label: "OFF TOV%", pct: true },
       { key: "oOreb", label: "OFF OREB%", pct: true },
+      { key: "oFtr", label: "OFF FTR", pct: true },
+      { key: "dEfg", label: "DEF eFG%", pct: true },
+      { key: "dTov", label: "DEF TOV%", pct: true },
       { key: "dOreb", label: "DEF DREB%", pct: true },
+      { key: "dFtr", label: "DEF FTR", pct: true },
     ];
+    const computed = new Set(data?.playEngine?.computed ?? []);
+    if (data?.mode !== "live" || computed.has("PASSTOV%")) rows.push({ key: "passTov", label: "PASSTOV%", pct: true });
+    if (data?.mode === "live" && computed.has("sTOV%")) rows.push({ key: "sTov", label: "sTOV%", pct: true });
+    if (data?.mode === "live" && computed.has("Offensive Fouls Drawn")) rows.push({ key: "ofd", label: "Off. Fouls Drawn" });
+    if (data?.mode === "live" && computed.has("OwnMiss%")) rows.push({ key: "ownMiss", label: "OwnMiss%", pct: true });
+    if (data?.mode === "live" && computed.has("TeamMiss%")) rows.push({ key: "teamMiss", label: "TeamMiss%", pct: true });
+    if (data?.mode !== "live") return rows.filter((row) => row.key !== "passTov");
+    return rows;
   }
   return [
     { key: "poss", label: "POSS" },
@@ -470,9 +585,31 @@ function columns(tab: Tab): Array<{ key: keyof LineupRates; label: string; signe
   ];
 }
 
-const DELTA_KEYS = new Set(["net", "off", "def", "pace", "ts", "efg", "oEfg", "oTov", "oOreb", "dOreb"]);
+const DELTA_KEYS = new Set(["net", "off", "def", "pace", "ts", "efg", "oEfg", "oTov", "oOreb", "oFtr", "dEfg", "dTov", "dOreb", "dFtr", "passTov", "sTov", "ofd", "ownMiss", "teamMiss"]);
 
-function ComboRow({ combo, tab, reference, active, onSelect }: { combo: LineupCombo; tab: Tab; reference: LineupCombo | null; active: boolean; onSelect: () => void }) {
+const SIX_IDS: Record<string, string> = {
+  oTs: "lineupOts",
+  oTov: "lineupOtovGap",
+  oReb: "lineupOrebGap",
+  dTs: "lineupDts",
+  dTov: "lineupDtovGap",
+  dReb: "lineupDrebGap",
+};
+
+const SIX_LABELS: Record<string, string> = {
+  oTs: "oTS",
+  oTov: "oTOV",
+  oReb: "oREB",
+  dTs: "dTS",
+  dTov: "dTOV",
+  dReb: "dREB",
+};
+
+function pctOrDash(value: number): string {
+  return Number.isFinite(value) ? `${value.toFixed(1)}%` : "—";
+}
+
+function ComboRow({ combo, tab, data, reference, active, onSelect }: { combo: LineupCombo; tab: Tab; data: LineupPayload; reference: LineupCombo | null; active: boolean; onSelect: () => void }) {
   const showDelta = Boolean(reference?.rates && combo.rates && reference.id !== combo.id);
   return (
     <tr className={active ? "lineup-row on" : "lineup-row"} tabIndex={0} aria-selected={active} onClick={onSelect} onKeyDown={(event) => {
@@ -482,7 +619,7 @@ function ComboRow({ combo, tab, reference, active, onSelect }: { combo: LineupCo
       }
     }}>
       <td className="left">{combo.label}</td>
-      {columns(tab).map((column) => (
+      {columns(tab, data).map((column) => (
         <td className="stat" key={column.key}>
           {combo.rates ? formatRate(combo.rates[column.key], column) : "—"}
           {showDelta && combo.rates && reference?.rates && DELTA_KEYS.has(column.key) ? (

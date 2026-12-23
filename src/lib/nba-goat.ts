@@ -93,6 +93,7 @@ export function goatPriority(path: string): GoatPriority {
   const historical = Number.isInteger(season) && season > 0 && season < nbaLatestSeason();
   if (/\/season_averages\/(tracking|playtype|hustle|defense|shooting|shotdashboard)\b/.test(clean ?? "")) return "background";
   if (/\/season_averages\/general\b/.test(clean ?? "") && params.get("type") === "usage") return "background";
+  if (clean === "/v1/plays" || clean === "/nba/v1/plays" || clean === "/nba/v1/lineups") return "background";
   if (historical) return "normal";
   if (
     clean === "/v1/teams" ||
@@ -341,15 +342,15 @@ export async function fetchGoatLineupStatsSeason(
   return goatPages(`${GOAT_ENDPOINTS.lineupStats}?${params}`, season < nbaLatestSeason() ? TTL.history : TTL.lineups, 24);
 }
 
-export async function fetchGoatPlays(gameId: number): Promise<unknown[] | null> {
-  return goatPages(`${GOAT_ENDPOINTS.plays}?game_id=${gameId}&per_page=100`, TTL.plays, 12);
+export async function fetchGoatPlays(gameId: number, ttlMs = TTL.plays): Promise<unknown[] | null> {
+  return goatPages(`${GOAT_ENDPOINTS.plays}?game_id=${gameId}&per_page=100`, ttlMs, 12);
 }
 
-export async function fetchGoatGameLineups(gameIds: number[]): Promise<unknown[] | null> {
+export async function fetchGoatGameLineups(gameIds: number[], ttlMs = TTL.lineups): Promise<unknown[] | null> {
   if (!gameIds.length) return [];
   const params = new URLSearchParams({ per_page: "100" });
   for (const id of gameIds.slice(0, 25)) params.append("game_ids[]", String(id));
-  return goatPages(`${GOAT_ENDPOINTS.lineups}?${params}`, TTL.lineups, 6);
+  return goatPages(`${GOAT_ENDPOINTS.lineups}?${params}`, ttlMs, 6);
 }
 
 export async function fetchGoatStandings(season: number): Promise<unknown[] | null> {

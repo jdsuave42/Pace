@@ -1,9 +1,28 @@
 import sample from "@/data/nba-sample.json";
 import { goatEnabled } from "./nba-goat";
 import { loadLiveLineupPool, type LiveStint } from "./nba-live";
+import {
+  collectParsed,
+  engineCoverage,
+  kickPlayWarm,
+  luckAdjust,
+  orientSegment,
+  ratesFromBox,
+  type ParsedGame,
+  type PlayEngineStatus,
+} from "./nba-play-engine";
+import {
+  liveTurnoversAreExposed,
+  missSplitIsExposed,
+  offensiveFoulsAreExposed,
+  passTurnoversAreExposed,
+} from "./nba-plays";
+import { LEAGUE_FT, LEAGUE_THREE, NBA_PLAYS_FIRST_SEASON } from "./nba-plays";
+import { ridgeRapm } from "./nba-rapm";
 import { cachedUpdatedAt } from "./nba-refresh";
 import { lineupRoster, type LineupPlayer } from "./nba-lineup-rosters";
 import { sampleTeamMadePlayoffs } from "./nba-sample-career";
+import { NBA_TEAMS } from "./nba-teams";
 import { NBA_DESK_SEASON, NBA_LINEUP_FIRST_SEASON, nbaSeasonLabel, nbaSeasonYears, type SeasonSplit } from "./season";
 
 export type LineupSide = "on" | "off" | "any";
@@ -65,6 +84,11 @@ export type LineupRates = {
   oppC3Fg: number;
   oppAb3Freq: number;
   oppAb3Fg: number;
+  passTov: number;
+  sTov: number;
+  ofd: number;
+  ownMiss: number;
+  teamMiss: number;
 };
 
 export type LineupCombo = {
@@ -117,6 +141,28 @@ export type LineupPayload = {
   wowy: WowyRead | null;
   goatLineups: "unused" | "ready";
   updatedAt?: string;
+  playEngine?: PlayEngineStatus;
+  sixFactors?: SixFactorRead | null;
+  rapm?: RapmBoard | null;
+};
+
+export type SixFactorChannel = {
+  id: "oTs" | "oTov" | "oReb" | "dTs" | "dTov" | "dReb";
+  on: number;
+  off: number;
+  gap: number;
+};
+
+export type SixFactorRead = {
+  id: string;
+  name: string;
+  channels: SixFactorChannel[];
+};
+
+export type RapmBoard = {
+  opponentAdjusted: boolean;
+  lambda: number;
+  rows: Array<{ id: string; name: string; rapm: number; poss: number }>;
 };
 
 type Stint = {
@@ -165,7 +211,6 @@ type Stint = {
   home: boolean;
 };
 
-const LEAGUE_THREE = 0.362;
 const stintCache = new Map<string, Stint[]>();
 
 function hash(text: string): number {
@@ -316,7 +361,10 @@ function aggregate(stints: Stint[], luck: number, teamNet: number): LineupRates 
     (acc, stint) => {
       const blend = Math.min(1, Math.max(0, luck / 100));
       const expectedThree = stint.oppFg3a * LEAGUE_THREE;
-      const adjOppPts = stint.oppPts - 3 * stint.oppFg3m + 3 * (stint.oppFg3m * (1 - blend) + expectedThree * blend);
+      const expectedFt = stint.oppFta * LEAGUE_FT;
+      const adjThree = stint.oppFg3m * (1 - blend) + expectedThree * blend;
+      const adjFt = stint.oppFtm * (1 - blend) + expectedFt * blend;
+      const adjOppPts = stint.oppPts - 3 * stint.oppFg3m - stint.oppFtm + 3 * adjThree + adjFt;
       acc.poss += stint.poss;
       acc.min += stint.min;
       acc.pts += stint.pts;
@@ -329,9 +377,9 @@ function aggregate(stints: Stint[], luck: number, teamNet: number): LineupRates 
       acc.tov += stint.tov;
       acc.oreb += stint.oreb;
       acc.dreb += stint.dreb;
-      acc.oppFgm += stint.oppFgm;
+      acc.oppFgm += stint.oppFgm - stint.oppFg3m + adjThree;
       acc.oppFga += stint.oppFga;
-      acc.oppFg3m += stint.oppFg3m;
+      acc.oppFg3m += adjThree;
       acc.oppFta += stint.oppFta;
       acc.oppTov += stint.oppTov;
       acc.oppOreb += stint.oppOreb;
@@ -398,6 +446,11 @@ function aggregate(stints: Stint[], luck: number, teamNet: number): LineupRates 
     oppC3Fg: round1(pct(sum.oppC3M, sum.oppC3A)),
     oppAb3Freq: round1(pct(sum.oppAb3A, sum.oppFga)),
     oppAb3Fg: round1(pct(sum.oppAb3M, sum.oppAb3A)),
+    passTov: Number.NaN,
+    sTov: Number.NaN,
+    ofd: Number.NaN,
+    ownMiss: Number.NaN,
+    teamMiss: Number.NaN,
   };
 }
 
@@ -486,7 +539,7 @@ function splitIds(value: string | null): string[] {
   return value.split(",").map((id) => id.trim()).filter(Boolean).slice(0, 5);
 }
 
-function liveRates(stints: LiveStint[], teamNet: number): LineupRates | null {
+function liveRates(stints: LiveStint[], teamNet: number, luck = 0): LineupRates | null {
   if (!stints.length) return null;
   const poss = stints.reduce((sum, stint) => sum + stint.poss, 0);
   const min = stints.reduce((sum, stint) => sum + stint.min, 0);
@@ -502,28 +555,68 @@ function liveRates(stints: LiveStint[], teamNet: number): LineupRates | null {
     }
     return used > 0 ? sum / used : Number.NaN;
   };
-  const off = weight((stint) => stint.off);
-  const def = weight((stint) => stint.def);
-  const net = off - def;
+  const blend = Math.min(1, Math.max(0, luck / 100));
+  const adjusted = stints.map((stint) => {
+    if (!blend || stint.oppFg3a == null || stint.oppFta == null || stint.oppPts == null || stint.oppFga == null) return stint;
+    const adj = luckAdjust({
+      pts: stint.oppPts,
+      fgm: stint.oppFgm ?? 0,
+      fga: stint.oppFga,
+      fg3m: stint.oppFg3m ?? 0,
+      fg3a: stint.oppFg3a,
+      ftm: stint.oppFtm ?? 0,
+      fta: stint.oppFta,
+      tov: 0,
+      oreb: 0,
+      dreb: 0,
+      passTov: 0,
+      liveTov: 0,
+      offFoulsDrawn: 0,
+      ownMissReb: 0,
+      teamMissReb: 0,
+    }, luck);
+    const def = stint.poss > 0 ? (100 * adj.pts) / stint.poss : stint.def;
+    const dEfg = stint.oppFga > 0 ? ((adj.fgm + 0.5 * adj.fg3m) / stint.oppFga) * 100 : stint.dEfg;
+    const oppTs = stint.oppFga + 0.44 * stint.oppFta > 0 ? (adj.pts / (2 * (stint.oppFga + 0.44 * stint.oppFta))) * 100 : stint.oppTs;
+    return { ...stint, def, net: stint.off - def, dEfg, oppTs };
+  });
+  const weightAdjusted = (pick: (stint: LiveStint) => number) => {
+    let sum = 0;
+    let used = 0;
+    for (const stint of adjusted) {
+      const value = pick(stint);
+      if (!Number.isFinite(value) || stint.poss <= 0) continue;
+      sum += value * stint.poss;
+      used += stint.poss;
+    }
+    return used > 0 ? sum / used : Number.NaN;
+  };
+  const offAdj = weightAdjusted((stint) => stint.off);
+  const def = weightAdjusted((stint) => stint.def);
+  const net = offAdj - def;
   const blank = Number.NaN;
+  const pick = (key: keyof LiveStint) => weight((stint) => {
+    const value = stint[key];
+    return typeof value === "number" ? value : Number.NaN;
+  });
   return {
     poss: Math.round(poss),
     min: Math.round(min * 10) / 10,
     net: round1(net),
-    off: round1(off),
+    off: round1(offAdj),
     def: round1(def),
     pace: round1(weight((stint) => stint.pace)),
     ts: round1(weight((stint) => stint.ts)),
     efg: round1(weight((stint) => stint.efg)),
     netSwing: round1(net - teamNet),
     oEfg: round1(weight((stint) => stint.efg)),
-    dEfg: blank,
+    dEfg: round1(weightAdjusted((stint) => stint.dEfg ?? Number.NaN)),
     oTov: round1(weight((stint) => stint.oTov)),
-    dTov: blank,
+    dTov: round1(pick("dTov")),
     oOreb: round1(weight((stint) => stint.oOreb)),
     dOreb: round1(weight((stint) => stint.dreb)),
-    oFtr: blank,
-    dFtr: blank,
+    oFtr: round1(pick("oFtr")),
+    dFtr: round1(pick("dFtr")),
     rimFreq: blank,
     rimFg: blank,
     midFreq: blank,
@@ -540,6 +633,11 @@ function liveRates(stints: LiveStint[], teamNet: number): LineupRates | null {
     oppC3Fg: blank,
     oppAb3Freq: blank,
     oppAb3Fg: blank,
+    passTov: round1(pick("passTov")),
+    sTov: round1(pick("sTov")),
+    ofd: round1(pick("ofd")),
+    ownMiss: round1(pick("ownMiss")),
+    teamMiss: round1(pick("teamMiss")),
   };
 }
 
@@ -548,6 +646,203 @@ function liveMatches(stint: LiveStint, query: LineupQuery): boolean {
   if (query.location === "away" && stint.home) return false;
   if (query.opponent !== "all" && stint.opponent !== query.opponent) return false;
   return true;
+}
+
+function fiveKey(players: string[]): string {
+  return players.slice().sort().join(",");
+}
+
+function enrichLiveStints(stints: LiveStint[], parsed: ParsedGame[], teamId: number): LiveStint[] {
+  const byGame = new Map(parsed.filter((game) => game.ok).map((game) => [game.gameId, game]));
+  return stints.map((stint) => {
+    const game = byGame.get(stint.gameId);
+    if (!game || !game.shotsComplete || !game.turnoversComplete || !game.reboundsComplete) return stint;
+    const showPass = passTurnoversAreExposed(game.coverage);
+    const showLive = liveTurnoversAreExposed(game.coverage);
+    const showFoul = offensiveFoulsAreExposed(game.coverage);
+    const showMiss = missSplitIsExposed(game.coverage);
+    const teamIsHome = game.homeId === teamId;
+    const matched = game.segments
+      .map((segment) => orientSegment(segment, teamIsHome))
+      .filter((segment) => fiveKey(segment.players) === fiveKey(stint.players));
+    if (!matched.length) return stint;
+    const team = matched.reduce((box, segment) => addSide(box, segment.team), emptySide());
+    const opp = matched.reduce((box, segment) => addSide(box, segment.opp), emptySide());
+    const seconds = matched.reduce((sum, segment) => sum + segment.seconds, 0);
+    const rates = ratesFromBox(team, opp, seconds);
+    if (!rates) return stint;
+    const garbagePoss = matched.filter((segment) => segment.garbage).reduce((sum, segment) => sum + Math.max(0, ratesFromBox(segment.team, segment.opp, segment.seconds)?.poss ?? 0), 0);
+    const clutchPoss = matched.filter((segment) => segment.clutch).reduce((sum, segment) => sum + Math.max(0, ratesFromBox(segment.team, segment.opp, segment.seconds)?.poss ?? 0), 0);
+    return {
+      ...stint,
+      dEfg: rates.dEfg,
+      dTov: rates.dTov,
+      oFtr: rates.oFtr,
+      dFtr: rates.dFtr,
+      oppTs: ratesFromBox(opp, team, seconds)?.ts,
+      oppFgm: opp.fgm,
+      oppFga: opp.fga,
+      oppFg3m: opp.fg3m,
+      oppFg3a: opp.fg3a,
+      oppFtm: opp.ftm,
+      oppFta: opp.fta,
+      oppPts: opp.pts,
+      passTov: showPass ? rates.passTov : undefined,
+      sTov: showLive ? rates.sTov : undefined,
+      ofd: showFoul ? rates.ofd : undefined,
+      ownMiss: showMiss ? rates.ownMiss : undefined,
+      teamMiss: showMiss ? rates.teamMiss : undefined,
+      garbagePoss,
+      clutchPoss,
+      playPoss: rates.poss,
+    };
+  });
+}
+
+function emptySide() {
+  return { pts: 0, fgm: 0, fga: 0, fg3m: 0, fg3a: 0, ftm: 0, fta: 0, tov: 0, oreb: 0, dreb: 0, passTov: 0, liveTov: 0, offFoulsDrawn: 0, ownMissReb: 0, teamMissReb: 0 };
+}
+
+function addSide(into: ReturnType<typeof emptySide>, extra: ReturnType<typeof emptySide>) {
+  const next = { ...into };
+  for (const key of Object.keys(next) as Array<keyof typeof next>) next[key] += extra[key];
+  return next;
+}
+
+function playFilteredStints(
+  parsed: ParsedGame[],
+  teamId: number,
+  query: LineupQuery,
+  base: LiveStint[],
+): LiveStint[] | null {
+  const usable = parsed.filter((game) => game.ok && game.shotsComplete && game.turnoversComplete && game.reboundsComplete);
+  if (!usable.length) return null;
+  const meta = new Map(base.map((stint) => [stint.gameId, stint]));
+  const rows: LiveStint[] = [];
+  for (const game of usable) {
+    const teamIsHome = game.homeId === teamId;
+    const sample = meta.get(game.gameId);
+    for (const segment of game.segments) {
+      if (query.garbage === "exclude" && segment.garbage) continue;
+      if (query.garbage === "only" && !segment.garbage) continue;
+      if (query.leverage === "clutch" && !segment.clutch) continue;
+      const oriented = orientSegment(segment, teamIsHome);
+      const rates = ratesFromBox(oriented.team, oriented.opp, oriented.seconds);
+      if (!rates) continue;
+      rows.push({
+        players: oriented.players,
+        names: oriented.players,
+        poss: rates.poss,
+        min: rates.min,
+        off: rates.off,
+        def: rates.def,
+        net: rates.net,
+        pace: rates.min > 0 ? (48 * rates.poss) / rates.min : 0,
+        ts: rates.ts,
+        efg: rates.efg,
+        oTov: rates.oTov,
+        oOreb: rates.oOreb,
+        dreb: rates.dOreb,
+        home: teamIsHome,
+        opponent: sample?.opponent ?? "unknown",
+        gameId: game.gameId,
+        dEfg: rates.dEfg,
+        dTov: rates.dTov,
+        oFtr: rates.oFtr,
+        dFtr: rates.dFtr,
+        oppTs: ratesFromBox(oriented.opp, oriented.team, oriented.seconds)?.ts,
+        oppFgm: oriented.opp.fgm,
+        oppFga: oriented.opp.fga,
+        oppFg3m: oriented.opp.fg3m,
+        oppFg3a: oriented.opp.fg3a,
+        oppFtm: oriented.opp.ftm,
+        oppFta: oriented.opp.fta,
+        oppPts: oriented.opp.pts,
+        passTov: passTurnoversAreExposed(game.coverage) ? rates.passTov : undefined,
+        sTov: liveTurnoversAreExposed(game.coverage) ? rates.sTov : undefined,
+        ofd: offensiveFoulsAreExposed(game.coverage) ? rates.ofd : undefined,
+        ownMiss: missSplitIsExposed(game.coverage) ? rates.ownMiss : undefined,
+        teamMiss: missSplitIsExposed(game.coverage) ? rates.teamMiss : undefined,
+      });
+    }
+  }
+  return rows;
+}
+
+function sixFactorRead(stints: LiveStint[], player: LineupPlayer | undefined, luck: number): SixFactorRead | null {
+  if (!player) return null;
+  const on = liveRates(stints.filter((stint) => stint.players.includes(player.id)), 0, luck);
+  const off = liveRates(stints.filter((stint) => !stint.players.includes(player.id)), 0, luck);
+  if (!on || !off) return null;
+  const channel = (id: SixFactorChannel["id"], onValue: number, offValue: number): SixFactorChannel => ({
+    id,
+    on: round1(onValue),
+    off: round1(offValue),
+    gap: round1(onValue - offValue),
+  });
+  const adjusted = stints.map((stint) => {
+    if (!(luck > 0) || stint.oppFga == null || stint.oppFta == null || stint.oppPts == null) return stint;
+    const adj = luckAdjust({
+      pts: stint.oppPts,
+      fgm: stint.oppFgm ?? 0,
+      fga: stint.oppFga,
+      fg3m: stint.oppFg3m ?? 0,
+      fg3a: stint.oppFg3a ?? 0,
+      ftm: stint.oppFtm ?? 0,
+      fta: stint.oppFta,
+      tov: 0, oreb: 0, dreb: 0, passTov: 0, liveTov: 0, offFoulsDrawn: 0, ownMissReb: 0, teamMissReb: 0,
+    }, luck);
+    const oppTs = stint.oppFga + 0.44 * stint.oppFta > 0 ? (adj.pts / (2 * (stint.oppFga + 0.44 * stint.oppFta))) * 100 : stint.oppTs;
+    return { ...stint, oppTs };
+  });
+  const onOppTs = weighted(adjusted.filter((stint) => stint.players.includes(player.id)), (stint) => stint.oppTs);
+  const offOppTs = weighted(adjusted.filter((stint) => !stint.players.includes(player.id)), (stint) => stint.oppTs);
+  return {
+    id: player.id,
+    name: player.name,
+    channels: [
+      channel("oTs", on.ts, off.ts),
+      channel("oTov", on.oTov, off.oTov),
+      channel("oReb", on.oOreb, off.oOreb),
+      channel("dTs", onOppTs, offOppTs),
+      channel("dTov", on.dTov, off.dTov),
+      channel("dReb", on.dOreb, off.dOreb),
+    ],
+  };
+}
+
+function weighted(stints: LiveStint[], pick: (stint: LiveStint) => number | undefined): number {
+  let sum = 0;
+  let used = 0;
+  for (const stint of stints) {
+    const value = pick(stint);
+    if (value == null || !Number.isFinite(value) || stint.poss <= 0) continue;
+    sum += value * stint.poss;
+    used += stint.poss;
+  }
+  return used > 0 ? sum / used : Number.NaN;
+}
+
+function rapmBoard(parsed: ParsedGame[], stints: LiveStint[], roster: LineupPlayer[], teamId: number): RapmBoard | null {
+  const reconstructed = parsed.filter((game) => game.ok && game.segments.length);
+  const observations = reconstructed.length
+    ? reconstructed.flatMap((game) => game.segments.flatMap((segment) => {
+        const homePoss = ratesFromBox(segment.home, segment.away, segment.seconds)?.poss ?? 0;
+        if (!(homePoss > 0)) return [];
+        const margin = (100 * (segment.home.pts - segment.away.pts)) / homePoss;
+        return [{ offense: segment.homePlayers, defense: segment.awayPlayers, margin, poss: homePoss }];
+      }))
+    : stints.map((stint) => ({ offense: stint.players, defense: [] as string[], margin: stint.net, poss: stint.poss }));
+  if (observations.length < 4) return null;
+  const fitted = ridgeRapm(observations);
+  const names = new Map(roster.map((player) => [player.id, player.name]));
+  const rows = fitted
+    .filter((row) => names.has(row.id))
+    .map((row) => ({ id: row.id, name: names.get(row.id) ?? row.id, rapm: row.rapm, poss: row.poss }))
+    .sort((a, b) => b.rapm - a.rapm);
+  if (!rows.length) return null;
+  void teamId;
+  return { opponentAdjusted: reconstructed.length > 0, lambda: 3000, rows };
 }
 
 function liveCombo(stint: LiveStint, on: string[], off: string[]): boolean {
@@ -563,12 +858,27 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
   const on = query.on.filter((id) => known.has(id)).slice(0, 5);
   const off = query.off.filter((id) => known.has(id) && !on.includes(id)).slice(0, 5 - on.length);
   const selectedIds = [...new Set([...query.players, ...on, ...off].filter((id) => known.has(id)))].slice(0, 5);
-  const situational = query.garbage !== "all" || query.leverage !== "all" || query.luck > 0;
-  const filtered = pool.stints.filter((stint) => liveMatches(stint, query));
-  const teamRates = liveRates(filtered, 0);
+  const teamId = NBA_TEAMS.find((team) => team.abbr === query.team)?.id ?? 0;
+  const playGames = (pool.games ?? []).filter((game) => game.season >= NBA_PLAYS_FIRST_SEASON);
+  kickPlayWarm(`plays:${query.team}:${query.from}:${query.to}:${query.split}`, playGames);
+  const parsed = collectParsed(playGames.map((game) => game.id));
+  const coverage = engineCoverage(parsed);
+  const warming = playGames.some((game) => !parsed.some((row) => row.gameId === game.id));
+  const playEngine: PlayEngineStatus = {
+    ...coverage,
+    status: !playGames.length ? "unavailable" : warming ? "warming" : parsed.length ? "ready" : "warming",
+    gamesNeeded: playGames.length,
+    gamesParsed: parsed.length,
+  };
+  const situational = query.garbage !== "all" || query.leverage !== "all";
+  const enriched = enrichLiveStints(pool.stints, parsed, teamId);
+  const playRows = situational ? playFilteredStints(parsed, teamId, query, enriched) : null;
+  const source = playRows ?? enriched;
+  const filtered = source.filter((stint) => liveMatches(stint, query));
+  const teamRates = liveRates(filtered, 0, query.luck);
   const teamNet = teamRates?.net ?? 0;
   const selectedStints = filtered.filter((stint) => liveCombo(stint, on, off));
-  const selected = liveRates(selectedStints, teamNet);
+  const selected = liveRates(selectedStints, teamNet, query.luck);
   const summary = selected && selected.poss >= query.minPoss ? selected : null;
   const masks = comboMasks(selectedIds.length);
   const combos: LineupCombo[] = [
@@ -577,7 +887,7 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
   for (const mask of masks) {
     const comboOn = selectedIds.filter((_, index) => mask[index] === "on");
     const comboOff = selectedIds.filter((_, index) => mask[index] === "off");
-    const rates = liveRates(filtered.filter((stint) => liveCombo(stint, comboOn, comboOff)), teamNet);
+    const rates = liveRates(filtered.filter((stint) => liveCombo(stint, comboOn, comboOff)), teamNet, query.luck);
     if (rates && rates.poss < query.minPoss) continue;
     combos.push({
       id: `${comboOn.join("+")}|${comboOff.join("+")}`,
@@ -594,7 +904,7 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
     .filter((player) => !anchor.includes(player.id))
     .map((player) => {
       const shared = anchorStints.filter((stint) => stint.players.includes(player.id));
-      const rates = liveRates(shared, teamNet);
+      const rates = liveRates(shared, teamNet, query.luck);
       const timePct = round1((shared.reduce((sum, stint) => sum + stint.poss, 0) / anchorPoss) * 100);
       return { id: player.id, name: player.name, timePct, support: rates?.net ?? 0 };
     })
@@ -607,17 +917,15 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
     ? {
         id: wowyPlayer.id,
         name: wowyPlayer.name,
-        on: liveRates(filtered.filter((stint) => stint.players.includes(wowyPlayer.id)), teamNet),
-        off: liveRates(filtered.filter((stint) => !stint.players.includes(wowyPlayer.id)), teamNet),
+        on: liveRates(filtered.filter((stint) => stint.players.includes(wowyPlayer.id)), teamNet, query.luck),
+        off: liveRates(filtered.filter((stint) => !stint.players.includes(wowyPlayer.id)), teamNet, query.luck),
       }
     : null;
   const club = roster[0]?.team ? teamName(query.team) : query.team;
   return {
     mode: "live",
     modeLabel: `Live ${nbaSeasonLabel(query.from === query.to ? query.from : NBA_DESK_SEASON)}`,
-    note: situational
-      ? "Live BALLDONTLIE GOAT lineup stats. Shared minutes come from those five-player rows."
-      : "Live BALLDONTLIE GOAT lineup stats. Shared minutes and ratings are summed from five-player lineup rows. Four-factor columns use the GOAT lineup eFG%, turnover percentage, offensive rebound percentage, and defensive rebound percentage.",
+    note: liveNote(situational, Boolean(playRows), query.luck, playEngine),
     team: query.team,
     teamName: club,
     from: query.from,
@@ -637,7 +945,29 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
     wowy: pool.empty ? null : wowy,
     goatLineups: "ready",
     updatedAt: cachedUpdatedAt() || new Date().toISOString(),
+    playEngine,
+    sixFactors: pool.empty ? null : sixFactorRead(filtered, wowyPlayer, query.luck),
+    rapm: pool.empty ? null : rapmBoard(parsed, enriched, roster, teamId),
   };
+}
+
+function liveNote(situational: boolean, usedPlays: boolean, luck: number, engine: PlayEngineStatus): string {
+  const parts = [
+    "Live BALLDONTLIE GOAT lineup stats. Shared minutes and ratings are summed from five-player lineup rows.",
+    "OFF eFG%, OFF TOV%, OFF OREB%, and DEF DREB% come from those GOAT lineup rows.",
+  ];
+  if (engine.reconstructed) {
+    parts.push("OFF FTR, DEF eFG%, DEF TOV%, and DEF FTR are computed from BALLDONTLIE plays once the on-court five is rebuilt from starters and substitutions.");
+  } else if (engine.status === "warming") {
+    parts.push("Play parsing runs in the background and does not hold up this page. Missing four-factor columns stay blank until a game is parsed.");
+  } else {
+    parts.push("OFF FTR, DEF eFG%, DEF TOV%, and DEF FTR stay blank when plays cannot be tied to an on-court five.");
+  }
+  if (situational && !usedPlays) parts.push("Garbage-time and clutch filters need parsed plays, so this board is still showing all possessions.");
+  if (situational && usedPlays) parts.push("This situational board uses play-by-play stints tagged from score margin, period, and clock.");
+  if (luck > 0) parts.push("The shooting-luck slider pulls opponent three-point makes and free-throw makes toward league baselines of 36.2% and 78.0%.");
+  if (engine.unavailable.length) parts.push(`Not printed, because the parsed plays did not expose them: ${engine.unavailable.join(", ")}.`);
+  return parts.join(" ");
 }
 
 function liveTakeaway(query: LineupQuery, rates: LineupRates | null, on: string[], off: string[], roster: LineupPlayer[]): string {
@@ -660,7 +990,7 @@ function liveTopGroups(roster: LineupPlayer[], pool: LiveStint[], query: LineupQ
   const ids = roster.map((player) => player.id);
   const rows: TopLineup[] = [];
   for (const group of combinations(ids, query.size)) {
-    const rates = liveRates(pool.filter((stint) => group.every((id) => stint.players.includes(id))), teamNet);
+    const rates = liveRates(pool.filter((stint) => group.every((id) => stint.players.includes(id))), teamNet, query.luck);
     if (!rates || rates.min < query.minMin || rates.poss < query.minPoss) continue;
     rows.push({
       size: query.size,
@@ -697,6 +1027,8 @@ export async function loadLineups(query: LineupQuery): Promise<LineupPayload> {
       wowy: null,
       goatLineups: "ready",
       updatedAt: cachedUpdatedAt() || new Date().toISOString(),
+      sixFactors: null,
+      rapm: null,
     };
   }
   const seasons = nbaSeasonYears(query.from, query.to);

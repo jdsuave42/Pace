@@ -11,6 +11,9 @@ test("lineup deltas are the signed gap from the reference row", () => {
   assert.equal(lineupDeltaTone("net", 3.3), "better");
   assert.equal(lineupDeltaTone("def", -0.5), "better");
   assert.equal(lineupDeltaTone("oTov", -0.6), "better");
+  assert.equal(lineupDeltaTone("dEfg", -1.1), "better");
+  assert.equal(lineupDeltaTone("dTov", 0.8), "better");
+  assert.equal(lineupDeltaTone("dFtr", 0.4), "worse");
   assert.equal(lineupDeltaTone("def", 1.2), "worse");
   assert.equal(lineupDeltaTone("pace", 0.4), "flat");
   assert.equal(lineupDeltaTone("ts", 0), "flat");
