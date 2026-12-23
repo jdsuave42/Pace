@@ -7,6 +7,7 @@ export const PLAIN_LABELS: Record<string, string> = {
   stl36: "Steals per 36",
   blk36: "Blocks per 36",
   tovPct: "Turnover Rate",
+  tovEcon: "Turnover Economy",
   ftr: "Free-Throw Rate",
   tpar: "Three-Point Rate",
   rts: "Shooting vs League",

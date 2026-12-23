@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import HomeSearch from "@/components/HomeSearch";
 import { mlbIsLocked } from "@/lib/launch";
 import type { AnalyticsPayload, NbaGame } from "@/lib/types";
 import type { TeamPower } from "@/lib/nba-power";
@@ -47,6 +48,7 @@ export default function TodayHub() {
 
   return (
     <main className="today">
+      <HomeSearch />
       <div className="hero">
         <div>
           <p className="kicker">Hardwood desk</p>

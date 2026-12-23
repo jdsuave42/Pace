@@ -7,6 +7,9 @@ import { showMetric } from "@/lib/display";
 import { PLAIN_LABELS } from "@/lib/labels";
 import { mlbIsLocked } from "@/lib/launch";
 import { initials } from "@/lib/format";
+import { parseNbaQuery, QUERY_EXAMPLES, type SearchTeam } from "@/lib/nba-search";
+import type { TeamPower } from "@/lib/nba-power";
+import { NBA_DESK_SEASON, NBA_LINEUP_FIRST_SEASON, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
 import {
   applyQuery,
   emptyRule,
@@ -35,6 +38,8 @@ const NBA_DEFAULT: QueryState = {
   dir: "desc",
   limit: "25",
   rules: [],
+  season: "2025",
+  split: "rs",
 };
 
 const NBA_PRESETS: Preset[] = [
@@ -163,6 +168,11 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
+  const [natural, setNatural] = useState("");
+  const [applied, setApplied] = useState<string[]>([]);
+  const [naturalNote, setNaturalNote] = useState("");
+  const [searchTeams, setSearchTeams] = useState<SearchTeam[]>([]);
+  const seasons = nbaSeasonYears(NBA_LINEUP_FIRST_SEASON, NBA_DESK_SEASON).slice().reverse();
 
   const role: MlbRole = state.role === "pitchers" ? "pitchers" : "hitters";
   const metricLabel = (metric: { key: string; label: string; sample?: boolean }) => {
@@ -173,6 +183,10 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   useEffect(() => {
     const next = new URLSearchParams({ sport });
     if (sport === "mlb") next.set("role", role);
+    if (sport === "nba") {
+      next.set("season", state.season || "2025");
+      next.set("split", state.split === "ps" ? "ps" : "rs");
+    }
     setData(null);
     fetch(`/api/analytics?${next}`)
       .then(async (r) => {
@@ -190,10 +204,25 @@ export default function QueryLab({ sport }: { sport: Sport }) {
         setError("");
       })
       .catch((err: Error) => setError(err.message));
-  }, [sport, role]);
+  }, [sport, role, state.season, state.split]);
 
   useEffect(() => {
-    const query = writeQueryState(state, sport === "mlb");
+    if (sport !== "nba") return;
+    fetch("/api/power")
+      .then((response) => response.json() as Promise<{ teams: TeamPower[] }>)
+      .then((payload) => setSearchTeams(payload.teams.map((team) => ({
+        abbr: team.abbr,
+        name: team.name,
+        net: team.net,
+        off: team.off,
+        def: team.def,
+        ranks: team.ranks,
+      }))))
+      .catch(() => setSearchTeams([]));
+  }, [sport]);
+
+  useEffect(() => {
+    const query = writeQueryState(state, sport === "mlb", sport === "nba");
     const next = query ? `${pathname}?${query}` : pathname;
     router.replace(next, { scroll: false });
   }, [state, pathname, router, sport]);
@@ -225,6 +254,52 @@ export default function QueryLab({ sport }: { sport: Sport }) {
 
   function applyPreset(preset: Preset) {
     setState({ ...preset.state, rules: preset.state.rules.map((rule) => ({ ...rule })) });
+  }
+
+  async function applyNatural(text: string) {
+    const query = text.trim();
+    setNatural(query);
+    if (!query || sport !== "nba") return;
+    const season = state.season || "2025";
+    const split = state.split === "ps" ? "ps" : "rs";
+    let payload = data;
+    const preview = parseNbaQuery(query, {
+      players: payload?.players ?? [],
+      teams: searchTeams,
+      metrics: payload?.queryMetrics ?? [],
+    });
+    const nextSeason = preview.state.season || season;
+    const nextSplit = preview.state.split === "ps" ? "ps" : "rs";
+    if (!payload || String(payload.season ?? season) !== nextSeason || (payload.split ?? split) !== nextSplit) {
+      const params = new URLSearchParams({ sport: "nba", season: nextSeason, split: nextSplit });
+      payload = await fetch(`/api/analytics?${params}`).then((response) => response.json()) as AnalyticsPayload;
+      setData(payload);
+    }
+    const parsed = parseNbaQuery(query, {
+      players: payload.players,
+      teams: searchTeams,
+      metrics: payload.queryMetrics,
+    });
+    if (!parsed.understood) {
+      setApplied([]);
+      setNaturalNote("NBA Query Lab could not map that sentence to its filters. Try a position, a rate, or one of the examples.");
+      return;
+    }
+    setState({
+      ...parsed.state,
+      minGames: parsed.state.minGames || NBA_DEFAULT.minGames,
+      minFloor: parsed.state.minFloor || NBA_DEFAULT.minFloor,
+      limit: parsed.state.limit || NBA_DEFAULT.limit,
+    });
+    setApplied(parsed.summary);
+    setNaturalNote(parsed.notes.join(" "));
+  }
+
+  function clearNatural() {
+    setNatural("");
+    setApplied([]);
+    setNaturalNote("");
+    setState({ ...NBA_DEFAULT, rules: [] });
   }
 
   function updateRule(id: string, patch: Partial<QueryRule>) {
@@ -274,6 +349,38 @@ export default function QueryLab({ sport }: { sport: Sport }) {
       <p className="query-cross">
         <Link href={otherHref}>{otherLabel}</Link>
       </p>
+      {sport === "nba" && (
+        <section className="site-search card" aria-label="Natural language Query Lab fill">
+          <p className="kicker">Plain-English fill</p>
+          <form
+            className="site-search-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void applyNatural(natural);
+            }}
+          >
+            <input
+              value={natural}
+              onChange={(event) => setNatural(event.target.value)}
+              placeholder="centers with over a .20 ftr less than a .47 3pr"
+              aria-label="Describe the Query Lab filters in plain English"
+            />
+            <button type="submit" className="btn primary">Fill filters</button>
+          </form>
+          {(applied.length > 0 || naturalNote) && (
+            <div className="applied-strip" role="status">
+              <span>{applied.length ? applied.join(" · ") : naturalNote}</span>
+              {applied.length > 0 && naturalNote ? <span className="muted">{naturalNote}</span> : null}
+              <button type="button" className="btn" onClick={clearNatural}>Clear</button>
+            </div>
+          )}
+          <div className="query-chips" aria-label="Example Query Lab sentences">
+            {QUERY_EXAMPLES.map((example) => (
+              <button key={example} type="button" className="chip" onClick={() => void applyNatural(example)}>{example}</button>
+            ))}
+          </div>
+        </section>
+      )}
       {error && <p className="muted">{error}</p>}
       <div className="preset-row" aria-label="Starter queries">
         {presets.map((preset) => (
@@ -289,6 +396,20 @@ export default function QueryLab({ sport }: { sport: Sport }) {
             <>
               <button type="button" className={`chip ${role === "hitters" ? "on" : ""}`} aria-pressed={role === "hitters"} onClick={() => setRole("hitters")}>Hitters</button>
               <button type="button" className={`chip ${role === "pitchers" ? "on" : ""}`} aria-pressed={role === "pitchers"} onClick={() => setRole("pitchers")}>Pitchers</button>
+            </>
+          )}
+          {sport === "nba" && (
+            <>
+              <label className="season-select">
+                <span>Season</span>
+                <select value={state.season || "2025"} onChange={(e) => update({ season: e.target.value })} aria-label="Season">
+                  {seasons.map((season) => <option key={season} value={String(season)}>{nbaSeasonLabel(season)}</option>)}
+                </select>
+              </label>
+              <div className="desk" role="group" aria-label="Regular season or postseason">
+                <button type="button" className={state.split !== "ps" ? "on" : ""} aria-pressed={state.split !== "ps"} onClick={() => update({ split: "rs" })}>RS</button>
+                <button type="button" className={state.split === "ps" ? "on" : ""} aria-pressed={state.split === "ps"} onClick={() => update({ split: "ps" })}>PS</button>
+              </div>
             </>
           )}
           <select value={state.team} onChange={(e) => update({ team: e.target.value })} aria-label="Filter by club">

@@ -19,6 +19,8 @@ export type QueryState = {
   limit: string;
   rules: QueryRule[];
   role?: "hitters" | "pitchers";
+  season?: string;
+  split?: "rs" | "ps";
 };
 
 export const QUERY_OPS: { id: QueryOp; label: string }[] = [
@@ -94,6 +96,7 @@ export function readQueryState(params: URLSearchParams, fallback: QueryState): Q
   });
   const dir = params.get("dir") === "asc" ? "asc" : params.get("dir") === "desc" ? "desc" : fallback.dir;
   const role = params.get("role") === "pitchers" ? "pitchers" : params.get("role") === "hitters" ? "hitters" : fallback.role;
+  const split = params.get("split") === "ps" ? "ps" : params.get("split") === "rs" ? "rs" : fallback.split;
   return {
     team: params.get("team") || fallback.team,
     pos: params.get("pos") || fallback.pos,
@@ -104,12 +107,16 @@ export function readQueryState(params: URLSearchParams, fallback: QueryState): Q
     limit: params.get("limit") ?? fallback.limit,
     rules: cleared ? [] : rules.length ? rules : fallback.rules,
     role,
+    season: params.get("season") || fallback.season,
+    split,
   };
 }
 
-export function writeQueryState(state: QueryState, includeRole: boolean): string {
+export function writeQueryState(state: QueryState, includeRole: boolean, includeSeason = false): string {
   const params = new URLSearchParams();
   if (includeRole && state.role) params.set("role", state.role);
+  if (includeSeason && state.season) params.set("season", state.season);
+  if (includeSeason && state.split) params.set("split", state.split);
   if (state.team !== "ALL") params.set("team", state.team);
   if (state.pos !== "ALL") params.set("pos", state.pos);
   if (state.minGames) params.set("gp", state.minGames);

@@ -1,0 +1,38 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { spawnSync } from "node:child_process";
+import ts from "typescript";
+
+const root = new URL("..", import.meta.url).pathname;
+const out = "/tmp/pp-search-tests";
+const files = [
+  "src/lib/types.ts",
+  "src/lib/season.ts",
+  "src/lib/labels.ts",
+  "src/lib/query.ts",
+  "src/lib/nba-search.ts",
+  "src/lib/nba-search.test.ts",
+];
+
+mkdirSync(out, { recursive: true });
+for (const file of files) {
+  const source = readFileSync(join(root, file), "utf8");
+  const rewritten = source
+    .replace(/from "(\.[^"]+?)(?:\.ts)?"/g, 'from "$1.js"')
+    .replace(/from '(\.[^']+?)(?:\.ts)?'/g, "from '$1.js'");
+  const result = ts.transpileModule(rewritten, {
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    },
+    fileName: file,
+  });
+  const dest = join(out, file.replace(/^src\/lib\//, "").replace(/\.ts$/, ".js"));
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, result.outputText);
+}
+writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }));
+
+const run = spawnSync(process.execPath, ["--test", join(out, "nba-search.test.js")], { stdio: "inherit" });
+process.exit(run.status ?? 1);
