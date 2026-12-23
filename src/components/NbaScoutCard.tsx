@@ -260,7 +260,7 @@ export default function NbaScoutCard({
           </div>
           )}
           <PanelHead title="On/off" />
-          <p><MetricTooltip id="onOff" label="On/off" /> Open <Link href={`/nba/lineups?team=${player.team}&on-off=${player.id}`}>NBA Lineup Data</Link> for On/Offs built from BALLDONTLIE GOAT lineup rows. A dash on this card means a tracking or advanced figure was not returned.</p>
+          <p>See how {player.team === "—" ? "the club" : player.team} plays with {player.name} on and off the floor in <Link href={`/nba/lineups?team=${player.team}&on-off=${player.id}`}>NBA Lineup Data</Link>.</p>
         </section>
       <p className="muted scout-scope">
         {scope === "league"

@@ -2021,3 +2021,9 @@ html[data-theme="light"] .mast-nav::before { text-shadow: none; }
   .tablewrap thead th:first-child { z-index: 3; }
   .tablewrap th, .tablewrap td { padding: 8px 8px; }
 }
+/* Situational filters belong with the other filters, above the results, not under the tables. */
+.lineup-page > .lineup-secondary { order: 3; }
+.lineup-page > .lineup-combination { order: 2; }
+.lineup-page > .lineup-filters { order: 1; }
+.lineup-page > .hero { order: 0; }
+.lineup-secondary { justify-items: start; }
