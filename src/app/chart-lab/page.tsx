@@ -55,7 +55,7 @@ function ChartLab() {
         <div>
           <p className="kicker">Publication graphic</p>
           <h1>Chart Lab</h1>
-          <p>Plot any two rate or efficiency figures on a light almanac canvas, with league-average crosshairs.</p>
+          <p>Plot any two rate or efficiency figures, with league-average crosshairs and axis ticks.</p>
         </div>
         {data && (
           <div>
@@ -97,7 +97,7 @@ function ChartLab() {
       <section className="panel">
         <div className="section-label">
           <span>{plotted.length} names</span>
-          <span>Light canvas · hairline grid · ink tooltip</span>
+          <span>Axis ticks · hairline grid · player tooltip</span>
         </div>
         {data && <ScatterPlot players={rows} metrics={chartMetrics} xKey={xKey} yKey={yKey} />}
       </section>

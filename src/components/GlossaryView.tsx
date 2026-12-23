@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { glossaryPage } from "@/lib/glossaryPage";
 import type { GlossaryDesk } from "@/lib/glossary";
 import { useDeskMode } from "@/components/DeskMode";
+import { mlbIsLocked } from "@/lib/launch";
 
 export default function GlossaryView() {
   const [desk, setDesk] = useState<GlossaryDesk>("nba");
@@ -40,7 +41,7 @@ export default function GlossaryView() {
       </div>
       <div className="toolbar" role="tablist" aria-label="Glossary desk">
         <button type="button" role="tab" className={`chip ${desk === "nba" ? "on" : ""}`} aria-selected={desk === "nba"} onClick={() => { setDesk("nba"); setCategory("all"); }}>NBA glossary</button>
-        <button type="button" role="tab" className={`chip ${desk === "mlb" ? "on" : ""}`} aria-selected={desk === "mlb"} onClick={() => setDesk("mlb")}>MLB glossary</button>
+        {!mlbIsLocked() && <button type="button" role="tab" className={`chip ${desk === "mlb" ? "on" : ""}`} aria-selected={desk === "mlb"} onClick={() => setDesk("mlb")}>MLB glossary</button>}
       </div>
       {desk === "mlb" ? (
         <section className="card prose">

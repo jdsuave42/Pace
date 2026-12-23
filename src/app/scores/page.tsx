@@ -10,7 +10,15 @@ import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
 import LastUpdated from "@/components/LastUpdated";
 import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
 import Monogram from "@/components/Monogram";
-import { gameScoreLabel } from "@/lib/format";
+import { etDateStamp, formatTipoff, gameScoreLabel } from "@/lib/format";
+
+function scoreTip(row: { status: string; time: string; date: string }): string {
+  const underway = /final|live|progress|half|qtr|quarter/i.test(row.status);
+  const tip = formatTipoff(row.time || (underway ? "" : row.status), row.date);
+  if (underway && tip) return `${row.status} · ${tip}`;
+  if (underway) return row.status;
+  return tip || row.status;
+}
 
 function shift(date: string, days: number): string {
   const d = new Date(`${date}T12:00:00Z`);
@@ -29,7 +37,7 @@ export default function ScoresPage() {
 function Matchups() {
   const search = useSearchParams();
   const { season, seasons, setSeason, seasonQuery } = useNbaSeason();
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => etDateStamp());
   const [games, setGames] = useState<NbaGame[]>([]);
   const [note, setNote] = useState("");
   const [live, setLive] = useState(false);
@@ -84,8 +92,8 @@ function Matchups() {
         <input
           type="date"
           value={date}
-          min={shift(new Date().toISOString().slice(0, 10), -400)}
-          max={shift(new Date().toISOString().slice(0, 10), 14)}
+          min={shift(etDateStamp(), -400)}
+          max={shift(etDateStamp(), 14)}
           onChange={(e) => setDate(e.target.value)}
           aria-label="Score date"
         />
@@ -96,9 +104,9 @@ function Matchups() {
         {games.length === 0 && <p className="muted">No games on this date.</p>}
         {games.map((row) => (
           <button type="button" className={`card game ${game?.id === row.id ? "on" : ""}`} key={row.id} onClick={() => setSelected(row.id)}>
-            <div className="muted">{row.status}{row.time ? ` · ${row.time}` : ""}</div>
-            <div className="row"><span><Monogram name={row.awayAbbr} team={row.awayAbbr} /> {row.awayAbbr} · {row.awayName}</span><strong className="score">{gameScoreLabel(row.status, row.awayScore)}</strong></div>
-            <div className="row"><span><Monogram name={row.homeAbbr} team={row.homeAbbr} /> {row.homeAbbr} · {row.homeName}</span><strong className="score">{gameScoreLabel(row.status, row.homeScore)}</strong></div>
+            <div className="muted tip-time">{scoreTip(row)}</div>
+            <div className="row"><span><Monogram name={row.awayAbbr} team={row.awayAbbr} /> {row.awayName || row.awayAbbr}</span><strong className="score">{gameScoreLabel(row.status, row.awayScore)}</strong></div>
+            <div className="row"><span><Monogram name={row.homeAbbr} team={row.homeAbbr} /> {row.homeName || row.homeAbbr}</span><strong className="score">{gameScoreLabel(row.status, row.homeScore)}</strong></div>
           </button>
         ))}
       </div>

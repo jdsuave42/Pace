@@ -12,7 +12,7 @@ import type { TeamPower } from "@/lib/nba-power";
 import MetricTooltip from "@/components/MetricTooltip";
 import LastUpdated from "@/components/LastUpdated";
 import Monogram from "@/components/Monogram";
-import { gameScoreLabel } from "@/lib/format";
+import { etDateStamp, formatTipoff, gameScoreLabel } from "@/lib/format";
 
 export default function TodayHub() {
   const search = useSearchParams();
@@ -27,7 +27,7 @@ export default function TodayHub() {
 
   useEffect(() => {
     document.title = "Today · Pace & Pitch";
-    const date = new Date().toISOString().slice(0, 10);
+    const date = etDateStamp();
     fetch(`/api/games?date=${date}`)
       .then((r) => r.json())
       .then((payload: { games: NbaGame[]; note: string; live?: boolean; updatedAt?: string }) => {
@@ -42,7 +42,7 @@ export default function TodayHub() {
       .then((payload: AnalyticsPayload) => {
         setPlayers({ ...payload, players: namedPlayers(payload.players ?? []) });
         setLive(payload.mode === "live");
-        setModeLabel(payload.mode === "live" ? payload.modeLabel : `Sample ${nbaSeasonLabel(season)}`);
+        setModeLabel(payload.mode === "live" ? payload.modeLabel : payload.players.length ? `Sample ${nbaSeasonLabel(season)}` : "Season not available");
         if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
       })
       .catch(() => setPlayers(null));
@@ -92,9 +92,9 @@ export default function TodayHub() {
               : "NET edge pending";
             return (
               <Link className="card game slate-game" key={game.id} href={`/scores?game=${encodeURIComponent(game.id)}&${seasonQuery}`}>
-                <div className="muted">{game.status}</div>
-                <div className="row"><span><Monogram name={game.awayAbbr} team={game.awayAbbr} /> {game.awayAbbr}</span><strong className="score">{gameScoreLabel(game.status, game.awayScore)}</strong></div>
-                <div className="row"><span><Monogram name={game.homeAbbr} team={game.homeAbbr} /> {game.homeAbbr}</span><strong className="score">{gameScoreLabel(game.status, game.homeScore)}</strong></div>
+                <div className="muted tip-time">{formatTipoff(game.time || game.status, game.date) || game.status}</div>
+                <div className="row"><span><Monogram name={game.awayAbbr} team={game.awayAbbr} /> {game.awayName || game.awayAbbr}</span><strong className="score">{gameScoreLabel(game.status, game.awayScore)}</strong></div>
+                <div className="row"><span><Monogram name={game.homeAbbr} team={game.homeAbbr} /> {game.homeName || game.homeAbbr}</span><strong className="score">{gameScoreLabel(game.status, game.homeScore)}</strong></div>
                 <div className="slate-edge">{edge}</div>
               </Link>
             );
@@ -102,7 +102,15 @@ export default function TodayHub() {
         </div>
       </section>
 
-      <div className="hub-split">
+      {players && players.players.length === 0 && (
+        <section className="card" role="status">
+          <h2>Season not available</h2>
+          <p>No {nbaSeasonLabel(season)} leaders or player rates are available on this desk.</p>
+          <p><Link className="btn primary" href="/?season=2026-27">Back to 2026-27</Link></p>
+        </section>
+      )}
+
+      {!(players && players.players.length === 0) && <div className="hub-split">
         <section className="card">
           <h2><MetricTooltip id="pts36" label="Leaders" /></h2>
           <p className="muted">Players over 15 minutes per game. Rates only.</p>
@@ -161,7 +169,7 @@ export default function TodayHub() {
             </table>
           </div>
         </section>
-      </div>
+      </div>}
     </main>
   );
 }

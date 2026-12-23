@@ -15,13 +15,13 @@ import type { SeasonSplit } from "@/lib/season";
 import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
 import LastUpdated from "@/components/LastUpdated";
 
-const IMPACT = ["boxOff", "boxDef", "boxNet"];
-const SCORING = ["fg3a36", "fga36", "fta36", "rts", "tpar", "fg3Pct", "ftr"];
-const GLASS_OFF = ["orebPct", "reb36"];
-const PLAYMAKING = ["potAst36", "astPct", "onBall", "pa1m", "astTo"];
+const ADVANCED = [
+  "boxOff", "boxDef", "boxNet", "usgPct", "astPct", "onBall",
+  "rts", "tpar", "fg3Pct", "fgPct", "ftPct",
+  "potAst36", "pa1m", "drbPct", "lballs36", "defl36",
+  "dfga36", "dfgDiff", "rimDfga36", "rimDiff",
+];
 const CONTESTING = ["dfga36", "dfgDiff", "rimDfga36", "rimDiff"];
-const GLASS_DEF = ["drbPct", "lballs36"];
-const DPLAY = ["stl36", "blk36", "stocks36", "defl36"];
 const PLAYTYPES = [
   { name: "CREATION", freq: "creationFreq", rts: "creationRts", glossaryId: "creation-playtypes" },
   { name: "SPACING", freq: "spacingFreq", rts: "spacingRts", glossaryId: "spacer" },
@@ -86,6 +86,53 @@ export default function NbaScoutCard({
   const field = data.players.filter((row) => row.appeared !== false);
   const live = data.mode === "live";
 
+  async function exportShareCard(mode: "download" | "copy") {
+    const card = document.querySelector(".share-card");
+    if (!(card instanceof HTMLElement)) return;
+    const canvas = document.createElement("canvas");
+    const width = 720;
+    const height = 900;
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#f7f5f0";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#1c1915";
+    ctx.font = "600 22px sans-serif";
+    ctx.fillText("Pace & Pitch", 48, 64);
+    ctx.font = "700 42px serif";
+    ctx.fillText(player.name, 48, 130);
+    ctx.font = "400 20px sans-serif";
+    ctx.fillStyle = "#4f4a42";
+    ctx.fillText(`${player.pos} · ${player.team} · ${data.seasonLabel}`, 48, 168);
+    shareKeys(player).forEach((key, index) => {
+      const item = metric(key);
+      const col = index % 2;
+      const row = Math.floor(index / 2);
+      const x = 48 + col * 320;
+      const y = 230 + row * 90;
+      ctx.fillStyle = "#4f4a42";
+      ctx.font = "400 16px sans-serif";
+      ctx.fillText(item.label, x, y);
+      ctx.fillStyle = "#1c1915";
+      ctx.font = "700 28px sans-serif";
+      ctx.fillText(showMetric(item, player.values[key]), x, y + 36);
+    });
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) return;
+    if (mode === "copy" && navigator.clipboard && "write" in navigator.clipboard) {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${player.name.replace(/\s+/g, "-").toLowerCase()}-pace-and-pitch.png`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   function metric(key: string): MetricDef {
     return metrics.get(key) ?? { key, label: key, digits: 1, kind: "num", higherBetter: true };
   }
@@ -134,7 +181,7 @@ export default function NbaScoutCard({
       <section className="card scout-panel">
         <p className="scout-takeaway">{player.name} is at {showMetric(metric("ts"), player.values.ts ?? 0)} TS% and {showMetric(metric("pts36"), player.values.pts36 ?? 0)} PTS/36, with {showMetric(metric("ast36"), player.values.ast36 ?? 0)} AST/36.</p>
         <div className="scout-row two scout-signature">
-          <PercentGroup title="Scoring" keys={["ts", "pts36", "efg", "ftr"]} metric={metric} player={player} scope={scope} />
+          <PercentGroup title="Scoring" keys={["ts", "pts36", "efg", "ftr", "fg3a36", "fga36", "fta36"]} metric={metric} player={player} scope={scope} />
           <PercentGroup title="Playmaking" keys={["ast36", "astTo", "tovPct", "tovEcon"]} metric={metric} player={player} scope={scope} />
           <PercentGroup title="Rebounding" keys={["reb36", "drbPct", "orebPct"]} metric={metric} player={player} scope={scope} />
           <PercentGroup title="Defense" keys={["stl36", "blk36", "stocks36"]} metric={metric} player={player} scope={scope} />
@@ -142,6 +189,9 @@ export default function NbaScoutCard({
       </section>
       <section className="card scout-panel">
           <PanelHead title="Six-factor splits" />
+          {player.values.orebPct == null && player.values.drbPct == null && player.values.rimDiff == null ? (
+            <p className="muted">Not available for this season.</p>
+          ) : (
           <div className="factor-grid">
             {[
               ["efg", "Shot making", showMetric(metric("efg"), player.values.efg ?? 0)],
@@ -157,8 +207,7 @@ export default function NbaScoutCard({
               );
             })}
           </div>
-          <PanelHead title="Shot profile" />
-          <p><MetricTooltip id="tpar" label="Three-point rate" /> {showMetric(metric("tpar"), player.values.tpar ?? 0)}. <MetricTooltip id="rimDiff" label="Rim difference" /> {showMetric(metric("rimDiff"), player.values.rimDiff)}. Rim difference appears only when BALLDONTLIE GOAT returns shot-defense figures.</p>
+          )}
           <PanelHead title="On/off" />
           <p><MetricTooltip id="onOff" label="On/off" /> Open <Link href={`/nba/lineups?team=${player.team}&on-off=${player.id}`}>NBA Lineup Data</Link> for On/Offs built from BALLDONTLIE GOAT lineup rows. A dash on this card means a tracking or advanced figure was not returned.</p>
         </section>
@@ -169,19 +218,25 @@ export default function NbaScoutCard({
         {" "}A higher percentile is the better result, including where a lower raw rate is preferred.
       </p>
 
-      <div className="scout-row two">
-        <Panel title="Ratings" keys={IMPACT} metric={metric} player={player} scope={scope} />
-        <Panel title="Usage" keys={["usgPct", "astPct", "onBall"]} metric={metric} player={player} scope={scope} />
-      </div>
-
-      <div className="scout-row three">
-        <Panel title="Scoring" keys={SCORING} metric={metric} player={player} scope={scope} />
-        <Panel title="Off. glass" keys={GLASS_OFF} metric={metric} player={player} scope={scope} />
-        <Panel title="Playmaking" keys={PLAYMAKING} metric={metric} player={player} scope={scope} />
-      </div>
+      <section className="card scout-panel">
+        <PanelHead title="Advanced" />
+        {ADVANCED.every((key) => player.values[key] == null || !Number.isFinite(player.values[key])) ? (
+          <p className="muted">Not available for this season.</p>
+        ) : (
+          <div className="scout-cells">
+            {ADVANCED.filter((key) => player.values[key] != null && Number.isFinite(player.values[key])).map((key) => (
+              <StatCell key={key} metric={metric(key)} player={player} scope={scope} />
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="card scout-panel">
         <PanelHead title="Playtype profile" />
+        {PLAYTYPES.every((play) => player.values[play.freq] == null && player.values[play.rts] == null) ? (
+          <p className="muted">Not available for this season.</p>
+        ) : (
+        <>
         <div className="playtype-head" aria-hidden="true">
           <span>FREQ</span>
           <span>Playtype</span>
@@ -212,13 +267,16 @@ export default function NbaScoutCard({
             </div>
           );
         })}
+        </>
+        )}
       </section>
 
-      <div className="scout-row three">
-        <Panel title="Contesting" keys={CONTESTING} metric={metric} player={player} scope={scope} />
-        <Panel title="Def. glass" keys={GLASS_DEF} metric={metric} player={player} scope={scope} />
-        <Panel title="D-Playmaking" keys={DPLAY} metric={metric} player={player} scope={scope} />
-      </div>
+      {CONTESTING.every((key) => player.values[key] == null) ? (
+        <section className="card scout-panel">
+          <PanelHead title="Contesting" />
+          <p className="muted">Not available for this season.</p>
+        </section>
+      ) : null}
 
       <p className="muted scout-note">
         Computed rates such as FGA/36, rTS%, 3PR, 3P%, FTR, STL/36, and BLK/36 come from the player box line.
@@ -257,6 +315,8 @@ export default function NbaScoutCard({
               <div className="muted" style={{ marginTop: 8 }}>{socialLabel()}</div>
             </div>
             <div className="actions">
+              <button type="button" className="btn" onClick={() => void exportShareCard("download")}>Download PNG</button>
+              <button type="button" className="btn" onClick={() => void exportShareCard("copy")}>Copy Image</button>
               <button type="button" className="btn" onClick={() => setShare(false)}>Close</button>
             </div>
           </div>
@@ -304,33 +364,6 @@ function PanelHead({ title, note }: { title: string; note?: string }) {
       <h2>{title}</h2>
       {note && <span className="sample-badge">{note}</span>}
     </div>
-  );
-}
-
-function Panel({
-  title,
-  note,
-  keys,
-  metric,
-  player,
-  scope,
-}: {
-  title: string;
-  note?: string;
-  keys: string[];
-  metric: (key: string) => MetricDef;
-  player: PlayerRow;
-  scope: "league" | "position";
-}) {
-  return (
-    <section className="card scout-panel">
-      <PanelHead title={title} note={note} />
-      <div className="scout-cells">
-        {keys.map((key) => (
-          <StatCell key={key} metric={metric(key)} player={player} scope={scope} />
-        ))}
-      </div>
-    </section>
   );
 }
 

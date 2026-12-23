@@ -7,7 +7,6 @@ import { showMetric } from "@/lib/display";
 import { PLAIN_LABELS } from "@/lib/labels";
 import MetricTooltip from "@/components/MetricTooltip";
 import LastUpdated from "@/components/LastUpdated";
-import { mlbIsLocked } from "@/lib/launch";
 import { parseNbaQuery, type SearchTeam } from "@/lib/nba-search";
 import type { TeamPower } from "@/lib/nba-power";
 import { NBA_DESK_SEASON, NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaQueryFloors, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
@@ -378,14 +377,9 @@ export default function QueryLab({ sport }: { sport: Sport }) {
 
   const presets = sport === "nba" ? NBA_PRESETS : MLB_PRESETS;
   const sampleInView = sport === "nba" && resultMetrics.some((metric) => metric.sample);
-  const otherHref = sport === "nba" ? (mlbIsLocked() ? "/mlb" : "/mlb/query") : "/nba/query";
-  const otherLabel = sport === "nba" ? (mlbIsLocked() ? "MLB · Soon" : "Open the MLB Query Lab") : "Open the NBA Query Lab";
-  const activeFilters = [
-    state.team !== "ALL",
-    state.pos !== "ALL",
-    sport === "nba" && state.minGames !== "" && state.minGames !== NBA_DEFAULT.minGames,
-    state.minFloor !== "" && state.minFloor !== (sport === "nba" ? NBA_DEFAULT.minFloor : fallback.minFloor),
-  ].filter(Boolean).length + state.rules.filter((rule) => rule.value.trim()).length;
+  const otherHref = "/nba/query";
+  const otherLabel = "Open the NBA Query Lab";
+  const activeFilters = state.rules.filter((rule) => rule.metric && rule.value.trim()).length;
 
   return (
     <main>
@@ -407,9 +401,11 @@ export default function QueryLab({ sport }: { sport: Sport }) {
           </div>
         )}
       </div>
-      <p className="query-cross">
-        <Link href={otherHref}>{otherLabel}</Link>
-      </p>
+      {sport === "mlb" && (
+        <p className="query-cross">
+          <Link href={otherHref}>{otherLabel}</Link>
+        </p>
+      )}
       {sport === "nba" && (
         <section className="query-top card" aria-label="Natural language Query Lab fill">
           <form
@@ -583,7 +579,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                 <th scope="col">Pos</th>
                 {resultMetrics.map((metric) => (
                   <th key={metric.key} scope="col" className={state.rules.some((rule) => rule.metric === metric.key) || state.sort === metric.key ? "query-hit" : undefined}>
-                    {sport === "nba" && metric.key !== "min" ? <MetricTooltip id={metric.key} label={metricLabel(metric)} /> : metric.key === "min" ? <MetricTooltip id="min" label="MPG" /> : metricLabel(metric)}
+                    {sport === "nba" && metric.key !== "min" ? <MetricTooltip id={metric.key} label={metric.label} /> : metric.key === "min" ? <MetricTooltip id="min" label="MPG" /> : metricLabel(metric)}
                   </th>
                 ))}
               </tr>

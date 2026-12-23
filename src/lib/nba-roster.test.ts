@@ -47,7 +47,9 @@ test("current team prefers the latest game and never falls back to a default clu
 });
 
 test("Query Lab result columns include every active rule plus MPG", () => {
-  assert.deepEqual(queryResultKeys("ts", ["ftr", "tpar", "tovEcon"], "nba"), ["ts", "ftr", "tpar", "tovEcon", "min", "pts36"]);
+  assert.deepEqual(queryResultKeys("ts", ["ftr", "tpar", "tovEcon"], "nba"), ["ts", "ftr", "tpar", "tovEcon", "min"]);
+  assert.deepEqual(queryResultKeys("fg3a36", ["fg3a36"], "nba"), ["fg3a36", "min"]);
+  assert.deepEqual(queryResultKeys("pts36", [], "nba"), ["pts36", "ts", "rts", "ast36", "reb36"]);
 });
 
 test("homepage leaderboards keep only players over 15 minutes per game", () => {

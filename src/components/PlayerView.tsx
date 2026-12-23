@@ -80,7 +80,18 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
   }, [data, sport]);
 
   if (missing) {
-    return <main><p className="muted">No player matches that id.</p></main>;
+    return (
+      <main>
+        <section className="card" role="status">
+          <h1>Player not found</h1>
+          <p>No NBA player matches that id.</p>
+          <p className="actions">
+            <Link className="btn primary" href="/nba">NBA Dashboard</Link>
+            <Link className="btn" href="/">Search</Link>
+          </p>
+        </section>
+      </main>
+    );
   }
 
   if (!player || !data) {

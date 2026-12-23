@@ -5,9 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { useSport } from "./AppShell";
 import { PercentileBadge } from "@/components/PercentileBadge";
 import MetricTooltip from "@/components/MetricTooltip";
-import { leagueSpan, showMetric } from "@/lib/display";
+import { showMetric } from "@/lib/display";
 import { metricTier } from "@/lib/percentile";
-import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
+import type { AnalyticsPayload, MetricDef, MlbRole } from "@/lib/types";
 import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
 import { nbaSeasonLabel } from "@/lib/season";
 
@@ -28,8 +28,9 @@ export default function CompareView() {
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
         setData(payload);
-        setA((cur) => cur || payload.players[0]?.id || "");
-        setB((cur) => cur || payload.players[1]?.id || "");
+        const ranked = [...payload.players].sort((a, b) => (b.values.min ?? 0) - (a.values.min ?? 0) || (b.values.usgPct ?? 0) - (a.values.usgPct ?? 0));
+        setA((cur) => cur || ranked[0]?.id || "");
+        setB((cur) => cur || ranked[1]?.id || ranked[0]?.id || "");
       });
   }, [sport, role, season]);
 
@@ -81,31 +82,8 @@ export default function CompareView() {
               );
             })}
           </section>
-          <Side player={left} metrics={data.metrics} players={data.players} sport={sport} />
-          <Side player={right} metrics={data.metrics} players={data.players} sport={sport} />
           <section className="card" style={{ gridColumn: "1 / -1" }}>
-            <h2 style={{ marginTop: 0 }}>Split comparison</h2>
-            {data.metrics.slice(0, 8).map((m) => {
-              const span = leagueSpan(data.players, m.key);
-              const width = span.max - span.min || 1;
-              const leftValue = left.values[m.key];
-              const rightValue = right.values[m.key];
-              const lw = leftValue == null ? 0 : Math.max(4, ((leftValue - span.min) / width) * 100);
-              const rw = rightValue == null ? 0 : Math.max(4, ((rightValue - span.min) / width) * 100);
-              return (
-                <div className="split" key={m.key}>
-                  <div>
-                    <div className="muted">{showMetric(m, left.values[m.key])}</div>
-                    <div className="leftbar"><div className="fill" style={{ width: `${Math.min(100, lw)}%` }} /></div>
-                  </div>
-                  <div style={{ textAlign: "center" }}>{sport === "nba" ? <MetricTooltip id={m.key} label={m.label} /> : m.label}</div>
-                  <div>
-                    <div className="muted">{showMetric(m, right.values[m.key])}</div>
-                    <div className="rightbar"><div className="fill" style={{ width: `${Math.min(100, rw)}%`, background: "var(--ink)" }} /></div>
-                  </div>
-                </div>
-              );
-            })}
+            <h2 style={{ marginTop: 0 }}>Comparison table</h2>
             <div className="tablewrap" style={{ marginTop: 18 }}>
             <table>
               <thead>
@@ -140,30 +118,4 @@ function gapLabel(metric: MetricDef, diff: number): string {
   const text = showMetric(metric, diff);
   if (!metric.signed && diff > 0) return `+${text}`;
   return text;
-}
-
-function Side({ player, metrics, players, sport }: { player: PlayerRow; metrics: MetricDef[]; players: PlayerRow[]; sport: string }) {
-  return (
-    <section className="card">
-      <h2 style={{ marginTop: 0 }}>{player.name}</h2>
-      <p className="muted">{player.team} · {player.pos}</p>
-      <div className="ranges" style={{ marginTop: 14 }}>
-        {metrics.slice(0, 8).map((m) => {
-          const span = leagueSpan(players, m.key);
-          const value = player.values[m.key];
-          const width = span.max - span.min || 1;
-          const left = value == null ? 0 : ((value - span.min) / width) * 100;
-          return (
-            <div className="rangestrip" key={m.key}>
-              <span>{sport === "nba" ? <MetricTooltip id={m.key} label={m.label} /> : m.label}</span>
-              <div className="rangestrip-track" aria-hidden="true">
-                {value == null ? null : <b className="dot" style={{ left: `${Math.max(0, Math.min(100, left))}%` }} />}
-              </div>
-              <span className="num">{showMetric(m, value)}</span>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
 }

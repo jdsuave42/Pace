@@ -25,6 +25,7 @@ export default function StatsBoard() {
   const [pos, setPos] = useState("ALL");
   const [sortKey, setSortKey] = useState("pts36");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [minMinutes, setMinMinutes] = useState("15");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -59,10 +60,11 @@ export default function StatsBoard() {
   }, [data, team, pos]);
 
   const rows = useMemo(() => {
-    const list = scoped.filter((p) => playerMatchesQuery(p, q));
+    const floor = Number(minMinutes);
+    const list = scoped.filter((p) => playerMatchesQuery(p, q) && (!Number.isFinite(floor) || minMinutes === "" || (p.values.min ?? 0) > floor));
     const dir = sortDir === "asc" ? 1 : -1;
     return [...list].sort((a, b) => ((a.values[sortKey] ?? 0) - (b.values[sortKey] ?? 0)) * dir);
-  }, [scoped, q, sortKey, sortDir]);
+  }, [scoped, q, sortKey, sortDir, minMinutes]);
 
   const callouts = useMemo(() => {
     if (!data) return [];
@@ -126,8 +128,21 @@ export default function StatsBoard() {
           <option value="ALL">All positions</option>
           {positions.map((p) => <option key={p}>{p}</option>)}
         </select>
+        {sport === "nba" && (
+          <label className="floor">
+            Min minutes
+            <input value={minMinutes} onChange={(e) => setMinMinutes(e.target.value)} inputMode="decimal" aria-label="Minimum minutes per game" />
+          </label>
+        )}
       </div>
-      {data && (
+      {sport === "nba" && data && data.players.length === 0 && (
+        <section className="card" role="status">
+          <h2>Season not available</h2>
+          <p>No {nbaSeasonLabel(season)} player rates are available on this desk.</p>
+          <p><Link className="btn primary" href="/nba?season=2026-27">Back to 2026-27</Link></p>
+        </section>
+      )}
+      {data && data.players.length > 0 && (
         <div className="callouts" aria-label="League averages for the names currently listed">
           {callouts.map(({ metric, avg }) => (
             <div className="callout" key={metric.key}>
@@ -137,7 +152,7 @@ export default function StatsBoard() {
           ))}
         </div>
       )}
-      <section className="panel">
+      {(!data || data.players.length > 0) && <section className="panel">
         <div className="section-label">
           <span>{rows.length} names</span>
           <span>Rates and per-36 figures</span>
@@ -174,7 +189,7 @@ export default function StatsBoard() {
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
     </main>
   );
 }

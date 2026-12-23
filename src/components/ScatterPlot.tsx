@@ -49,31 +49,38 @@ export default function ScatterPlot({
   return (
     <div className="scatter">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${xMetric.label} versus ${yMetric.label}`}>
-        <rect x={L} y={24} width={W - L - 24} height={H - B - 24} fill="#f7f5f0" stroke="#e2ddd3" />
+        <rect className="scatter-plot" x={L} y={24} width={W - L - 24} height={H - B - 24} />
         {gridX.map((v) => (
-          <line key={`gx-${v}`} x1={x(v)} x2={x(v)} y1={24} y2={H - B} stroke="#e2ddd3" />
+          <g key={`gx-${v}`}>
+            <line className="scatter-grid" x1={x(v)} x2={x(v)} y1={24} y2={H - B} />
+            <text className="scatter-tick" x={x(v)} y={H - B + 16} textAnchor="middle">{showMetric(xMetric, v)}</text>
+          </g>
         ))}
         {gridY.map((v) => (
-          <line key={`gy-${v}`} x1={L} x2={W - 24} y1={y(v)} y2={y(v)} stroke="#e2ddd3" />
+          <g key={`gy-${v}`}>
+            <line className="scatter-grid" x1={L} x2={W - 24} y1={y(v)} y2={y(v)} />
+            <text className="scatter-tick" x={L - 8} y={y(v) + 4} textAnchor="end">{showMetric(yMetric, v)}</text>
+          </g>
         ))}
-        <line x1={x(chart.avgX)} x2={x(chart.avgX)} y1={24} y2={H - B} stroke="#1e293b" strokeDasharray="3 4" />
-        <line x1={L} x2={W - 24} y1={y(chart.avgY)} y2={y(chart.avgY)} stroke="#1e293b" strokeDasharray="3 4" />
+        <line className="scatter-avg" x1={x(chart.avgX)} x2={x(chart.avgX)} y1={24} y2={H - B} strokeDasharray="3 4" />
+        <line className="scatter-avg" x1={L} x2={W - 24} y1={y(chart.avgY)} y2={y(chart.avgY)} strokeDasharray="3 4" />
         {plotted.map((p) => {
           const cx = x(p.values[xMetric.key]);
           const cy = y(p.values[yMetric.key]);
           return (
             <g key={p.id} onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}>
               <circle cx={cx} cy={cy} r={hover?.id === p.id ? 6 : 4} fill="var(--accent)" />
-              {(plotted.length <= 40 || hover?.id === p.id) && (
-                <text x={cx + 7} y={cy - 6} fill="#1e293b" fontSize="11">
+              {(plotted.length <= 40 || hover?.id === p.id || isOutlier(p, plotted, xMetric.key, yMetric.key)) && (
+                <text className="scatter-label" x={cx + 7} y={cy - 6} fontSize="11">
                   {p.name.split(" ").slice(-1)[0]}
                 </text>
               )}
+              <title>{p.name}</title>
             </g>
           );
         })}
-        <text x={W / 2} y={H - 12} fill="#4f4a42" fontSize="13" textAnchor="middle">{xMetric.label}</text>
-        <text x={16} y={H / 2} fill="#4f4a42" fontSize="13" transform={`rotate(-90 16 ${H / 2})`} textAnchor="middle">{yMetric.label}</text>
+        <text className="scatter-axis" x={W / 2} y={H - 12} fontSize="13" textAnchor="middle">{xMetric.label}</text>
+        <text className="scatter-axis" x={16} y={H / 2} fontSize="13" transform={`rotate(-90 16 ${H / 2})`} textAnchor="middle">{yMetric.label}</text>
         {hover && (() => {
           const cx = x(hover.values[xMetric.key]);
           const cy = y(hover.values[yMetric.key]);
@@ -100,4 +107,16 @@ export default function ScatterPlot({
       </p>
     </div>
   );
+}
+
+function isOutlier(player: PlayerRow, rows: PlayerRow[], xKey: string, yKey: string): boolean {
+  const xs = rows.map((row) => row.values[xKey]).filter((value): value is number => Number.isFinite(value));
+  const ys = rows.map((row) => row.values[yKey]).filter((value): value is number => Number.isFinite(value));
+  const x = player.values[xKey];
+  const y = player.values[yKey];
+  if (!Number.isFinite(x) || !Number.isFinite(y) || xs.length < 4) return false;
+  const xSorted = [...xs].sort((a, b) => a - b);
+  const ySorted = [...ys].sort((a, b) => a - b);
+  const edge = Math.max(1, Math.floor(rows.length * 0.04));
+  return x <= xSorted[edge] || x >= xSorted[xSorted.length - 1 - edge] || y <= ySorted[edge] || y >= ySorted[ySorted.length - 1 - edge];
 }

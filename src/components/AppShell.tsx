@@ -31,8 +31,8 @@ const LINKS = [
   { href: "/", label: "Today", icon: Newspaper },
   { href: "/nba", label: "NBA Dashboard", icon: LayoutDashboard },
   { href: "/teams", label: "Teams", icon: Trophy },
-  { href: "/nba/lineups", label: "Lineup Data", icon: Users },
-  { href: "/nba/query", label: "Query Lab", icon: ChartScatter },
+  { href: "/nba/lineups", label: "NBA Lineup Data", icon: Users },
+  { href: "/nba/query", label: "NBA Query Lab", icon: ChartScatter },
   { href: "/compare", label: "Compare", icon: GitCompare },
   { href: "/chart-lab", label: "Chart Lab", icon: ChartScatter },
   { href: "/scores", label: "Games", icon: CalendarDays },
@@ -431,7 +431,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             {BRAND.name} is an independent sports statistics website and is not affiliated with, endorsed by, or sponsored by the NBA, MLB, NFL, any professional sports league, team, players association, or BALLDONTLIE.
           </p>
           <p>
-            NBA scores, clubs, and rosters use the BALLDONTLIE API when a key is configured. Player figures fall back to a clearly labeled Sample Analytics Dataset when season averages are not available.
+            NBA scores, clubs, and rosters use the BALLDONTLIE API when a key is configured. If a selected season has no live figures, the desk shows Season not available instead of filling the board with another season.
           </p>
         </div>
       </footer>

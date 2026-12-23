@@ -28,7 +28,7 @@ export default function LineupLab() {
   const [builderOpen, setBuilderOpen] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
   const [sides, setSides] = useState<Record<string, LineupSide>>({});
-  const [minDraft, setMinDraft] = useState(search.get("minmin") ?? "0");
+  const [minDraft, setMinDraft] = useState(search.get("minmin") ?? "48");
 
   const team = (search.get("team") ?? "DEN").toUpperCase();
   const from = Number((search.get("from") ?? String(NBA_DESK_SEASON)).slice(0, 4)) || NBA_DESK_SEASON;
@@ -96,7 +96,7 @@ export default function LineupLab() {
   }, [search]);
 
   useEffect(() => {
-    const fromUrl = search.get("minmin") ?? "0";
+    const fromUrl = search.get("minmin") ?? "48";
     setMinDraft((current) => (current === "" && fromUrl === "0" ? "" : fromUrl));
   }, [search]);
 
@@ -527,7 +527,7 @@ export default function LineupLab() {
             <p className="muted top-lineups-hint">Swipe sideways to compare every metric beside the lineup name.</p>
             <div className="tablewrap top-lineups">
               <table>
-                <caption>Top lineups by net rating. Sample is the total minutes that lineup shared on the floor.</caption>
+                <caption>Top lineups by net rating. Groups need at least 48 shared minutes and 80 possessions. Sample is the total minutes that lineup shared on the floor.</caption>
                 <thead>
                   <tr>
                     <th className="left">Lineup</th>

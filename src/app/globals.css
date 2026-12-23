@@ -1355,11 +1355,18 @@ html[data-theme="dark"] .mono.conf-west, html[data-theme="dark"] .scout-badge.co
 .slate-note { padding: 0 14px; }
 .hub-list a { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 
+.tablewrap {
+  padding-left: 0;
+}
 .tablewrap th.left, .tablewrap td.left, .tablewrap th:first-child, .tablewrap td:first-child {
   position: sticky;
   left: 0;
   z-index: 2;
   background: var(--white);
+  box-shadow: 8px 0 10px -8px color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.top-lineups th.left, .top-lineups td.left {
+  left: 0;
 }
 .top-lineups-hint { display: none; margin: 0 14px 8px; }
 .top-lineups {
@@ -1404,8 +1411,9 @@ th button { display: inline-flex; align-items: center; gap: 4px; }
 }
 .scout-takeaway { margin: 0 0 8px; font-size: 18px; }
 .scout-signature .scout-pct-row {
-  grid-template-columns: minmax(88px, 1fr) minmax(72px, 1.2fr) auto auto;
+  grid-template-columns: minmax(88px, 1fr) 64px minmax(96px, 1.4fr) auto;
 }
+.scout-signature .pct-track { display: block; min-width: 72px; }
 .scout-signature .scout-pct-row strong { text-align: right; }
 .share-card {
   background: var(--white);
@@ -1473,5 +1481,13 @@ th button { display: inline-flex; align-items: center; gap: 4px; }
   .brand em { display: none; }
   .today-hero h1 { font-size: 36px; }
   .scout-signature { grid-template-columns: 1fr; }
+  .today .site-search { display: none; }
 }
+.tip-time { white-space: nowrap; }
+.statusline + .sample-note { margin-left: 0.45em; }
+.scatter-plot { fill: var(--paper); stroke: var(--hairline); }
+.scatter-grid { stroke: var(--hairline); }
+.scatter-avg { stroke: var(--ink); }
+.scatter-tick, .scatter-axis, .scatter-label { fill: var(--ink); }
+.mirror-row strong { justify-self: center; text-align: center; }
 
