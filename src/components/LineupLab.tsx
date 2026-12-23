@@ -522,31 +522,32 @@ export default function LineupLab() {
                 />
               </label>
             </div>
-            <div className="tablewrap">
+            <p className="muted top-lineups-hint">Swipe sideways to compare every metric beside the lineup name.</p>
+            <div className="tablewrap top-lineups">
               <table>
                 <caption>Top lineups by net rating. Sample is the total minutes that lineup shared on the floor.</caption>
                 <thead>
                   <tr>
                     <th className="left">Lineup</th>
-                    <th><MetricTooltip id="lineupPoss" label="POSS" /></th>
-                    <th><MetricTooltip id="lineupNet" label="NET" /></th>
-                    <th><MetricTooltip id="lineupOff" label="ORTG" /></th>
-                    <th><MetricTooltip id="lineupDef" label="DRTG" /></th>
-                    <th><MetricTooltip id="lineupSample" label="Sample" /></th>
+                    {TOP_LINEUP_COLUMNS.map((column) => (
+                      <th key={column.key}>
+                        <MetricTooltip id={column.id} label={column.label} />
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
                   {data.topLineups.length === 0 && (
-                    <tr><td className="left" colSpan={6}>No lineups meet this minute floor.</td></tr>
+                    <tr><td className="left" colSpan={TOP_LINEUP_COLUMNS.length + 1}>No lineups meet this minute floor.</td></tr>
                   )}
                   {data.topLineups.map((row) => (
                     <tr key={row.names.join("-")}>
                       <td className="left">{row.names.join(" · ")}</td>
-                      <td className="stat">{row.rates.poss.toFixed(0)}</td>
-                      <td className="stat">{signed(row.rates.net)}</td>
-                      <td className="stat">{row.rates.off.toFixed(1)}</td>
-                      <td className="stat">{row.rates.def.toFixed(1)}</td>
-                      <td className="stat">{row.rates.min.toFixed(1)}</td>
+                      {TOP_LINEUP_COLUMNS.map((column) => (
+                        <td className="stat" key={column.key}>
+                          {column.key === "min" ? row.rates.min.toFixed(1) : formatRate(row.rates[column.key], column)}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -611,6 +612,24 @@ function columns(tab: Tab, data?: LineupPayload | null): Array<{ key: keyof Line
     { key: "netSwing", label: "NET SWING", signed: true },
   ];
 }
+
+const TOP_LINEUP_COLUMNS: Array<{ key: keyof LineupRates; label: string; id: string; signed?: boolean; pct?: boolean }> = [
+  { key: "min", label: "Sample", id: "lineupSample" },
+  { key: "poss", label: "POSS", id: "lineupPoss" },
+  { key: "off", label: "ORTG", id: "lineupOff" },
+  { key: "def", label: "DRTG", id: "lineupDef" },
+  { key: "net", label: "NET", id: "lineupNet", signed: true },
+  { key: "ts", label: "TS%", id: "lineupTs", pct: true },
+  { key: "efg", label: "eFG%", id: "lineupEfg", pct: true },
+  { key: "oEfg", label: "OFF eFG%", id: "lineupOefg", pct: true },
+  { key: "oTov", label: "OFF TOV%", id: "lineupOtov", pct: true },
+  { key: "oOreb", label: "OFF OREB%", id: "lineupOoreb", pct: true },
+  { key: "oFtr", label: "OFF FTR", id: "lineupOftr", pct: true },
+  { key: "dEfg", label: "DEF eFG%", id: "lineupDefg", pct: true },
+  { key: "dTov", label: "DEF TOV%", id: "lineupDtov", pct: true },
+  { key: "dOreb", label: "DEF DREB%", id: "lineupDoreb", pct: true },
+  { key: "dFtr", label: "DEF FTR", id: "lineupDftr", pct: true },
+];
 
 const DELTA_KEYS = new Set(["net", "off", "def", "pace", "ts", "efg", "oEfg", "oTov", "oOreb", "oFtr", "dEfg", "dTov", "dOreb", "dFtr", "passTov", "sTov", "ofd", "ownMiss", "teamMiss"]);
 

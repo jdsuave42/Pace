@@ -1,6 +1,3 @@
-const LOWER_IS_BETTER = new Set(["def", "oTov", "dEfg", "dFtr", "passTov", "sTov", "dTs"]);
-const NEUTRAL = new Set(["pace"]);
-
 export type DeltaTone = "better" | "worse" | "flat";
 
 export function lineupDelta(value: number, reference: number): number | null {
@@ -14,11 +11,11 @@ export function formatLineupDelta(delta: number): string {
   return `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)}`;
 }
 
-export function lineupDeltaTone(key: string, delta: number): DeltaTone {
+/** Inline lineup deltas color by sign only: negative is red, positive is green, zero stays neutral. */
+export function lineupDeltaTone(_key: string, delta: number): DeltaTone {
   const rounded = Math.round(delta * 10) / 10;
-  if (rounded === 0 || NEUTRAL.has(key)) return "flat";
-  const better = LOWER_IS_BETTER.has(key) ? rounded < 0 : rounded > 0;
-  return better ? "better" : "worse";
+  if (rounded === 0) return "flat";
+  return rounded > 0 ? "better" : "worse";
 }
 
 /** Prefer the all-on row as the comparison baseline. Fall back to club overall. */

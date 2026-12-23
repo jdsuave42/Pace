@@ -1353,6 +1353,27 @@ html[data-theme="dark"] .mono.conf-west, html[data-theme="dark"] .scout-badge.co
   z-index: 2;
   background: var(--white);
 }
+.top-lineups-hint { display: none; margin: 0 14px 8px; }
+.top-lineups {
+  position: relative;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background:
+    linear-gradient(to left, var(--white) 35%, transparent) right center / 28px 100% no-repeat local,
+    linear-gradient(to left, color-mix(in srgb, var(--ink) 18%, transparent), transparent) right center / 22px 100% no-repeat scroll;
+}
+.top-lineups table { width: max-content; min-width: 100%; }
+.top-lineups th.left, .top-lineups td.left {
+  white-space: normal;
+  width: 240px;
+  min-width: 220px;
+  max-width: 260px;
+  text-align: left;
+  padding-left: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  box-shadow: 8px 0 10px -8px color-mix(in srgb, var(--ink) 28%, transparent);
+}
 .tablewrap th.left, .tablewrap th:first-child { z-index: 3; background: var(--paper); }
 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--paper) 70%, var(--white)); }
 tbody tr:hover { background: var(--accent-soft); }
@@ -1433,6 +1454,14 @@ th button { display: inline-flex; align-items: center; gap: 4px; }
 }
 
 @media (max-width: 720px) {
+  .top-lineups-hint { display: block; }
+  .top-lineups th.left, .top-lineups td.left {
+    width: 162px;
+    min-width: 150px;
+    max-width: 175px;
+    padding-left: 12px;
+    padding-right: 10px;
+  }
   .masthead { position: sticky; top: 0; }
   .search-kbd { display: none; }
   .brand em { display: none; }
