@@ -5,10 +5,12 @@ import { cachedUpdatedAt, kickFreshness } from "@/lib/nba-refresh";
 import { nbaLatestSeason } from "@/lib/season";
 import type { AnalyticsPayload } from "@/lib/types";
 import mlb from "@/data/mlb.json";
+import { finishInBackground } from "@/lib/keep-alive";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  finishInBackground();
   const key = keyConfigured();
   if (key) kickFreshness();
   const season = nbaLatestSeason();

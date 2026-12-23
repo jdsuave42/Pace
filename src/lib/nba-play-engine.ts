@@ -1,4 +1,4 @@
-import { cacheGet, cacheHydrateMany, cacheSetAndWait, dedupe, TTL } from "./cache";
+import { cacheGet, cacheHydrateMany, cacheSetAndWait, dedupe, trackBackground, TTL } from "./cache";
 import { livePlayerId } from "./nba-goat-map";
 import { fetchGoatBoxScore, fetchGoatGameLineups, fetchGoatPlays, goatEnabled, withGoatPriority } from "./nba-goat";
 import {
@@ -461,7 +461,7 @@ export function kickPlayWarm(token: string, games: Array<{ id: number; homeId: n
   const pending = games.filter((game) => game.season >= 2025 && !readSettledGame(game.id));
   if (!pending.length || warmSet().has(token)) return;
   warmSet().add(token);
-  void withGoatPriority("core", async () => {
+  void trackBackground(withGoatPriority("core", async () => {
     try {
       for (const game of pending) {
         await hydrateParsedGames([game.id]);
@@ -470,7 +470,7 @@ export function kickPlayWarm(token: string, games: Array<{ id: number; homeId: n
     } finally {
       warmSet().delete(token);
     }
-  });
+  }));
 }
 
 /** Keep the 30-team finished-game parse moving without a long background pause. */
@@ -485,6 +485,7 @@ export function kickLeaguePlayWarm(games: Array<{ id: number; homeId: number; aw
   const pending = games.filter((game) => game.season >= 2025 && !readSettledGame(game.id));
   if (!pending.length || warmSet().has(token)) return;
   warmSet().add(token);
+  // League-wide parsing is opportunistic; it is not tracked so it never holds a function open.
   void withGoatPriority("background", async () => {
     try {
       for (const game of pending) {

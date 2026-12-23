@@ -1,0 +1,18 @@
+# Calls the site's refresh route every 10 minutes so live NBA data is already built when
+# visitors arrive. Vercel's free plan only allows a daily scheduled job, so GitHub runs this one.
+name: Refresh NBA data
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call the refresh route
+        run: curl --silent --show-error --max-time 150 --retry 2 https://pace-and-pitch.vercel.app/api/sync

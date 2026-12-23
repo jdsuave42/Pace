@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { cachePeek, cacheSet, enqueueGoat, goatQueueState, pauseBackground, TTL } from "./cache";
+import { cacheExpirePrefixAsync, cacheFresh, cachePeek, cacheSet, enqueueGoat, goatQueueState, pauseBackground, settleBackground, trackBackground, TTL } from "./cache";
 
 test("BALLDONTLIE queue keeps at most four requests in flight and spaces starts", async () => {
   let inFlight = 0;
@@ -51,4 +51,26 @@ test("disk cache returns the last snapshot after memory is cleared", () => {
 test("pausing background work records a future resume time", () => {
   pauseBackground(60_000);
   assert.ok(goatQueueState().backgroundPausedUntil > Date.now());
+});
+
+test("expiring a board keeps the last value for readers while marking it stale", async () => {
+  cacheSet("desk:test-expire:rs", { players: [1, 2, 3] }, TTL.averages);
+  assert.equal(cacheFresh("desk:test-expire:rs"), true);
+  await cacheExpirePrefixAsync("desk:test-expire");
+  assert.equal(cacheFresh("desk:test-expire:rs"), false);
+  assert.deepEqual(cachePeek("desk:test-expire:rs"), { players: [1, 2, 3] });
+});
+
+test("settling background work waits for tracked refreshes and stops at its limit", async () => {
+  let finished = false;
+  void trackBackground(new Promise<void>((resolve) => setTimeout(() => {
+    finished = true;
+    resolve();
+  }, 60)));
+  await settleBackground(2_000);
+  assert.equal(finished, true);
+  void trackBackground(new Promise<void>(() => undefined));
+  const started = Date.now();
+  await settleBackground(150);
+  assert.ok(Date.now() - started < 1_000, "settle should stop at its limit");
 });

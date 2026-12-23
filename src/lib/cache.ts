@@ -28,6 +28,7 @@ const store = globalThis as unknown as {
   ppPumping?: boolean;
   ppBackgroundPausedUntil?: number;
   ppDiskReady?: boolean;
+  ppBackground?: Set<Promise<unknown>>;
 };
 
 /** Four parallel reads with a 110 ms start gap stays under the per-minute ceiling below. */
@@ -61,7 +62,9 @@ function diskFile(key: string): string {
 
 function persistable(key: string, ttlMs: number): boolean {
   if (ttlMs >= DISK_TTL_FLOOR) return true;
-  return /^(desk:|power:|live:|queryboard:|goat:)/.test(key);
+  // games:, meta: and refresh: are short-lived but shared, so new server instances on Vercel
+  // can serve them without calling BALLDONTLIE again.
+  return /^(desk:|power:|live:|queryboard:|goat:|games:|meta:|refresh:)/.test(key);
 }
 
 function writeDisk(key: string, value: unknown, expires: number): void {
@@ -147,7 +150,7 @@ export function cacheSet<T>(key: string, value: T, ttlMs: number): void {
   const expires = Date.now() + ttlMs;
   cacheMap().set(key, { value, expires });
   if (persistable(key, ttlMs)) writeDisk(key, value, expires);
-  if (persistable(key, ttlMs) || ttlMs >= TTL.finished) void upstashSet(key, value, expires);
+  if (persistable(key, ttlMs) || ttlMs >= TTL.finished) trackBackground(upstashSet(key, value, expires));
 }
 
 /** Pull one Upstash entry into memory when this process has not seen the key yet. */
@@ -344,7 +347,36 @@ export function dedupe<T>(key: string, work: () => Promise<T>): Promise<T> {
     inflightMap().delete(key);
   });
   inflightMap().set(key, next);
+  trackBackground(next);
   return next;
+}
+
+function backgroundSet(): Set<Promise<unknown>> {
+  store.ppBackground ??= new Set();
+  return store.ppBackground;
+}
+
+/** Remember work that outlives a response, so a serverless function can wait for it. */
+export function trackBackground<T>(work: Promise<T>): Promise<T> {
+  const tracked = work.catch(() => undefined);
+  backgroundSet().add(tracked);
+  void tracked.finally(() => backgroundSet().delete(tracked));
+  return work;
+}
+
+/**
+ * Wait for background refreshes started by this request (and any others on this instance) to
+ * finish, up to maxMs. Routes call this through Next's after(), which keeps a Vercel function
+ * alive after the response has been sent.
+ */
+export async function settleBackground(maxMs = 55_000): Promise<void> {
+  const deadline = Date.now() + maxMs;
+  while (Date.now() < deadline) {
+    const pending = [...backgroundSet()];
+    if (!pending.length && !queue().length && !(store.ppInFlight ?? 0)) return;
+    const left = deadline - Date.now();
+    await Promise.race([Promise.allSettled(pending), sleep(Math.min(left, pending.length ? left : 250))]);
+  }
 }
 
 export const TTL = {

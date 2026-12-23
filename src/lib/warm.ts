@@ -30,6 +30,9 @@ export async function warmMainBoards(): Promise<void> {
 
 /** Start the server-side schedule once per process. Safe to call more than once. */
 export function startWarmLoop(): void {
+  // On Vercel the server sleeps between requests, so timers do not run. The /api/sync route,
+  // called on a schedule, does this work there instead.
+  if (process.env.VERCEL) return;
   if (warmState.ppWarmStarted || !goatEnabled()) return;
   warmState.ppWarmStarted = true;
   const freshness = setInterval(() => kickFreshness(), FRESHNESS_EVERY_MS);

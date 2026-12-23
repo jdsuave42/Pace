@@ -3,10 +3,12 @@ import { goatEnabled } from "@/lib/nba-goat";
 import { nbaLatestSeason, nbaSeasonLabel } from "@/lib/season";
 import type { AnalyticsPayload } from "@/lib/types";
 import type { TeamPower } from "@/lib/nba-power";
+import { finishInBackground } from "@/lib/keep-alive";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  finishInBackground();
   const season = nbaLatestSeason();
   await Promise.all([
     cacheHydrate(`meta:counts:${season}:rs`),

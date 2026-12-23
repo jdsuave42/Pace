@@ -3,10 +3,12 @@ import { loadLivePower } from "@/lib/nba-live";
 import { leagueAverage, teamPowerRatings } from "@/lib/nba-power";
 import { SHARED_DATA_CACHE } from "@/lib/http";
 import { NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaSeasonLabel, parseSeason } from "@/lib/season";
+import { finishInBackground } from "@/lib/keep-alive";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  finishInBackground();
   const url = new URL(request.url);
   const latest = nbaLatestSeason();
   const season = Math.min(latest, Math.max(NBA_QUERY_FIRST_SEASON, parseSeason(url.searchParams.get("season"), latest)));

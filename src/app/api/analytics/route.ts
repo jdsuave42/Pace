@@ -5,10 +5,12 @@ import { goatEnabled } from "@/lib/nba-goat";
 import { canonicalNbaPlayerId } from "@/lib/player-id";
 import { SHARED_DATA_CACHE } from "@/lib/http";
 import type { MlbRole, Sport } from "@/lib/types";
+import { finishInBackground } from "@/lib/keep-alive";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  finishInBackground();
   const url = new URL(request.url);
   const sport = url.searchParams.get("sport") === "mlb" ? "mlb" : "nba";
   if (sport === "mlb" && mlbIsLocked()) {
