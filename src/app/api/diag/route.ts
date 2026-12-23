@@ -16,7 +16,7 @@ type Check = { kind: string; name: string; ms: number; ok: boolean; issues: stri
 async function timed(path: string): Promise<{ ms: number; status: number; json: any }> {
   const started = Date.now();
   try {
-    const response = await fetch(`${BASE}${path}`, { cache: "no-store", signal: AbortSignal.timeout(60_000) });
+    const response = await fetch(`${BASE}${path}`, { cache: "no-store", signal: AbortSignal.timeout(25_000) });
     const json = await response.json().catch(() => null);
     return { ms: Date.now() - started, status: response.status, json };
   } catch (error) {
@@ -42,6 +42,8 @@ function missing(values: Record<string, unknown>, keys: string[]): string[] {
 
 export async function GET(request: Request) {
   const only = new URL(request.url).searchParams.get("only");
+  const part = Number(new URL(request.url).searchParams.get("part") ?? "0");
+  const half = <T,>(list: T[]) => part === 1 ? list.slice(0, Math.ceil(list.length / 2)) : part === 2 ? list.slice(Math.ceil(list.length / 2)) : list;
   const desk = await timed(`/api/analytics?sport=nba&season=2026-27`);
   const players: any[] = desk.json?.players ?? [];
   const deskCoverage: Record<string, number> = {};
@@ -87,7 +89,7 @@ export async function GET(request: Request) {
     const variants = TEAMS.slice(0, 14).map((t) => `team=${t}`).concat([
       "team=BOS&size=2", "team=DEN&size=3", "team=OKC&split=ps", "team=LAL&loc=home", "team=NYK&leverage=clutch", "team=MIL&garbage=exclude",
     ]);
-    checks.push(...await pool(variants, 3, async (query) => {
+    checks.push(...await pool(half(variants), 5, async (query) => {
       const r = await timed(`/api/lineups?${query}`);
       const j = r.json ?? {};
       const issues = [];
@@ -109,7 +111,7 @@ export async function GET(request: Request) {
       "from=2023&to=2025", "from=2020&to=2025", "from=2025&to=2025&split=ps", "from=2024&to=2024&split=ps", "from=2023&to=2023&split=ps",
       "from=2026&to=2026&split=ps", "from=2018&to=2018", "from=2000&to=2000",
     ];
-    checks.push(...await pool(queries, 3, async (query) => {
+    checks.push(...await pool(half(queries), 5, async (query) => {
       const r = await timed(`/api/analytics?sport=nba&${query}`);
       const list: any[] = r.json?.players ?? [];
       const issues = [];
