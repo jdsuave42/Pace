@@ -7,6 +7,7 @@ import MetricTooltip from "@/components/MetricTooltip";
 import { LINEUP_METRIC_IDS } from "@/lib/metricGlossary";
 import type { LineupCombo, LineupPayload, LineupRates, LineupSide } from "@/lib/nba-lineups";
 import { formatLineupDelta, lineupDelta, lineupDeltaTone, lineupReferenceCombo } from "@/lib/lineup-delta";
+import { dtovInfluence } from "@/lib/dtov";
 import LastUpdated from "@/components/LastUpdated";
 
 const TABS = ["Overview", "Four Factors", "Supporting Cast"] as const;
@@ -29,6 +30,7 @@ export default function LineupLab() {
   const [picked, setPicked] = useState<string[]>([]);
   const [sides, setSides] = useState<Record<string, LineupSide>>({});
   const [minDraft, setMinDraft] = useState(search.get("minmin") ?? "48");
+  const [leagueTov, setLeagueTov] = useState(Number.NaN);
 
   const team = (search.get("team") ?? "DEN").toUpperCase();
   const from = Number((search.get("from") ?? String(NBA_DESK_SEASON)).slice(0, 4)) || NBA_DESK_SEASON;
@@ -90,6 +92,17 @@ export default function LineupLab() {
         });
     };
     load();
+    setLeagueTov(Number.NaN);
+    fetch(`/api/power?season=${nbaSeasonLabel(to)}`)
+      .then((response) => response.json())
+      .then((payload: { mode?: string; average?: { tov?: number } }) => {
+        if (cancelled) return;
+        const tov = payload.mode === "live" ? payload.average?.tov : Number.NaN;
+        setLeagueTov(typeof tov === "number" && Number.isFinite(tov) ? tov : Number.NaN);
+      })
+      .catch(() => {
+        if (!cancelled) setLeagueTov(Number.NaN);
+      });
     return () => {
       cancelled = true;
     };
@@ -348,7 +361,7 @@ export default function LineupLab() {
                     <th className="left">Combination</th>
                     {columns(tab, data).map((column) => (
                       <th key={column.key}>
-                        <MetricTooltip id={LINEUP_METRIC_IDS[column.key] ?? column.key} label={column.label} />
+                        <MetricTooltip id={column.key === "dtov" ? "lineupDtovInfluence" : (LINEUP_METRIC_IDS[column.key] ?? column.key)} label={column.label} />
                       </th>
                     ))}
                   </tr>
@@ -361,6 +374,7 @@ export default function LineupLab() {
                       tab={tab}
                       data={data}
                       reference={lineupReferenceCombo(data.combos)}
+                      leagueTov={leagueTov}
                       active={sameCombo(combo, on, off)}
                       onSelect={() => {
                         const nextPicked = [...combo.on, ...combo.off];
@@ -547,7 +561,7 @@ export default function LineupLab() {
                       <td className="left">{row.names.join(" · ")}</td>
                       {TOP_LINEUP_COLUMNS.map((column) => (
                         <td className="stat" key={column.key}>
-                          {column.key === "min" ? row.rates.min.toFixed(1) : formatRate(row.rates[column.key], column)}
+                          {column.key === "min" ? row.rates.min.toFixed(1) : formatSignedRate(columnValue(row.rates, column.key, leagueTov), column)}
                         </td>
                       ))}
                     </tr>
@@ -581,15 +595,18 @@ function sameCombo(combo: LineupCombo, on: string[], off: string[]): boolean {
   return combo.on.slice().sort().join(",") === on.slice().sort().join(",") && combo.off.slice().sort().join(",") === off.slice().sort().join(",");
 }
 
-function columns(tab: Tab, data?: LineupPayload | null): Array<{ key: keyof LineupRates; label: string; signed?: boolean; pct?: boolean }> {
+type LineupColumnKey = keyof LineupRates | "dtov";
+
+function columns(tab: Tab, data?: LineupPayload | null): Array<{ key: LineupColumnKey; label: string; signed?: boolean; pct?: boolean }> {
   if (tab === "Four Factors") {
-    const rows: Array<{ key: keyof LineupRates; label: string; signed?: boolean; pct?: boolean }> = [
+    const rows: Array<{ key: LineupColumnKey; label: string; signed?: boolean; pct?: boolean }> = [
       { key: "oEfg", label: "OFF eFG%", pct: true },
       { key: "oTov", label: "OFF TOV%", pct: true },
       { key: "oOreb", label: "OFF OREB%", pct: true },
       { key: "oFtr", label: "OFF FTR", pct: true },
       { key: "dEfg", label: "DEF eFG%", pct: true },
       { key: "dTov", label: "DEF TOV%", pct: true },
+      { key: "dtov", label: "dTOV", signed: true },
       { key: "dOreb", label: "DEF DREB%", pct: true },
       { key: "dFtr", label: "DEF FTR", pct: true },
     ];
@@ -615,7 +632,7 @@ function columns(tab: Tab, data?: LineupPayload | null): Array<{ key: keyof Line
   ];
 }
 
-const TOP_LINEUP_COLUMNS: Array<{ key: keyof LineupRates; label: string; id: string; signed?: boolean; pct?: boolean }> = [
+const TOP_LINEUP_COLUMNS: Array<{ key: LineupColumnKey; label: string; id: string; signed?: boolean; pct?: boolean }> = [
   { key: "min", label: "Sample", id: "lineupSample" },
   { key: "poss", label: "POSS", id: "lineupPoss" },
   { key: "off", label: "ORTG", id: "lineupOff" },
@@ -629,11 +646,12 @@ const TOP_LINEUP_COLUMNS: Array<{ key: keyof LineupRates; label: string; id: str
   { key: "oFtr", label: "OFF FTR", id: "lineupOftr", pct: true },
   { key: "dEfg", label: "DEF eFG%", id: "lineupDefg", pct: true },
   { key: "dTov", label: "DEF TOV%", id: "lineupDtov", pct: true },
+  { key: "dtov", label: "dTOV", id: "lineupDtovInfluence", signed: true },
   { key: "dOreb", label: "DEF DREB%", id: "lineupDoreb", pct: true },
   { key: "dFtr", label: "DEF FTR", id: "lineupDftr", pct: true },
 ];
 
-const DELTA_KEYS = new Set(["net", "off", "def", "pace", "ts", "efg", "oEfg", "oTov", "oOreb", "oFtr", "dEfg", "dTov", "dOreb", "dFtr", "passTov", "sTov", "ofd", "ownMiss", "teamMiss"]);
+const DELTA_KEYS = new Set(["net", "off", "def", "pace", "ts", "efg", "oEfg", "oTov", "oOreb", "oFtr", "dEfg", "dTov", "dtov", "dOreb", "dFtr", "passTov", "sTov", "ofd", "ownMiss", "teamMiss"]);
 
 const SIX_IDS: Record<string, string> = {
   oTs: "lineupOts",
@@ -657,7 +675,12 @@ function pctOrDash(value: number): string {
   return Number.isFinite(value) ? `${value.toFixed(1)}%` : "—";
 }
 
-function ComboRow({ combo, tab, data, reference, active, onSelect }: { combo: LineupCombo; tab: Tab; data: LineupPayload; reference: LineupCombo | null; active: boolean; onSelect: () => void }) {
+function columnValue(rates: LineupRates, key: LineupColumnKey, leagueTov: number): number {
+  if (key === "dtov") return dtovInfluence(rates.dTov, leagueTov);
+  return rates[key];
+}
+
+function ComboRow({ combo, tab, data, reference, active, onSelect, leagueTov }: { combo: LineupCombo; tab: Tab; data: LineupPayload; reference: LineupCombo | null; active: boolean; onSelect: () => void; leagueTov: number }) {
   const showDelta = Boolean(reference?.rates && combo.rates && reference.id !== combo.id);
   return (
     <tr className={active ? "lineup-row on" : "lineup-row"} tabIndex={0} aria-selected={active} onClick={onSelect} onKeyDown={(event) => {
@@ -669,9 +692,9 @@ function ComboRow({ combo, tab, data, reference, active, onSelect }: { combo: Li
       <td className="left">{combo.label}</td>
       {columns(tab, data).map((column) => (
         <td className="stat" key={column.key}>
-          {combo.rates ? formatRate(combo.rates[column.key], column) : "—"}
+          {combo.rates ? formatSignedRate(columnValue(combo.rates, column.key, leagueTov), column) : "—"}
           {showDelta && combo.rates && reference?.rates && DELTA_KEYS.has(column.key) ? (
-            <LineupDelta metric={column.key} value={combo.rates[column.key]} reference={reference.rates[column.key]} />
+            <LineupDelta metric={column.key} value={columnValue(combo.rates, column.key, leagueTov)} reference={columnValue(reference.rates, column.key, leagueTov)} />
           ) : null}
         </td>
       ))}
@@ -691,6 +714,12 @@ function formatRate(value: number, column: { signed?: boolean; pct?: boolean; ke
   if (column.signed) return signed(value);
   if (column.pct) return `${value.toFixed(1)}%`;
   return value.toFixed(1);
+}
+
+function formatSignedRate(value: number, column: { signed?: boolean; pct?: boolean; key: string }) {
+  const text = formatRate(value, column);
+  if (column.key !== "dtov" || !Number.isFinite(value)) return text;
+  return <span className={`signed ${lineupDeltaTone("dtov", value)}`}>{text}</span>;
 }
 
 const CHIP_IDS: Record<string, string> = {

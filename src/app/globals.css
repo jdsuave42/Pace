@@ -91,11 +91,19 @@ button { cursor: pointer; }
 }
 .scout-pct-row {
   display: grid;
-  grid-template-columns: minmax(118px, 1.3fr) 64px minmax(64px, 1.3fr) 36px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
   align-items: center;
   margin-bottom: 6px;
 }
+.scout-stat {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.scout-advanced { display: grid; gap: 2px; }
 .scout-pct-row span:first-child { min-width: 0; }
 .pct-track { height: 8px; background: var(--hairline); }
 .pct-track i { display: block; height: 100%; background: var(--muted); }
@@ -106,12 +114,12 @@ button { cursor: pointer; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.7em;
-  padding: 1px 6px;
+  min-width: 1.55em;
+  padding: 0 5px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.35;
   font-variant-numeric: tabular-nums;
   background: var(--paper);
   color: var(--ink);
@@ -131,6 +139,24 @@ button { cursor: pointer; }
 .pct-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .pct-legend i { width: 10px; height: 10px; border-radius: 2px; }
 .lineup-page .panel, .lineup-page .card { padding: 12px 14px; }
+.lineup-page .tablewrap.panel,
+.lineup-page .top-lineups {
+  padding: 0;
+  padding-left: 0;
+}
+.lineup-page .tablewrap table { border-collapse: separate; border-spacing: 0; }
+.lineup-page .tablewrap th.left,
+.lineup-page .tablewrap td.left {
+  left: 0;
+  background: var(--white);
+  box-shadow: 8px 0 10px -8px color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.lineup-page .tablewrap th.left { background: var(--paper); }
+.lineup-page .tablewrap tbody tr:nth-child(even) td.left {
+  background: color-mix(in srgb, var(--paper) 70%, var(--white));
+}
+.lineup-page .tablewrap tbody tr:hover td.left,
+.lineup-page .tablewrap .lineup-row.on td.left { background: var(--accent-soft); }
 .brand {
   text-decoration: none;
   display: flex;
@@ -1157,14 +1183,7 @@ footer .inner { display: grid; gap: 10px; }
   .mirror-row .leftbar { justify-content: flex-start; }
   .scout-pct-row {
     grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "label value pct"
-      "bar bar bar";
   }
-  .scout-pct-row span:first-child { grid-area: label; }
-  .scout-pct-row strong { grid-area: value; }
-  .scout-pct-row .pct-track { grid-area: bar; grid-column: auto; }
-  .scout-pct-row span:last-child { grid-area: pct; }
   .percentile-head .desk {
     width: 100%;
     flex-direction: column;
@@ -1410,11 +1429,12 @@ th button { display: inline-flex; align-items: center; gap: 4px; }
   gap: 12px;
 }
 .scout-takeaway { margin: 0 0 8px; font-size: 18px; }
-.scout-signature .scout-pct-row {
-  grid-template-columns: minmax(88px, 1fr) 64px minmax(96px, 1.4fr) auto;
+.scout-signature .scout-pct-row,
+.scout-advanced .scout-pct-row {
+  grid-template-columns: minmax(88px, 1fr) auto auto;
 }
-.scout-signature .pct-track { display: block; min-width: 72px; }
-.scout-signature .scout-pct-row strong { text-align: right; }
+.scout-signature .scout-pct-row strong,
+.scout-advanced .scout-pct-row strong { text-align: right; }
 .share-card {
   background: var(--white);
   border: 1px solid var(--hairline);

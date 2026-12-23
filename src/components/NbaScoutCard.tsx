@@ -223,7 +223,7 @@ export default function NbaScoutCard({
         {ADVANCED.every((key) => player.values[key] == null || !Number.isFinite(player.values[key])) ? (
           <p className="muted">Not available for this season.</p>
         ) : (
-          <div className="scout-cells">
+          <div className="scout-advanced">
             {ADVANCED.filter((key) => player.values[key] != null && Number.isFinite(player.values[key])).map((key) => (
               <StatCell key={key} metric={metric(key)} player={player} scope={scope} />
             ))}
@@ -344,12 +344,10 @@ function PercentGroup({
       <h3>{title}</h3>
       {keys.map((key) => {
         const pct = pctOf(player, key, scope);
-        const tier = metricTier(key, player.values[key]);
         return (
           <div className="scout-pct-row" key={key}>
             <MetricTooltip id={key} label={metric(key).label} />
-            <strong className="num">{showMetric(metric(key), player.values[key])}</strong>
-            <div className="pct-track" aria-hidden="true">{pct == null ? null : <i className={tier ?? ""} style={{ width: `${Math.max(4, pct)}%` }} />}</div>
+            <strong className="num scout-stat">{showMetric(metric(key), player.values[key])}</strong>
             {pct == null ? <span className="num">—</span> : <PercentileBadge value={pct} metricKey={key} metricValue={player.values[key]} />}
           </div>
         );
@@ -370,12 +368,10 @@ function PanelHead({ title, note }: { title: string; note?: string }) {
 function StatCell({ metric, player, scope }: { metric: MetricDef; player: PlayerRow; scope: "league" | "position" }) {
   const value = player.values[metric.key];
   const pct = pctOf(player, metric.key, scope);
-  const tier = metricTier(metric.key, value);
   return (
-    <div className="scout-cell">
+    <div className="scout-pct-row">
       <MetricTooltip id={metric.key} label={metric.label} />
-      <strong className="num">{showMetric(metric, value)}</strong>
-      <div className="pct-bar" aria-hidden="true">{pct == null ? null : <i className={tier ?? ""} style={{ width: `${pct}%` }} />}</div>
+      <strong className="num scout-stat">{showMetric(metric, value)}</strong>
       {pct == null ? <span className="num">—</span> : <PercentileBadge value={pct} metricKey={metric.key} metricValue={value} />}
       <span className="visually-hidden">
         {metric.label} {showMetric(metric, value)}{pct == null ? ", percentile unavailable" : `, ${percentileOrdinal(pct)} ${scope === "league" ? "league" : "positional"} percentile`}
