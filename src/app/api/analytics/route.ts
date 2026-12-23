@@ -55,7 +55,7 @@ export async function GET(request: Request) {
     }
     throw new Error("Could not load analytics");
   }
-  if (playerId && !payload.players.some((player) => player.id === playerId)) {
+  if (playerId && payload.split !== "ps" && !payload.players.some((player) => player.id === playerId)) {
     return Response.json(
       { error: "Unknown player", players: [] },
       { status: 404, headers: { "cache-control": "no-store" } },

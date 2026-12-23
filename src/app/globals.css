@@ -425,11 +425,13 @@ th {
   position: sticky;
   top: 0;
   background: var(--paper);
-  color: var(--muted);
+  color: var(--ink);
   font-weight: 650;
   font-family: var(--font-sans), sans-serif;
   z-index: 1;
 }
+.teams-board th, .teams-board td { padding: 7px 6px; font-size: 13px; }
+.teams-board .rank-inline { font-size: 10px; }
 th button {
   border: 0;
   background: transparent;

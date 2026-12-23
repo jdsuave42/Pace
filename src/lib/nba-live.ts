@@ -391,7 +391,8 @@ async function baseRowsFor(season: number, split: SeasonSplit): Promise<{ season
   );
   if (authFailed()) return null;
   if (rows?.length) return { season: candidate, rows: rows as SeasonAverageRow[] };
-  if (rows && candidate >= nbaLatestSeason()) {
+  if (split === "ps" && rows && !rows.length) return { season: candidate, rows: [] };
+  if (rows && candidate >= nbaLatestSeason() && split !== "ps") {
     const previous = candidate - 1;
     const previousRows = await fetchGoatSeasonAverages(previous, split, "general", "base", undefined, TTL.career);
     if (previousRows?.length) {
@@ -711,7 +712,7 @@ export async function loadLiveDesk(season: number, split: SeasonSplit, playerId?
   const key = `desk:${season}:${split}`;
   await cacheHydrate(key);
   const cached = cachePeek<AnalyticsPayload>(key);
-  if (cached?.players.length) {
+  if (cached && (cached.season == null || cached.season === season) && (cached.players.length || split === "ps")) {
     if (cached.players.some((player) => DEFENSE_KEYS.some((metric) => player.values[metric] != null && player.percentiles[metric] == null))) {
       recomputeNbaPercentiles(cached.players);
       await cacheSetAndWait(key, cached, TTL.averages);
@@ -721,7 +722,9 @@ export async function loadLiveDesk(season: number, split: SeasonSplit, playerId?
       return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
     }
   }
-  const payload = cached?.players.length ? cached : await dedupe(key, () => refreshDesk(season, split));
+  const payload = cached && (cached.players.length || split === "ps") && (cached.season == null || cached.season === season)
+    ? cached
+    : await dedupe(key, () => refreshDesk(season, split));
   if (!payload) return null;
   if (!playerId || payload.players.some((player) => player.id === playerId)) {
     return { ...payload, updatedAt: cachedUpdatedAt() || payload.updatedAt };
@@ -731,10 +734,29 @@ export async function loadLiveDesk(season: number, split: SeasonSplit, playerId?
   return { ...payload, players: [...payload.players, absent], updatedAt: cachedUpdatedAt() || payload.updatedAt };
 }
 
+function emptySplitDesk(season: number, split: SeasonSplit): AnalyticsPayload {
+  return {
+    sport: "nba",
+    mode: "live",
+    modeLabel: `Live ${season}-${String(season + 1).slice(2)}`,
+    note: split === "ps" ? "No postseason games are available for this season." : "No games are available for this season.",
+    seasonLabel: `${season}-${String(season + 1).slice(2)} NBA season`,
+    season,
+    split,
+    players: [],
+    metrics: [],
+    rateMetrics: [],
+    queryMetrics: [],
+    profileMetrics: [],
+    league: {},
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 async function refreshDesk(season: number, split: SeasonSplit): Promise<AnalyticsPayload | null> {
   const found = await baseRowsFor(season, split);
   if (!found) return null;
-  const payload = await buildCoreDesk(found.season, split, found.rows);
+  const payload = found.rows.length ? await buildCoreDesk(found.season, split, found.rows) : emptySplitDesk(found.season, split);
   if (!payload) return null;
   await cacheSetAndWait(`desk:${found.season}:${split}`, payload, TTL.averages);
   await cacheSetAndWait(`meta:counts:${found.season}:${split}`, { players: payload.players.length }, TTL.averages);
