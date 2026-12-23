@@ -264,10 +264,12 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   const positions = useMemo(() => Array.from(new Set(data?.players.map((p) => p.pos) ?? [])).sort(), [data]);
   const floorKey = sport === "nba" ? "min" : role === "pitchers" ? "ip" : "pa";
   const gamesKey = sport === "nba" ? "gp" : "g";
-  const rows = useMemo(
-    () => (data ? applyQuery(data.players, metrics, state, floorKey, gamesKey) : []),
+  const matched = useMemo(
+    () => (data ? applyQuery(data.players, metrics, { ...state, limit: "" }, floorKey, gamesKey) : []),
     [data, metrics, state, floorKey, gamesKey],
   );
+  const [visibleCount, setVisibleCount] = useState(25);
+  const rows = matched.slice(0, visibleCount);
 
   const resultMetrics = useMemo(() => {
     const unique = queryResultKeys(state.sort, state.rules.map((rule) => rule.metric), sport, role);
@@ -365,7 +367,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   }
 
   function downloadCsv() {
-    const csv = rowsToCsv(rows, metrics, showMetric);
+    const csv = rowsToCsv(matched, metrics, showMetric);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -406,7 +408,13 @@ export default function QueryLab({ sport }: { sport: Sport }) {
           <Link href={otherHref}>{otherLabel}</Link>
         </p>
       )}
-      {sport === "nba" && (
+        {sport === "nba" && matched.length >= 2 && (
+          <p className="actions">
+            <Link className="btn" href={`/compare?sport=nba&a=${matched[0].id}&b=${matched[1].id}`}>Send top 2 to Compare</Link>
+            <Link className="btn" href="/chart-lab">Plot in Chart Lab</Link>
+          </p>
+        )}
+        {sport === "nba" && (
         <section className="query-top card" aria-label="Natural language Query Lab fill">
           <form
             className="site-search-form"
@@ -557,13 +565,13 @@ export default function QueryLab({ sport }: { sport: Sport }) {
       )}
       <div className="actions">
         <button type="button" className="btn primary" onClick={() => copyText("link", window.location.href)}><Share2 size={15} aria-hidden="true" /> Copy share link</button>
-        <button type="button" className="btn" onClick={() => copyText("csv", rowsToCsv(rows, metrics, showMetric))}><Download size={15} aria-hidden="true" /> Copy CSV</button>
+        <button type="button" className="btn" onClick={() => copyText("csv", rowsToCsv(matched, metrics, showMetric))}><Download size={15} aria-hidden="true" /> Copy CSV</button>
         <button type="button" className="btn" onClick={downloadCsv}><Download size={15} aria-hidden="true" /> Download CSV</button>
         {copied && <span className="muted">{copied === "link" ? "Share link copied." : "CSV copied."}</span>}
       </div>
       <section className="panel" style={{ marginTop: 16 }}>
         <div className="section-label">
-          <span>{rows.length} player-seasons match</span>
+          <span>Showing {rows.length} of {matched.length}</span>
           <span>{sport === "nba" ? "Rates and percentiles" : "Ballpark query ledger"}</span>
         </div>
         {data?.careerWarming && <p className="muted">Earlier career seasons are still loading. Current results are ready now.</p>}
@@ -611,6 +619,9 @@ export default function QueryLab({ sport }: { sport: Sport }) {
             </tbody>
           </table>
         </div>
+        {matched.length > rows.length && (
+          <p><button type="button" className="btn" onClick={() => setVisibleCount((count) => count + 25)}>Load more</button></p>
+        )}
         {data && rows.length === 0 && <p className="hint">No listed names clear every rule and floor.</p>}
       </section>
     </main>

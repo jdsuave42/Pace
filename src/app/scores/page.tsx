@@ -82,7 +82,7 @@ function Matchups() {
           <p>Read the slate, then open a matchup preview with power ratings and player rates.</p>
         </div>
         <div>
-          <span className={`statusline ${live ? "live" : "sample"}`}>{live ? "Live BALLDONTLIE API" : "Sample scoreboard · BALLDONTLIE-ready"}</span>
+          <span className={`statusline ${live ? "live" : "sample"}`}>{live ? "Live BALLDONTLIE API" : "Scoreboard"}</span>
           <LastUpdated at={updatedAt} />
         </div>
       </div>

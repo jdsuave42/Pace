@@ -9,6 +9,7 @@ import { showMetric } from "@/lib/display";
 import { metricTier } from "@/lib/percentile";
 import type { AnalyticsPayload, MetricDef, MlbRole } from "@/lib/types";
 import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
+import PlayerSearchField from "@/components/PlayerSearchField";
 import { nbaSeasonLabel } from "@/lib/season";
 
 export default function CompareView() {
@@ -19,6 +20,8 @@ export default function CompareView() {
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [a, setA] = useState(params.get("a") ?? "");
   const [b, setB] = useState(params.get("b") ?? "");
+  const [aQuery, setAQuery] = useState("");
+  const [bQuery, setBQuery] = useState("");
 
   useEffect(() => {
     const q = new URLSearchParams({ sport });
@@ -54,12 +57,22 @@ export default function CompareView() {
             <button type="button" className={`chip ${role === "pitchers" ? "on" : ""}`} aria-pressed={role === "pitchers"} onClick={() => setRole("pitchers")}>Pitchers</button>
           </>
         )}
-        <select value={a} onChange={(e) => setA(e.target.value)} aria-label="First player">
-          {data?.players.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.team}</option>)}
-        </select>
-        <select value={b} onChange={(e) => setB(e.target.value)} aria-label="Second player">
-          {data?.players.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.team}</option>)}
-        </select>
+        <PlayerSearchField
+          players={data?.players ?? []}
+          value={aQuery || (data?.players.find((player) => player.id === a)?.name ?? "")}
+          onChange={setAQuery}
+          onSelect={(player) => setA(player.id)}
+          placeholder="Search the first player"
+          ariaLabel="Search the first player"
+        />
+        <PlayerSearchField
+          players={data?.players ?? []}
+          value={bQuery || (data?.players.find((player) => player.id === b)?.name ?? "")}
+          onChange={setBQuery}
+          onSelect={(player) => setB(player.id)}
+          placeholder="Search the second player"
+          ariaLabel="Search the second player"
+        />
       </div>
       {left && right && data && (
         <div className="comparegrid">
@@ -84,6 +97,7 @@ export default function CompareView() {
           </section>
           <section className="card" style={{ gridColumn: "1 / -1" }}>
             <h2 style={{ marginTop: 0 }}>Comparison table</h2>
+            <p className="muted">{compareVerdict(left, right)}</p>
             <div className="tablewrap" style={{ marginTop: 18 }}>
             <table>
               <thead>
@@ -112,6 +126,14 @@ export default function CompareView() {
       )}
     </main>
   );
+}
+
+function compareVerdict(left: { name: string; values: Record<string, number> }, right: { name: string; values: Record<string, number> }): string {
+  const leftScore = (left.values.ts ?? 0) + (left.values.pts36 ?? 0) / 100;
+  const rightScore = (right.values.ts ?? 0) + (right.values.pts36 ?? 0) / 100;
+  if (Math.abs(leftScore - rightScore) < 0.01) return `${left.name} and ${right.name} are close on scoring efficiency and volume.`;
+  const leader = leftScore > rightScore ? left.name : right.name;
+  return `${leader} leads this comparison on true shooting and scoring volume.`;
 }
 
 function gapLabel(metric: MetricDef, diff: number): string {

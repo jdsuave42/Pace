@@ -1242,7 +1242,11 @@ html[data-theme="dark"] .pips i.high,
 html[data-theme="dark"] .mirror-row .fill.high,
 html[data-theme="dark"] .pct-legend i.high { background: var(--pct-high); }
 html[data-theme="dark"] .pct-badge.low { background: #7f1d1d; color: #fee2e2; }
-html[data-theme="dark"] .pct-badge.mid { background: #854d0e; color: #fef9c3; }
+html[data-theme="dark"] .pct-badge.mid { background: #854d0e; color: #fff7d6; }
+.split-skeleton { display: grid; gap: 8px; }
+.split-skeleton i { display: block; height: 10px; background: var(--hairline); border-radius: 999px; }
+.scout-role { margin: 0 0 10px; font-weight: 650; }
+.tablewrap { box-shadow: inset -12px 0 12px -12px color-mix(in srgb, var(--ink) 28%, transparent); }
 html[data-theme="dark"] .pct-badge.high { background: #14532d; color: #dcfce7; }
 html[data-theme="dark"] .tier-low { color: #f87171; }
 html[data-theme="dark"] .tier-mid { color: #facc15; }

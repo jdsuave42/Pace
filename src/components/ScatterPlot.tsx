@@ -79,6 +79,8 @@ export default function ScatterPlot({
             </g>
           );
         })}
+        <text className="scatter-label" x={L + 8} y={40} fontSize="11">Lower volume</text>
+        <text className="scatter-label" x={W - 150} y={40} fontSize="11">High Volume / High Efficiency</text>
         <text className="scatter-axis" x={W / 2} y={H - 12} fontSize="13" textAnchor="middle">{xMetric.label}</text>
         <text className="scatter-axis" x={16} y={H / 2} fontSize="13" transform={`rotate(-90 16 ${H / 2})`} textAnchor="middle">{yMetric.label}</text>
         {hover && (() => {

@@ -60,14 +60,11 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
     setAsked(true);
   }, [initialQuery]);
 
-  useEffect(() => {
-    const next = query.trim();
-    const timer = window.setTimeout(() => setSubmitted(next), 140);
-    return () => window.clearTimeout(timer);
-  }, [query]);
+  const [dismissed, setDismissed] = useState(false);
 
   function run(next: string) {
     setAsked(true);
+    setDismissed(false);
     setQuery(next);
     setSubmitted(next.trim());
   }
@@ -107,7 +104,10 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
         ))}
       </div>
       {submitted && !ready && <p className="muted">Reading the NBA desk…</p>}
-      {answer.kind === "reject" && showReject && (
+      {submitted && ready && answer.kind !== "idle" && !dismissed && (
+        <button type="button" className="btn" onClick={() => setDismissed(true)}>Dismiss answer</button>
+      )}
+      {!dismissed && answer.kind === "reject" && showReject && (
         <div className="search-reject" role="status">
           <p>{answer.message}</p>
           <div className="query-chips">
@@ -117,10 +117,10 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
           </div>
         </div>
       )}
-      {answer.kind === "shortcut" && (
+      {!dismissed && answer.kind === "shortcut" && (
         <p className="search-line"><Link href={answer.href}>{answer.title}</Link> · {answer.blurb}</p>
       )}
-      {answer.kind === "players" && (
+      {!dismissed && answer.kind === "players" && (
         <div className="search-results">
           <h3>{answer.title}</h3>
           {answer.players.map((player) => (
@@ -137,7 +137,7 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
           ))}
         </div>
       )}
-      {answer.kind === "teams" && (
+      {!dismissed && answer.kind === "teams" && (
         <div className="search-results">
           <h3>{answer.title}</h3>
           {answer.teams.map((team) => (
@@ -155,7 +155,7 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
           <p><Link href="/teams">Open Power Rankings</Link></p>
         </div>
       )}
-      {answer.kind === "compare" && (
+      {!dismissed && answer.kind === "compare" && (
         <div className="search-results">
           <h3>{answer.title}</h3>
           {answer.players.map((player) => (
@@ -164,14 +164,14 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
           <Link className="btn primary" href={answer.href}>Open Player Compare</Link>
         </div>
       )}
-      {answer.kind === "lineups" && (
+      {!dismissed && answer.kind === "lineups" && (
         <div className="search-results">
           <h3>{answer.title}</h3>
           <p>{answer.blurb}</p>
           <Link className="btn primary" href={answer.href}>Open NBA Lineup Data</Link>
         </div>
       )}
-      {answer.kind === "query" && (
+      {!dismissed && answer.kind === "query" && (
         <div className="search-results">
           <h3>{answer.title}</h3>
           {answer.summary.length > 0 && <p className="muted">{answer.summary.join(" · ")}</p>}

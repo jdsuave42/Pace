@@ -180,6 +180,7 @@ export default function NbaScoutCard({
         <>
       <section className="card scout-panel">
         <p className="scout-takeaway">{player.name} is at {showMetric(metric("ts"), player.values.ts ?? 0)} TS% and {showMetric(metric("pts36"), player.values.pts36 ?? 0)} PTS/36, with {showMetric(metric("ast36"), player.values.ast36 ?? 0)} AST/36.</p>
+        <p className="scout-role">{roleLine(player)}</p>
         <div className="scout-row two scout-signature">
           <PercentGroup title="Scoring" keys={["ts", "pts36", "efg", "ftr", "fg3a36", "fga36", "fta36"]} metric={metric} player={player} scope={scope} />
           <PercentGroup title="Playmaking" keys={["ast36", "astTo", "tovPct", "tovEcon"]} metric={metric} player={player} scope={scope} />
@@ -198,7 +199,7 @@ export default function NbaScoutCard({
               ["ballSecurity", "Ball security", `${((player.values.tovEcon ?? (1 - (player.values.tovPct ?? 0))) * 100).toFixed(1)}%`],
               ["orebPct", "Offensive glass", showMetric(metric("orebPct"), player.values.orebPct)],
               ["ftr", "Free throws", showMetric(metric("ftr"), player.values.ftr ?? 0)],
-              ["rimPressure", "Rim pressure", player.values.rimDiff == null ? "—" : (50 + player.values.rimDiff * 100).toFixed(1)],
+              ["rimPressure", "Rim pressure", player.values.rimDiff == null ? (data.splitsStatus === "warming" ? "Loading" : "Not available for this season.") : (50 + player.values.rimDiff * 100).toFixed(1)],
               ["drbPct", "Defensive glass", showMetric(metric("drbPct"), player.values.drbPct)],
             ].map(([id, label, value]) => {
               const tier = id === "rimPressure" ? metricTier("rimDiff", player.values.rimDiff) : null;
@@ -234,7 +235,9 @@ export default function NbaScoutCard({
       <section className="card scout-panel">
         <PanelHead title="Playtype profile" />
         {PLAYTYPES.every((play) => player.values[play.freq] == null && player.values[play.rts] == null) ? (
-          <p className="muted">{data.splitsStatus === "warming" ? "Loading play-type figures…" : "Not available for this season."}</p>
+          data.splitsStatus === "warming"
+            ? <div className="split-skeleton" role="status" aria-label="Loading play-type figures"><i /><i /><i /><i /></div>
+            : <p className="muted">Not available for this season.</p>
         ) : (
         <>
         <div className="playtype-head" aria-hidden="true">
@@ -274,7 +277,9 @@ export default function NbaScoutCard({
       {CONTESTING.every((key) => player.values[key] == null) ? (
         <section className="card scout-panel">
           <PanelHead title="Contesting" />
-          <p className="muted">{data.splitsStatus === "warming" ? "Loading contesting figures…" : "Not available for this season."}</p>
+          {data.splitsStatus === "warming"
+            ? <div className="split-skeleton" role="status" aria-label="Loading contesting figures"><i /><i /><i /></div>
+            : <p className="muted">Not available for this season.</p>}
         </section>
       ) : null}
 
@@ -324,6 +329,14 @@ export default function NbaScoutCard({
       )}
     </main>
   );
+}
+
+function roleLine(player: PlayerRow): string {
+  const roles = [
+    (player.values.ast36 ?? 0) >= 6 ? "Playmaking Hub" : (player.values.pts36 ?? 0) >= 22 ? "Primary Scorer" : (player.values.reb36 ?? 0) >= 10 ? "Glass Anchor" : "Rotation Wing",
+    (player.values.ts ?? 0) >= 0.6 ? "Elite Efficiency" : (player.values.ts ?? 0) >= 0.55 ? "Steady Efficiency" : "Developing Efficiency",
+  ];
+  return roles.join(" · ");
 }
 
 function PercentGroup({

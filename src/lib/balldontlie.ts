@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet, enqueueGoat, TTL } from "./cache";
+import { cacheFresh, cacheGet, cacheHydrate, cachePeek, cacheSet, enqueueGoat, TTL } from "./cache";
 import { goatEnabled } from "./nba-goat";
 import { isFinalGame } from "./nba-goat-map";
 import { isNbaMatchup, isNbaTeamRow } from "./nba-teams";
@@ -109,8 +109,9 @@ export async function getTeams(): Promise<{ teams: NbaTeam[]; live: boolean }> {
 export async function getGames(date: string): Promise<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }> {
   if (goatEnabled()) await ensureFreshness();
   const key = `games:${date}`;
-  const cached = cacheGet<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }>(key);
-  if (cached) {
+  await cacheHydrate(key);
+  const cached = cachePeek<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }>(key) ?? cacheGet<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }>(key);
+  if (cached && cacheFresh(key)) {
     return {
       ...cached,
       games: cached.games.filter((game) => isNbaMatchup(game.homeAbbr, game.awayAbbr)),
@@ -119,13 +120,20 @@ export async function getGames(date: string): Promise<{ games: NbaGame[]; live: 
   }
   if (!keyConfigured()) {
     return {
-      games: sampleGames(date),
+      games: [],
       live: false,
-      note: "Sample scoreboard. Live games load when the BALLDONTLIE key is available on the server.",
+      note: "Live games are unavailable until the BALLDONTLIE key is configured.",
     };
   }
   const res = await bdlGet<{ data: BdlGame[] }>(`/games?dates[]=${encodeURIComponent(date)}&per_page=100`);
   if (!res.ok) {
+    if (cached) {
+      return {
+        ...cached,
+        games: cached.games.filter((game) => isNbaMatchup(game.homeAbbr, game.awayAbbr)),
+        note: "Showing the last live scoreboard while the feed refreshes.",
+      };
+    }
     return {
       games: [],
       live: false,

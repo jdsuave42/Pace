@@ -1,4 +1,4 @@
-const NBA_DEFAULT_RATES = ["ts", "rts", "pts36", "ast36", "reb36"];
+const NBA_DEFAULT_RATES = ["min", "ts", "pts36", "ast36", "reb36", "fg3a36", "fga36", "fta36"];
 
 /** Columns Query Lab must show for the active sort, rules, and minutes floor. */
 export function queryResultKeys(sort: string, ruleMetrics: string[], sport: "nba" | "mlb", role: "hitters" | "pitchers" = "hitters"): string[] {

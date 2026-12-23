@@ -32,7 +32,7 @@ const UI_FILES = [
   "src/components/LineupLab.tsx",
   "src/components/TodayHub.tsx",
   "src/app/teams/page.tsx",
-  "src/app/teams/[abbr]/page.tsx",
+  "src/app/teams/[abbr]/TeamDesk.tsx",
   "src/app/teams/compare/page.tsx",
   "src/app/scores/page.tsx",
   "src/app/chart-lab/page.tsx",
@@ -150,7 +150,7 @@ test("displayed NBA metrics are not filled from a simulated tracking dataset", (
   assert.match(source("src/components/LineupLab.tsx"), /OFF FTR/);
   assert.match(source("src/components/LineupLab.tsx"), /DEF eFG%/);
   assert.match(source("src/app/teams/page.tsx"), /dTOV/);
-  assert.match(source("src/app/teams/[abbr]/page.tsx"), /teamDtov/);
+  assert.match(source("src/app/teams/[abbr]/TeamDesk.tsx"), /teamDtov/);
   assert.match(source("src/lib/nba-live.ts"), /"opponent"/);
   assert.match(source("src/lib/nba-power.ts"), /"dtov"/);
   assert.match(source("src/components/LineupLab.tsx"), /const \[builderOpen, setBuilderOpen\] = useState\(true\)/);

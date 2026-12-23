@@ -23,7 +23,7 @@ export default function TodayHub() {
   const [power, setPower] = useState<TeamPower[]>([]);
   const [live, setLive] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
-  const [modeLabel, setModeLabel] = useState("Sample Data · BALLDONTLIE-ready");
+  const [modeLabel, setModeLabel] = useState("Live scoreboard");
 
   useEffect(() => {
     document.title = "Today · Pace & Pitch";
@@ -78,7 +78,7 @@ export default function TodayHub() {
       </div>
 
       <section className="card slate-card">
-        <div className="section-label"><span>Tonight’s slate</span><span>{live ? "Live scoreboard" : "Sample scoreboard"}</span></div>
+        <div className="section-label"><span>Tonight’s slate</span><span>{live ? "Live scoreboard" : "Scoreboard"}</span></div>
         <p className="muted slate-note">{gameNote}</p>
         <div className="slate-scroll">
           {games.length === 0 && <p className="muted">No games on today’s slate. Open Games to move the date.</p>}
@@ -88,7 +88,7 @@ export default function TodayHub() {
             const edge = awayNet != null && homeNet != null
               ? awayNet === homeNet
                 ? "Level on NET"
-                : `${(awayNet > homeNet ? game.awayAbbr : game.homeAbbr)} +${Math.abs(awayNet - homeNet).toFixed(1)} NET`
+                : `${(awayNet > homeNet ? game.awayAbbr : game.homeAbbr)} +${Math.abs(awayNet - homeNet).toFixed(1)} EDGE`
               : "NET edge pending";
             return (
               <Link className="card game slate-game" key={game.id} href={`/scores?game=${encodeURIComponent(game.id)}&${seasonQuery}`}>

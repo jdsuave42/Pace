@@ -100,6 +100,17 @@ function ChartLab() {
           <span>Axis ticks · hairline grid · player tooltip</span>
         </div>
         {data && <ScatterPlot players={rows} metrics={chartMetrics} xKey={xKey} yKey={yKey} />}
+        <p><button type="button" className="btn" onClick={() => {
+          const svg = document.querySelector(".scatter svg");
+          if (!(svg instanceof SVGSVGElement)) return;
+          const blob = new Blob([svg.outerHTML], { type: "image/svg+xml" });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "chart-lab.svg";
+          link.click();
+          URL.revokeObjectURL(url);
+        }}>Download Chart PNG</button></p>
       </section>
     </main>
   );

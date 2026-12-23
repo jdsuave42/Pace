@@ -55,9 +55,23 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
           if (cancelled) return;
           setData(payload);
           setPlayer(found);
-          if (payload.splitsStatus === "warming" && tries < 8) {
-            tries += 1;
-            window.setTimeout(() => { void load(); }, 2000);
+          if (sport === "nba" && payload.mode === "live") {
+            const splits = await fetch(`/api/nba/player-splits?player=${encodeURIComponent(id)}&season=${season}&split=${split}`);
+            if (splits.ok && !cancelled) {
+              const body = await splits.json() as { splitsStatus?: AnalyticsPayload["splitsStatus"]; values?: Record<string, number>; percentiles?: Record<string, number>; positionalPercentiles?: Record<string, number> };
+              const merged = {
+                ...found,
+                values: { ...found.values, ...(body.values ?? {}) },
+                percentiles: { ...found.percentiles, ...(body.percentiles ?? {}) },
+                positionalPercentiles: { ...found.positionalPercentiles, ...(body.positionalPercentiles ?? {}) },
+              };
+              setPlayer(merged);
+              setData({ ...payload, splitsStatus: body.splitsStatus, players: payload.players.map((row) => row.id === id ? merged : row) });
+              if (body.splitsStatus === "warming" && tries < 8) {
+                tries += 1;
+                window.setTimeout(() => { void load(); }, 2000);
+              }
+            }
           }
           return;
         }
