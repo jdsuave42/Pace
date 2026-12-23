@@ -1,4 +1,5 @@
 import sample from "@/data/nba-sample.json";
+import { cacheHydrate, cachePeek, cacheSetAndWait, TTL } from "./cache";
 import { fetchGoatTeamGames, goatEnabled } from "./nba-goat";
 import { isFinalGame } from "./nba-goat-map";
 import { loadLiveLineupPool, type LiveStint } from "./nba-live";
@@ -868,8 +869,14 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
   const selectedIds = [...new Set([...query.players, ...on, ...off].filter((id) => known.has(id)))].slice(0, 5);
   const teamId = NBA_TEAMS.find((team) => team.abbr === query.team)?.id ?? 0;
   const playGames = (pool.games ?? []).filter((game) => game.season >= NBA_PLAYS_FIRST_SEASON);
+  const gameKey = playGames.map((game) => game.id).sort((a, b) => a - b).join(",");
+  const snapKey = `lineup-snap:${query.team}:${query.from}:${query.to}:${query.split}:${query.on.join(",")}:${query.off.join(",")}:${query.players.join(",")}:${query.garbage}:${query.leverage}:${query.opponent}:${query.location}:${query.minPoss}:${query.minMin}:${query.luck}:${query.size}:${query.order}:${gameKey}`;
+  await cacheHydrate(snapKey);
+  const prior = cachePeek<{ gameKey: string; gamesParsed: number; status: string; payload: LineupPayload }>(snapKey);
+  if (prior?.status === "ready" && prior.gameKey === gameKey && prior.payload) return prior.payload;
   await hydrateParsedGames(playGames.map((game) => game.id));
-  // Play-by-play parsing runs in the background. The page shows "warming" and polls until it lands.
+  // Play-by-play parsing runs in the background (kept alive by after() on Vercel). The page shows
+  // "warming" and polls until it lands, so the request itself never waits on it.
   kickPlayWarm(`plays:${query.team}:${query.from}:${query.to}:${query.split}`, playGames);
   kickLeaguePlayWarm(playGames);
   void warmLeagueSeason(query.from, query.split);
@@ -936,7 +943,7 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
       }
     : null;
   const club = roster[0]?.team ? teamName(query.team) : query.team;
-  return {
+  const payload: LineupPayload = {
     mode: "live",
     modeLabel: `Live ${nbaSeasonLabel(query.from === query.to ? query.from : NBA_DESK_SEASON)}`,
     note: liveNote(situational, Boolean(playRows), query.luck, playEngine),
@@ -963,6 +970,16 @@ async function loadLiveLineups(query: LineupQuery): Promise<LineupPayload | null
     sixFactors: pool.empty ? null : sixFactorRead(filtered, wowyPlayer, query.luck),
     rapm: pool.empty ? null : rapmBoard(parsed, enriched, roster, teamId),
   };
+  if (prior && prior.gamesParsed > (payload.playEngine?.gamesParsed ?? 0)) return prior.payload;
+  if (!prior || (payload.playEngine?.gamesParsed ?? 0) >= prior.gamesParsed) {
+    await cacheSetAndWait(snapKey, {
+      gameKey,
+      gamesParsed: payload.playEngine?.gamesParsed ?? 0,
+      status: payload.playEngine?.status ?? "warming",
+      payload,
+    }, TTL.finished);
+  }
+  return payload;
 }
 
 function liveNote(situational: boolean, usedPlays: boolean, luck: number, engine: PlayEngineStatus): string {

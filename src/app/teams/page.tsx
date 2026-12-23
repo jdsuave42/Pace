@@ -93,7 +93,7 @@ function TeamsBoard() {
         <Link className="btn" href={`/teams/compare?${seasonQuery}`}>Team vs Team</Link>
       </p>
       {loadNote ? <p className="livenote" role="status">{loadNote}</p> : null}
-      <section className="panel">
+      <section className="panel teams-board">
         <div className="tablewrap">
           <table>
             <caption>Power Rankings ordered purely by Net Rating. The league-average row stays pinned at the top.</caption>

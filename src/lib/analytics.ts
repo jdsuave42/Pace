@@ -106,7 +106,7 @@ function absentNbaPlayer(id: string, season: number, split: SeasonSplit): Player
 async function loadNbaDesk(season: number, split: SeasonSplit, playerId?: string): Promise<AnalyticsPayload> {
   if (goatEnabled()) {
     const live = await loadLiveDesk(season, split, playerId);
-    if (live?.players.length) {
+    if (live && (live.players.length || split === "ps")) {
       const used = live.season ?? season;
       const source = live;
       const splitsStatus = playerId ? "warming" as const : undefined;
