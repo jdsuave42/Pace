@@ -164,10 +164,10 @@ function extrasFromBags(
   if (dreb != null) extras.drbPct = Math.abs(dreb) <= 1.5 ? dreb : dreb / 100;
   if (oreb != null) extras.orebPct = Math.abs(oreb) <= 1.5 ? oreb : oreb / 100;
   const timeOfPoss = num(bags.possessions ?? {}, "time_of_poss", "time_of_possession");
-  if (timeOfPoss != null && Math.abs(timeOfPoss) <= 1.5) extras.onBall = timeOfPoss;
-  else if (timeOfPoss != null && line.min > 0) {
+  // time_of_poss is minutes of possession per game, so the on-ball share is that over minutes played.
+  if (timeOfPoss != null && line.min > 0) {
     const share = timeOfPoss / line.min;
-    if (share > 0 && share <= 1.5) extras.onBall = share;
+    if (share >= 0 && share <= 1) extras.onBall = share;
   }
   const usage = num(bags.usage ?? {}, "usg_pct", "usage_pct", "usage_percentage") ?? num(adv, "usg_pct", "usage_pct", "usage_percentage");
   if (usage != null) extras.usgPct = Math.abs(usage) <= 1.5 ? usage : usage / 100;
@@ -624,7 +624,7 @@ function hydrateDesk(season: number, split: SeasonSplit): Promise<void> {
 }
 
 /** Bumped when play-type figures are built differently, so stored players get rebuilt. */
-export const PLAYTYPE_VERSION = 2;
+export const PLAYTYPE_VERSION = 3;
 const PLAYTYPE_KEYS = ["creationFreq", "spacingFreq", "transitionFreq", "finishingFreq", "creationRts", "spacingRts", "transitionRts", "finishingRts"];
 const DEFENSE_KEYS = ["dfga36", "dfgDiff", "rimDfga36", "rimDiff"];
 
@@ -687,7 +687,7 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
 
   const fetched = await dedupe(marker, () => withGoatPriority("core", async () => {
     const ids = [numeric];
-    const [defense, rim, isolation, spotup, transition, cut, roll, ballhandler, putback] = await Promise.all([
+    const [defense, rim, isolation, spotup, transition, cut, roll, ballhandler, putback, usage, passing, hustle, possessions] = await Promise.all([
       fetchGoatSeasonAverages(season, split, "defense", "overall", ids),
       fetchGoatSeasonAverages(season, split, "defense", "less_than_6ft", ids),
       fetchGoatSeasonAverages(season, split, "playtype", "isolation", ids),
@@ -697,9 +697,16 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
       fetchGoatSeasonAverages(season, split, "playtype", "prrollman", ids),
       fetchGoatSeasonAverages(season, split, "playtype", "prballhandler", ids),
       fetchGoatSeasonAverages(season, split, "playtype", "offrebound", ids),
+      fetchGoatSeasonAverages(season, split, "general", "usage", ids),
+      fetchGoatSeasonAverages(season, split, "tracking", "passing", ids),
+      fetchGoatSeasonAverages(season, split, "hustle", undefined, ids),
+      fetchGoatSeasonAverages(season, split, "tracking", "possessions", ids),
     ]);
     if ([defense, rim, isolation, spotup, transition, cut, roll, ballhandler].some((rows) => rows == null)) return null;
-    return { defense, rim, isolation, spotup, transition, cut, roll, ballhandler, putback: putback ?? [] };
+    return {
+      defense, rim, isolation, spotup, transition, cut, roll, ballhandler,
+      putback: putback ?? [], usage: usage ?? [], passing: passing ?? [], hustle: hustle ?? [], possessions: possessions ?? [],
+    };
   }));
   if (!fetched) return "warming";
 
@@ -711,6 +718,10 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
     {
       defense: indexByPlayer(fetched.defense).get(numeric),
       rim: indexByPlayer(fetched.rim).get(numeric),
+      usage: indexByPlayer(fetched.usage).get(numeric),
+      passing: indexByPlayer(fetched.passing).get(numeric),
+      hustle: indexByPlayer(fetched.hustle).get(numeric),
+      possessions: indexByPlayer(fetched.possessions).get(numeric),
       playtypes: {
         isolation: indexByPlayer(fetched.isolation).get(numeric) ?? {},
         spotup: indexByPlayer(fetched.spotup).get(numeric) ?? {},
