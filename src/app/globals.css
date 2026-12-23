@@ -2027,3 +2027,4 @@ html[data-theme="light"] .mast-nav::before { text-shadow: none; }
 .lineup-page > .lineup-filters { order: 1; }
 .lineup-page > .hero { order: 0; }
 .lineup-secondary { justify-items: start; }
+@media (max-width: 600px) { .tablewrap tbody td:first-child, .tablewrap thead th:first-child { text-align: left; } }
