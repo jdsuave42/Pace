@@ -18,7 +18,8 @@ import {
 } from "./metrics";
 import { keyConfigured } from "./balldontlie";
 import { goatEnabled, goatFailureMessage } from "./nba-goat";
-import { loadLiveDesk } from "./nba-live";
+import { cachedCareerSeasons, liveQueryEligibility, loadLiveDesk, loadLiveQueryBoard, peekQueryBoard } from "./nba-live";
+import { keepEligibleRows } from "./query-eligibility";
 import { cachedUpdatedAt } from "./nba-refresh";
 import {
   sampleCareerSeasons,
@@ -26,7 +27,7 @@ import {
   samplePlayerById,
   sampleSplitPlayers,
 } from "./nba-sample-career";
-import { MLB_DESK_SEASON, NBA_DESK_SEASON, nbaLatestSeason, nbaSeasonLabel, nbaSeasonYears, type SeasonSplit } from "./season";
+import { MLB_DESK_SEASON, NBA_DESK_SEASON, NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaSeasonLabel, nbaSeasonYears, type SeasonSplit } from "./season";
 import type { AnalyticsPayload, MlbRole, PlayerRow, Sport } from "./types";
 
 type CareerBook = {
@@ -106,8 +107,13 @@ async function loadNbaDesk(season: number, split: SeasonSplit, playerId?: string
     const live = await loadLiveDesk(season, split, playerId);
     if (live?.players.length) {
       const used = live.season ?? season;
+      const players = live.players.map((player) => {
+        const seasons = [...new Set([...(player.seasons ?? []), ...cachedCareerSeasons(player.id, split), used])].sort((a, b) => a - b);
+        return { ...player, seasons };
+      });
       return {
         ...live,
+        players,
         metrics: NBA_BOARD_METRICS,
         rateMetrics: liveMetrics(NBA_RATE_METRICS),
         queryMetrics: liveMetrics(NBA_QUERY_METRICS),
@@ -246,32 +252,83 @@ export async function loadAnalytics(
   return loadNbaDesk(deskSeason, "rs");
 }
 
-export async function loadNbaQueryDesk(from: number, to: number, split: SeasonSplit): Promise<AnalyticsPayload> {
-  const deskSeason = goatEnabled() ? nbaLatestSeason() : NBA_DESK_SEASON;
-  const start = Math.max(2020, Math.min(from, to));
+function sampleEligibleIds(): Set<string> {
+  return new Set(
+    sampleSplitPlayers(NBA_DESK_SEASON, "rs")
+      .filter((player) => player.min > 0)
+      .map((player) => player.id),
+  );
+}
+
+async function warmCareerSeasons(seasons: number[], split: SeasonSplit): Promise<void> {
+  for (const season of seasons.slice(0, 2)) {
+    await loadLiveQueryBoard(season, split);
+  }
+}
+
+export async function loadNbaQueryDesk(from: number, to: number, split: SeasonSplit, warm = false): Promise<AnalyticsPayload> {
+  const live = goatEnabled();
+  const deskSeason = live ? nbaLatestSeason() : NBA_DESK_SEASON;
+  const start = Math.max(NBA_QUERY_FIRST_SEASON, Math.min(from, to));
   const end = Math.min(deskSeason, Math.max(from, to));
   const seasons = nbaSeasonYears(start, end);
+  const eligible = live ? await liveQueryEligibility() : sampleEligibleIds();
   const boards: AnalyticsPayload[] = [];
-  for (const season of seasons) boards.push(await loadNbaDesk(season, split));
+  const missing: number[] = [];
+  for (const season of seasons) {
+    if (!live) {
+      boards.push(await loadNbaDesk(season, split));
+      continue;
+    }
+    const cached = peekQueryBoard(season, split);
+    if (cached?.players.length) {
+      boards.push(cached);
+      continue;
+    }
+    if (season >= deskSeason || seasons.length === 1) {
+      boards.push(await loadNbaDesk(season, split));
+      continue;
+    }
+    missing.push(season);
+  }
+  if (live && missing.length) {
+    if (warm) await warmCareerSeasons(missing, split);
+    else void warmCareerSeasons(missing, split).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : "career warm failed";
+      console.error(`[balldontlie] ${message}`);
+    });
+    for (const season of missing) {
+      const board = peekQueryBoard(season, split);
+      if (board?.players.length) boards.push(board);
+    }
+  }
   const latest = boards[boards.length - 1] ?? await loadNbaDesk(end, split);
-  const players = boards.flatMap((board) =>
-    board.players
-      .filter((player) => player.appeared !== false)
-      .map((player) => ({ ...player, season: board.season ?? end, split })),
+  const stillMissing = live && seasons.some((season) => !peekQueryBoard(season, split)?.players.length && season < deskSeason);
+  const players = keepEligibleRows(
+    boards.flatMap((board) =>
+      board.players
+        .filter((player) => player.appeared !== false)
+        .map((player) => ({ ...player, season: board.season ?? end, split })),
+    ),
+    eligible,
   );
-  const live = boards.length > 0 && boards.every((board) => board.mode === "live");
+  const liveMode = boards.length > 0 && boards.every((board) => board.mode === "live");
   const label = start === end ? nbaSeasonLabel(end) : `${nbaSeasonLabel(start)} through ${nbaSeasonLabel(end)}`;
   return {
     ...latest,
-    mode: live ? "live" : latest.mode,
-    modeLabel: live ? `Live ${label}` : latest.modeLabel,
-    note: start === end
-      ? latest.note
-      : "Each result row is one player-season. A player appears only for the seasons that match the rules.",
+    mode: liveMode ? "live" : latest.mode,
+    modeLabel: liveMode ? `Live ${label}` : latest.modeLabel,
+    note: stillMissing
+      ? "Earlier career seasons are still loading. Current results are ready now."
+      : start === end
+        ? latest.note
+        : "Each result row is one player-season. A player appears only for the seasons that match the rules.",
     seasonLabel: start === end ? latest.seasonLabel : `${label} NBA seasons`,
     season: end,
     split,
     players,
+    careerWarming: stillMissing,
+    deskSeason,
   };
 }
 

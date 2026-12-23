@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     const split = splitParam ? parseSplit(splitParam) : "rs";
     const from = parseSeason(fromParam ?? seasonParam, fallback);
     const to = parseSeason(toParam ?? seasonParam, fallback);
-    const payload = await loadNbaQueryDesk(from, to, split);
+    const payload = await loadNbaQueryDesk(from, to, split, url.searchParams.get("warm") === "1");
     return Response.json(payload, {
       headers: { "cache-control": "private, max-age=30" },
     });

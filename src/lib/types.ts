@@ -68,6 +68,8 @@ export type AnalyticsPayload = {
   players: PlayerRow[];
   league: Record<string, number>;
   updatedAt?: string;
+  careerWarming?: boolean;
+  deskSeason?: number;
 };
 
 export type NbaTeam = {

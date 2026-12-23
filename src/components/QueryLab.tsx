@@ -11,7 +11,7 @@ import { mlbIsLocked } from "@/lib/launch";
 import { initials } from "@/lib/format";
 import { parseNbaQuery, QUERY_EXAMPLES, type SearchTeam } from "@/lib/nba-search";
 import type { TeamPower } from "@/lib/nba-power";
-import { NBA_DESK_SEASON, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
+import { NBA_DESK_SEASON, NBA_QUERY_FIRST_SEASON, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
 import {
   applyQuery,
   emptyRule,
@@ -175,7 +175,8 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   const [applied, setApplied] = useState<string[]>([]);
   const [naturalNote, setNaturalNote] = useState("");
   const [searchTeams, setSearchTeams] = useState<SearchTeam[]>([]);
-  const seasons = nbaSeasonYears(2020, NBA_DESK_SEASON).slice().reverse();
+  const deskSeason = data?.deskSeason ?? NBA_DESK_SEASON;
+  const seasons = nbaSeasonYears(NBA_QUERY_FIRST_SEASON, deskSeason).slice().reverse();
   const seasonFrom = state.seasonFrom || state.season || "2025";
   const seasonTo = state.season || "2025";
 
@@ -212,6 +213,25 @@ export default function QueryLab({ sport }: { sport: Sport }) {
       })
       .catch((err: Error) => setError(err.message));
   }, [sport, role, state.season, state.seasonFrom, state.split]);
+
+  useEffect(() => {
+    if (sport !== "nba" || !data?.careerWarming) return;
+    const timer = window.setTimeout(() => {
+      const next = new URLSearchParams({
+        sport: "nba",
+        season: state.season || "2025",
+        from: state.seasonFrom || state.season || "2025",
+        to: state.season || "2025",
+        split: state.split === "ps" ? "ps" : "rs",
+        warm: "1",
+      });
+      fetch(`/api/analytics?${next}`)
+        .then((response) => response.json())
+        .then((payload: AnalyticsPayload) => setData(payload))
+        .catch(() => undefined);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [sport, data?.careerWarming, data?.players.length, state.season, state.seasonFrom, state.split]);
 
   useEffect(() => {
     if (sport !== "nba") return;
@@ -283,9 +303,10 @@ export default function QueryLab({ sport }: { sport: Sport }) {
       metrics: payload?.queryMetrics ?? [],
     });
     const namedSeason = preview.summary.some((item) => /^\d{4}-\d{2}$/.test(item));
-    const allSeasons = /\ball seasons\b|\bsince 2020\b|\bback to 2020\b/.test(query.toLowerCase());
-    const nextFrom = allSeasons ? "2020" : namedSeason ? preview.state.season || season : from;
-    const nextSeason = allSeasons ? String(NBA_DESK_SEASON) : namedSeason ? preview.state.season || season : season;
+    const allSeasons = /\ball seasons\b|\bfull career\b|\bback to 1996\b/.test(query.toLowerCase());
+    const since2020 = /\bsince 2020\b|\bback to 2020\b/.test(query.toLowerCase());
+    const nextFrom = allSeasons ? String(NBA_QUERY_FIRST_SEASON) : since2020 ? "2020" : namedSeason ? preview.state.season || season : from;
+    const nextSeason = allSeasons || since2020 ? String(deskSeason) : namedSeason ? preview.state.season || season : season;
     const nextSplit = preview.state.split === "ps" ? "ps" : "rs";
     if (!payload || String(payload.season ?? season) !== nextSeason || (payload.split ?? split) !== nextSplit || from !== nextFrom) {
       const params = new URLSearchParams({ sport: "nba", season: nextSeason, from: nextFrom, to: nextSeason, split: nextSplit });
@@ -451,7 +472,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
                   {seasons.map((season) => <option key={season} value={String(season)}>{nbaSeasonLabel(season)}</option>)}
                 </select>
               </label>
-              <button type="button" className="btn" onClick={() => update({ seasonFrom: "2020", season: String(NBA_DESK_SEASON) })}>All seasons</button>
+              <button type="button" className="btn" onClick={() => update({ seasonFrom: String(NBA_QUERY_FIRST_SEASON), season: String(deskSeason) })}>All seasons</button>
               <div className="desk" role="group" aria-label="Regular season or postseason">
                 <button type="button" className={state.split !== "ps" ? "on" : ""} aria-pressed={state.split !== "ps"} onClick={() => update({ split: "rs" })}>RS</button>
                 <button type="button" className={state.split === "ps" ? "on" : ""} aria-pressed={state.split === "ps"} onClick={() => update({ split: "ps" })}>PS</button>
@@ -527,6 +548,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
           <span>{rows.length} player-seasons match</span>
           <span>{sport === "nba" ? "Hardwood query ledger" : "Ballpark query ledger"}</span>
         </div>
+        {data?.careerWarming && <p className="muted">Earlier career seasons are still loading. Current results are ready now.</p>}
         {sampleInView && <p className="sample-badge">Sample Tracking & Impact Dataset · tracking columns are illustrative, not official play-by-play</p>}
         <div className="tablewrap">
           <table>

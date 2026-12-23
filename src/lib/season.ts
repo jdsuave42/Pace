@@ -2,6 +2,7 @@ export type SeasonSplit = "rs" | "ps";
 
 export const NBA_DESK_SEASON = 2025;
 export const NBA_LINEUP_FIRST_SEASON = 2019;
+export const NBA_QUERY_FIRST_SEASON = 1996;
 export const MLB_DESK_SEASON = 2025;
 
 /** NBA season start year for a calendar date. October begins the new season. */

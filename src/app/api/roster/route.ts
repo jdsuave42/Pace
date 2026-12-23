@@ -1,4 +1,5 @@
 import { getRoster, samplePlayers } from "@/lib/balldontlie";
+import { parseTeamId } from "@/lib/request-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -6,9 +7,14 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const teamIdRaw = url.searchParams.get("teamId");
   const abbr = (url.searchParams.get("abbr") ?? "").toUpperCase();
-  const teamId = teamIdRaw ? Number(teamIdRaw) : NaN;
-
-  if (Number.isInteger(teamId) && teamId > 0) {
+  if (abbr && !/^[A-Z]{2,3}$/.test(abbr)) {
+    return Response.json({ error: "abbr must be a club abbreviation" }, { status: 400 });
+  }
+  if (teamIdRaw != null) {
+    const teamId = parseTeamId(teamIdRaw);
+    if (teamId == null) {
+      return Response.json({ error: "teamId must be an NBA club id" }, { status: 400 });
+    }
     const live = await getRoster(teamId);
     if (live.live) return Response.json(live);
   }
