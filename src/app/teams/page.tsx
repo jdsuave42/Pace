@@ -1,15 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { MetricSortLabel } from "@/components/MetricTooltip";
+import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
 import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
+import { nbaSeasonLabel } from "@/lib/season";
 import type { TeamPower } from "@/lib/nba-power";
 import LastUpdated from "@/components/LastUpdated";
 
 type SortKey = "net" | "off" | "def" | "pace" | "efg" | "tov" | "oreb" | "ftr" | "rim" | "glass" | "wins";
 
 export default function TeamsPage() {
+  return (
+    <Suspense fallback={<main><p className="muted">Opening Teams…</p></main>}>
+      <TeamsBoard />
+    </Suspense>
+  );
+}
+
+function TeamsBoard() {
+  const { season, seasons, setSeason, seasonQuery } = useNbaSeason();
   const [teams, setTeams] = useState<TeamPower[]>([]);
   const [average, setAverage] = useState<TeamPower | null>(null);
   const [mode, setMode] = useState<"sample" | "live">("sample");
@@ -20,7 +31,8 @@ export default function TeamsPage() {
   const [dir, setDir] = useState<"asc" | "desc">("desc");
 
   useEffect(() => {
-    fetch("/api/power")
+    setTeams([]);
+    fetch(`/api/power?${seasonQuery}`)
       .then((r) => r.json())
       .then((payload: { teams: TeamPower[]; average: TeamPower; mode?: "sample" | "live"; modeLabel?: string; note?: string; updatedAt?: string }) => {
         setTeams(payload.teams ?? []);
@@ -34,7 +46,7 @@ export default function TeamsPage() {
         setTeams([]);
         setLoadNote("Team ratings could not be loaded. Refresh the page to try again.");
       });
-  }, []);
+  }, [seasonQuery]);
 
   const rows = useMemo(() => {
     const sign = dir === "desc" ? -1 : 1;
@@ -63,7 +75,7 @@ export default function TeamsPage() {
         <div>
           <p className="kicker">Hardwood desk</p>
           <h1>Teams</h1>
-          <p>Power Rankings are ordered purely by Net Rating, highest first. There is no composite formula. Click a column to sort by that figure; Rank stays the Net Rating rank. League rank sits beside each figure. No club logos.</p>
+          <p>{nbaSeasonLabel(season)} Power Rankings are ordered purely by Net Rating, highest first. There is no composite formula. Click a column to sort by that figure; Rank stays the Net Rating rank. League rank sits beside each figure. No club logos.</p>
         </div>
         <div>
           <span className={`statusline ${mode === "live" ? "live" : "sample"}`}>{modeLabel}</span>
@@ -71,7 +83,8 @@ export default function TeamsPage() {
         </div>
       </div>
       <p className="actions">
-        <Link className="btn" href="/teams/compare">Team vs Team</Link>
+        <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />
+        <Link className="btn" href={`/teams/compare?${seasonQuery}`}>Team vs Team</Link>
       </p>
       {loadNote ? <p className="livenote" role="status">{loadNote}</p> : null}
       <section className="panel">
@@ -96,8 +109,8 @@ export default function TeamsPage() {
               </tr>
             </thead>
             <tbody>
-              {average && <PowerRow team={average} rank="—" pinned />}
-              {rows.map((team) => <PowerRow key={team.abbr} team={team} rank={String(team.ranks.net)} />)}
+              {average && <PowerRow team={average} rank="—" pinned seasonQuery={seasonQuery} />}
+              {rows.map((team) => <PowerRow key={team.abbr} team={team} rank={String(team.ranks.net)} seasonQuery={seasonQuery} />)}
             </tbody>
           </table>
         </div>
@@ -106,7 +119,7 @@ export default function TeamsPage() {
   );
 }
 
-function PowerRow({ team, rank, pinned }: { team: TeamPower; rank: string; pinned?: boolean }) {
+function PowerRow({ team, rank, pinned, seasonQuery }: { team: TeamPower; rank: string; pinned?: boolean; seasonQuery: string }) {
   const cell = (key: "net" | "off" | "def" | "pace" | "efg" | "tov" | "oreb" | "ftr" | "rim" | "glass", digits = 1) => (
     <td className="stat">
       {Number.isFinite(team[key]) ? team[key].toFixed(digits) : "—"}
@@ -116,7 +129,7 @@ function PowerRow({ team, rank, pinned }: { team: TeamPower; rank: string; pinne
   return (
     <tr className={pinned ? "league-avg" : ""}>
       <td>{rank}</td>
-      <td className="left">{pinned ? team.name : <Link href={`/teams/${team.abbr}`}>{team.abbr} · {team.name}</Link>}</td>
+      <td className="left">{pinned ? team.name : <Link href={`/teams/${team.abbr}?${seasonQuery}`}>{team.abbr} · {team.name}</Link>}</td>
       <td>{team.record}</td>
       {cell("net")}
       {cell("off")}

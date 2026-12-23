@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import MetricTooltip from "@/components/MetricTooltip";
 import ProfileFilters, { EmptySplit } from "@/components/ProfileFilters";
+import { NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaSeasonYears } from "@/lib/season";
 import { BRAND, socialLabel } from "@/lib/brand";
 import { showMetric } from "@/lib/display";
 import { initials } from "@/lib/format";
@@ -99,7 +100,7 @@ export default function NbaScoutCard({
       <div className="scout-controls" role="toolbar" aria-label="Profile filters">
         <ProfileFilters
           sport="nba"
-          seasons={player.seasons ?? [season]}
+          seasons={nbaSeasonYears(NBA_QUERY_FIRST_SEASON, Math.max(nbaLatestSeason(), ...(player.seasons ?? [season])))}
           season={season}
           split={split}
           onSeason={onSeason}

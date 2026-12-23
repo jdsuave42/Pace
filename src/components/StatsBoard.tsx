@@ -10,9 +10,12 @@ import { showMetric, leagueSpan } from "@/lib/display";
 import { initials } from "@/lib/format";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
 import LastUpdated from "@/components/LastUpdated";
+import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
+import { nbaSeasonLabel } from "@/lib/season";
 
 export default function StatsBoard() {
   const [sport] = useSport();
+  const { season, seasons, setSeason, seasonQuery } = useNbaSeason();
   const [role, setRole] = useState<MlbRole>("hitters");
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [q, setQ] = useState("");
@@ -30,6 +33,7 @@ export default function StatsBoard() {
     setData(null);
     const params = new URLSearchParams({ sport });
     if (sport === "mlb") params.set("role", role);
+    if (sport === "nba") params.set("season", nbaSeasonLabel(season));
     fetch(`/api/analytics?${params}`)
       .then(async (r) => {
         if (!r.ok) throw new Error(sport === "nba" ? "Could not load the NBA Dashboard" : "Could not load the leaderboard");
@@ -43,7 +47,7 @@ export default function StatsBoard() {
         setError("");
       })
       .catch((err: Error) => setError(err.message));
-  }, [sport, role]);
+  }, [sport, role, season]);
 
   const teams = useMemo(() => Array.from(new Set(data?.players.map((p) => p.team) ?? [])).sort(), [data]);
   const positions = useMemo(() => Array.from(new Set(data?.players.map((p) => p.pos) ?? [])).sort(), [data]);
@@ -100,6 +104,7 @@ export default function StatsBoard() {
         </aside>
       )}
       <div className="toolbar">
+        {sport === "nba" && <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />}
         {sport === "mlb" && (
           <>
             <button type="button" className={`chip ${role === "hitters" ? "on" : ""}`} aria-pressed={role === "hitters"} onClick={() => setRole("hitters")}>Hitters</button>
@@ -158,7 +163,7 @@ export default function StatsBoard() {
             </thead>
             <tbody>
               {rows.map((p) => (
-                <PlayerLine key={p.id} player={p} metrics={data?.metrics ?? []} sport={sport} />
+                <PlayerLine key={p.id} player={p} metrics={data?.metrics ?? []} sport={sport} season={season} />
               ))}
             </tbody>
           </table>
@@ -168,11 +173,12 @@ export default function StatsBoard() {
   );
 }
 
-function PlayerLine({ player, metrics, sport }: { player: PlayerRow; metrics: MetricDef[]; sport: string }) {
+function PlayerLine({ player, metrics, sport, season }: { player: PlayerRow; metrics: MetricDef[]; sport: string; season: number }) {
+  const href = sport === "nba" ? `/player/${sport}/${player.id}?season=${nbaSeasonLabel(season)}` : `/player/${sport}/${player.id}`;
   return (
     <tr>
       <td className="left">
-        <Link href={`/player/${sport}/${player.id}`} className="who">
+        <Link href={href} className="who">
           <span className="mono">{initials(player.name)}</span>
           <span>{player.name}</span>
         </Link>

@@ -6,6 +6,8 @@ import type { TeamPower } from "@/lib/nba-power";
 import MetricTooltip from "@/components/MetricTooltip";
 import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
 import LastUpdated from "@/components/LastUpdated";
+import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
+import { nbaSeasonLabel } from "@/lib/season";
 
 export default function TeamComparePage() {
   return (
@@ -18,6 +20,7 @@ export default function TeamComparePage() {
 function TeamCompare() {
   const search = useSearchParams();
   const router = useRouter();
+  const { season, seasons, setSeason, seasonQuery } = useNbaSeason();
   const [teams, setTeams] = useState<TeamPower[]>([]);
   const [a, setA] = useState(search.get("a") ?? "DEN");
   const [b, setB] = useState(search.get("b") ?? "OKC");
@@ -26,17 +29,17 @@ function TeamCompare() {
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
 
   useEffect(() => {
-    router.replace(`/teams/compare?a=${a}&b=${b}`, { scroll: false });
-  }, [a, b, router]);
+    router.replace(`/teams/compare?a=${a}&b=${b}&${seasonQuery}`, { scroll: false });
+  }, [a, b, router, seasonQuery]);
 
   useEffect(() => {
-    fetch("/api/power").then((r) => r.json()).then((payload: { teams: TeamPower[]; mode?: "sample" | "live"; modeLabel?: string; updatedAt?: string }) => {
+    fetch(`/api/power?${seasonQuery}`).then((r) => r.json()).then((payload: { teams: TeamPower[]; mode?: "sample" | "live"; modeLabel?: string; updatedAt?: string }) => {
       setTeams(payload.teams);
       setMode(payload.mode === "live" ? "live" : "sample");
       setModeLabel(payload.modeLabel ?? "Sample Team Power Ratings");
       setUpdatedAt(payload.updatedAt);
     });
-  }, []);
+  }, [seasonQuery]);
 
   const left = teams.find((team) => team.abbr === a);
   const right = teams.find((team) => team.abbr === b);
@@ -57,7 +60,7 @@ function TeamCompare() {
         <div>
           <p className="kicker">Hardwood desk</p>
           <h1>Team vs Team</h1>
-          <p>Compare two clubs on power ratings. Lower defense rating and turnover rate are the better marks.</p>
+          <p>Compare two clubs on {nbaSeasonLabel(season)} power ratings. Lower defense rating and turnover rate are the better marks.</p>
         </div>
         <div>
           <span className={`statusline ${mode === "live" ? "live" : "sample"}`}>{modeLabel}</span>
@@ -65,6 +68,7 @@ function TeamCompare() {
         </div>
       </div>
       <div className="toolbar">
+        <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />
         <select aria-label="First team" value={a} onChange={(e) => setA(e.target.value)}>
           {teams.map((team) => <option key={team.abbr} value={team.abbr}>{team.abbr} · {team.name}</option>)}
         </select>

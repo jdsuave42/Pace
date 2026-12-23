@@ -6,8 +6,9 @@ import { isAllowedScoreDate, isCalendarDate, parseTeamId } from "./request-guard
 test("Query Lab keeps active roster players and players with minutes this season", () => {
   const ids = eligibleIds([
     { id: "roster", activeTeam: "SAS", currentMinutes: 0 },
-    { id: "minutes", activeTeam: null, currentMinutes: 18.4 },
+    { id: "minutes", activeTeam: "DEN", currentMinutes: 18.4 },
     { id: "gone", activeTeam: null, currentMinutes: 0 },
+    { id: "intl", activeTeam: "INT", currentMinutes: 22 },
   ]);
   assert.deepEqual([...ids].sort(), ["minutes", "roster"]);
   const rows = keepEligibleRows(
@@ -27,6 +28,8 @@ test("score dates must be real calendar days and roster ids must be club ids", (
   assert.equal(isCalendarDate("2026-13-01"), false);
   assert.equal(isCalendarDate("2026-2-01"), false);
   assert.equal(parseTeamId("14"), 14);
+  assert.equal(parseTeamId("30"), 30);
+  assert.equal(parseTeamId("31"), null);
   assert.equal(parseTeamId("0"), null);
   assert.equal(parseTeamId("1.5"), null);
   assert.equal(parseTeamId("9999"), null);

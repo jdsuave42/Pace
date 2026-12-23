@@ -25,6 +25,6 @@ export function isAllowedScoreDate(value: string, now = new Date()): boolean {
 export function parseTeamId(value: string | null): number | null {
   if (!value || !/^\d+$/.test(value)) return null;
   const id = Number(value);
-  if (!Number.isInteger(id) || id < 1 || id > 60) return null;
+  if (!Number.isInteger(id) || id < 1 || id > 30) return null;
   return id;
 }

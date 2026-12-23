@@ -10,6 +10,7 @@ import {
   fetchGoatTeamSeasonAverages,
   fetchGoatTeams,
   goatEnabled,
+  withGoatPriority,
 } from "./nba-goat";
 import {
   dueSyncSlot,
@@ -21,6 +22,7 @@ import {
   type SyncSlot,
 } from "./nba-goat-map";
 import { nbaLatestSeason } from "./season";
+import { isNbaMatchup } from "./nba-teams";
 
 type RefreshState = {
   ingested: Set<number>;
@@ -127,6 +129,10 @@ async function syncSlowEndpoints(season: number): Promise<void> {
 }
 
 async function backfillHistory(): Promise<void> {
+  return withGoatPriority("background", () => backfillHistoryNow());
+}
+
+async function backfillHistoryNow(): Promise<void> {
   const current = state();
   if (current.backfillDone) return;
   const seasons: number[] = [];
@@ -172,7 +178,17 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
     }
     const today = etToday(now);
     const yesterday = shiftDate(today, -1);
-    const games = ((await fetchGoatGames([today, yesterday])) ?? []) as GameLike[];
+    const games = (((await fetchGoatGames([today, yesterday])) ?? []) as Array<GameLike & {
+      home_team?: { id?: number; abbreviation?: string };
+      visitor_team?: { id?: number; abbreviation?: string };
+      home_team_id?: number;
+      visitor_team_id?: number;
+    }>).filter((game) => isNbaMatchup(
+      game.home_team?.abbreviation,
+      game.visitor_team?.abbreviation,
+      game.home_team?.id ?? game.home_team_id,
+      game.visitor_team?.id ?? game.visitor_team_id,
+    ));
     const fresh = newlyFinalIds(games, latest.ingested);
     const retryLineups = games
       .filter((game) => isFinalGame(game))

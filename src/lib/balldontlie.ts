@@ -1,6 +1,7 @@
-import { cacheGet, cacheSet, TTL, waitForUpstreamSlot } from "./cache";
+import { cacheGet, cacheSet, enqueueGoat, TTL } from "./cache";
 import { goatEnabled } from "./nba-goat";
 import { isFinalGame } from "./nba-goat-map";
+import { isNbaMatchup, isNbaTeamRow } from "./nba-teams";
 import { cachedUpdatedAt, ensureFreshness } from "./nba-refresh";
 import type { NbaGame, NbaRaw, NbaTeam } from "./types";
 import sample from "@/data/nba-sample.json";
@@ -49,13 +50,23 @@ export function keyConfigured(): boolean {
 async function bdlGet<T>(path: string): Promise<{ ok: true; data: T } | { ok: false; status: number }> {
   const key = apiKey();
   if (!key) return { ok: false, status: 0 };
-  if (!(await waitForUpstreamSlot())) return { ok: false, status: 429 };
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { Authorization: key },
-    cache: "no-store",
+  return enqueueGoat("normal", async () => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const res = await fetch(`${BASE}${path}`, {
+        headers: { Authorization: key },
+        cache: "no-store",
+      });
+      if (res.status === 429 && attempt < 3) {
+        const retry = Number(res.headers.get("retry-after"));
+        const wait = Number.isFinite(retry) && retry > 0 ? Math.min(30_000, retry * 1000) : [1500, 3000, 6000][attempt] ?? 6000;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        continue;
+      }
+      if (!res.ok) return { ok: false as const, status: res.status };
+      return { ok: true as const, data: (await res.json()) as T };
+    }
+    return { ok: false as const, status: 429 };
   });
-  if (!res.ok) return { ok: false, status: res.status };
-  return { ok: true, data: (await res.json()) as T };
 }
 
 function mapTeam(t: BdlTeam): NbaTeam {
@@ -79,7 +90,7 @@ export function samplePlayers(): NbaRaw[] {
 
 export async function getTeams(): Promise<{ teams: NbaTeam[]; live: boolean }> {
   const cached = cacheGet<{ teams: NbaTeam[]; live: boolean }>("teams");
-  if (cached) return cached;
+  if (cached) return { ...cached, teams: cached.teams.filter((team) => isNbaTeamRow(team)) };
   if (!keyConfigured()) {
     const fallback = { teams: sampleTeams(), live: false };
     return fallback;
@@ -87,7 +98,7 @@ export async function getTeams(): Promise<{ teams: NbaTeam[]; live: boolean }> {
   const res = await bdlGet<{ data: BdlTeam[] }>("/teams");
   if (!res.ok) return { teams: sampleTeams(), live: false };
   const teams = res.data.data
-    .filter((t) => t.abbreviation && t.conference)
+    .filter((t) => isNbaTeamRow(t) && t.abbreviation && t.conference)
     .map(mapTeam)
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
   const payload = { teams: teams.length ? teams : sampleTeams(), live: teams.length > 0 };
@@ -99,7 +110,13 @@ export async function getGames(date: string): Promise<{ games: NbaGame[]; live: 
   if (goatEnabled()) await ensureFreshness();
   const key = `games:${date}`;
   const cached = cacheGet<{ games: NbaGame[]; live: boolean; note: string; updatedAt?: string }>(key);
-  if (cached) return { ...cached, updatedAt: cachedUpdatedAt() || cached.updatedAt };
+  if (cached) {
+    return {
+      ...cached,
+      games: cached.games.filter((game) => isNbaMatchup(game.homeAbbr, game.awayAbbr)),
+      updatedAt: cachedUpdatedAt() || cached.updatedAt,
+    };
+  }
   if (!keyConfigured()) {
     return {
       games: sampleGames(date),
@@ -118,7 +135,7 @@ export async function getGames(date: string): Promise<{ games: NbaGame[]; live: 
           : "Live games are unavailable right now. Sample scores are not substituted.",
     };
   }
-  const games = res.data.data.map((g) => ({
+  const games = res.data.data.filter((g) => isNbaMatchup(g.home_team?.abbreviation, g.visitor_team?.abbreviation, g.home_team?.id, g.visitor_team?.id)).map((g) => ({
     id: String(g.id),
     date: g.date,
     status: isFinalGame(g) ? "Final" : g.status,
@@ -226,13 +243,24 @@ async function fetchSeasonPage(
   cursor: number | null,
 ): Promise<{ ok: true; rows: SeasonRow[]; next: number | null } | { ok: false }> {
   const key = apiKey();
-  if (!key || !(await waitForUpstreamSlot())) return { ok: false };
+  if (!key) return { ok: false };
   const cursorQ = cursor ? `&cursor=${cursor}` : "";
   const url = `https://api.balldontlie.io/nba/v1/season_averages/general?season=${season}&season_type=regular&type=base&per_page=100${cursorQ}`;
-  const res = await fetch(url, { headers: { Authorization: key }, cache: "no-store" });
-  if (!res.ok) return { ok: false };
-  const body = (await res.json()) as { data: SeasonRow[]; meta?: { next_cursor?: number | null } };
-  return { ok: true, rows: body.data ?? [], next: body.meta?.next_cursor ?? null };
+  return enqueueGoat("core", async () => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const res = await fetch(url, { headers: { Authorization: key }, cache: "no-store" });
+      if ((res.status === 429 || res.status >= 500) && attempt < 3) {
+        const retry = Number(res.headers.get("retry-after"));
+        const wait = Number.isFinite(retry) && retry > 0 ? Math.min(30_000, retry * 1000) : [1500, 3000, 6000][attempt] ?? 6000;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        continue;
+      }
+      if (!res.ok) return { ok: false as const };
+      const body = (await res.json()) as { data: SeasonRow[]; meta?: { next_cursor?: number | null } };
+      return { ok: true as const, rows: body.data ?? [], next: body.meta?.next_cursor ?? null };
+    }
+    return { ok: false as const };
+  });
 }
 
 function mapSeason(row: SeasonRow): NbaRaw | null {

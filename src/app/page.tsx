@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import TodayHub from "@/components/TodayHub";
 
 export const metadata = {
@@ -6,5 +7,9 @@ export const metadata = {
 };
 
 export default function HomePage() {
-  return <TodayHub />;
+  return (
+    <Suspense fallback={<main><p className="muted">Opening the hardwood desk…</p></main>}>
+      <TodayHub />
+    </Suspense>
+  );
 }

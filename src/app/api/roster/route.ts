@@ -5,6 +5,7 @@ import { liveClubAbbr, loadLiveDesk } from "@/lib/nba-live";
 import { onSeasonRoster } from "@/lib/nba-roster";
 import { parseTeamId } from "@/lib/request-guards";
 import { nbaLatestSeason } from "@/lib/season";
+import { isNbaTeamAbbr } from "@/lib/nba-teams";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,8 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const teamIdRaw = url.searchParams.get("teamId");
   const abbr = (url.searchParams.get("abbr") ?? "").toUpperCase();
-  if (abbr && !/^[A-Z]{2,3}$/.test(abbr)) {
-    return Response.json({ error: "abbr must be a club abbreviation" }, { status: 400 });
+  if (abbr && !isNbaTeamAbbr(abbr)) {
+    return Response.json({ error: "abbr must be a standard NBA club" }, { status: 400 });
   }
   if (goatEnabled()) {
     let club = abbr;

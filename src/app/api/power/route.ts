@@ -1,22 +1,28 @@
 import { goatEnabled, goatFailureMessage } from "@/lib/nba-goat";
 import { loadLivePower } from "@/lib/nba-live";
 import { leagueAverage, teamPowerRatings } from "@/lib/nba-power";
-import { nbaLatestSeason, nbaSeasonLabel } from "@/lib/season";
+import { NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaSeasonLabel, parseSeason } from "@/lib/season";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const season = nbaLatestSeason();
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const latest = nbaLatestSeason();
+  const season = Math.min(latest, Math.max(NBA_QUERY_FIRST_SEASON, parseSeason(url.searchParams.get("season"), latest)));
   const live = await loadLivePower(season, "rs");
   if (live?.teams.length) {
     return Response.json({
       ...live,
+      season: live.season ?? season,
+      seasonLabel: `${nbaSeasonLabel(live.season ?? season)} NBA season`,
       modeLabel: live.modeLabel || `Live ${nbaSeasonLabel(season)}`,
     });
   }
   if (goatEnabled()) {
     return Response.json({
       mode: "live",
+      season,
+      seasonLabel: `${nbaSeasonLabel(season)} NBA season`,
       modeLabel: `Live ${nbaSeasonLabel(season)} unavailable`,
       note: goatFailureMessage() ?? "Live BALLDONTLIE GOAT team ratings are unavailable right now. Sample ratings are not substituted.",
       teams: [],
@@ -24,10 +30,12 @@ export async function GET() {
       updatedAt: new Date().toISOString(),
     });
   }
-  const teams = teamPowerRatings();
+  const teams = teamPowerRatings(season);
   return Response.json({
     mode: "sample",
-    modeLabel: "Sample Team Power Ratings",
+    season,
+    seasonLabel: `Sample ${nbaSeasonLabel(season)}`,
+    modeLabel: `Sample ${nbaSeasonLabel(season)} Team Power Ratings`,
     note: "Illustrative team ratings for the NBA hub. Not official league ratings.",
     teams,
     average: leagueAverage(teams),

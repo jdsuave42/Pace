@@ -1,14 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import ScatterPlot from "@/components/ScatterPlot";
 import { useSport } from "@/components/AppShell";
+import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
+import { nbaSeasonLabel } from "@/lib/season";
 import type { AnalyticsPayload, MlbRole } from "@/lib/types";
 import MetricTooltip from "@/components/MetricTooltip";
 import LastUpdated from "@/components/LastUpdated";
 
 export default function ChartLabPage() {
+  return (
+    <Suspense fallback={<main><p className="muted">Opening Chart Lab…</p></main>}>
+      <ChartLab />
+    </Suspense>
+  );
+}
+
+function ChartLab() {
   const [sport] = useSport();
+  const { season, seasons, setSeason } = useNbaSeason();
   const [role, setRole] = useState<MlbRole>("hitters");
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [xKey, setXKey] = useState("ts");
@@ -18,6 +29,7 @@ export default function ChartLabPage() {
   useEffect(() => {
     const params = new URLSearchParams({ sport });
     if (sport === "mlb") params.set("role", role);
+    if (sport === "nba") params.set("season", nbaSeasonLabel(season));
     fetch(`/api/analytics?${params}`)
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
@@ -26,7 +38,7 @@ export default function ChartLabPage() {
         setXKey(keys.includes("ts") ? "ts" : keys.includes("ops") ? "ops" : keys.includes("era") ? "era" : keys[0]);
         setYKey(keys.includes("pts36") ? "pts36" : keys.includes("woba") ? "woba" : keys.includes("fip") ? "fip" : keys[1] ?? keys[0]);
       });
-  }, [sport, role]);
+  }, [sport, role, season]);
 
   const teams = useMemo(() => Array.from(new Set(data?.players.map((p) => p.team) ?? [])).sort(), [data]);
   const rows = useMemo(
@@ -54,6 +66,7 @@ export default function ChartLabPage() {
       </div>
       {sampleAxis && <p className="sample-badge">Sample Tracking & Impact Dataset · a selected axis is an illustrative tracking or impact figure</p>}
       <div className="toolbar">
+        {sport === "nba" && <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />}
         {sport === "mlb" && (
           <>
             <button type="button" className={`chip ${role === "hitters" ? "on" : ""}`} aria-pressed={role === "hitters"} onClick={() => setRole("hitters")}>Hitters</button>

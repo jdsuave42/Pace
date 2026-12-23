@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import StatsBoard from "@/components/StatsBoard";
 
 export const metadata = {
@@ -6,5 +7,9 @@ export const metadata = {
 };
 
 export default function NbaDashboardPage() {
-  return <StatsBoard />;
+  return (
+    <Suspense fallback={<main><p className="muted">Opening the NBA Dashboard…</p></main>}>
+      <StatsBoard />
+    </Suspense>
+  );
 }

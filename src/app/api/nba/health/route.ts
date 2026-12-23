@@ -1,7 +1,8 @@
-import { apiKey, goatEnabled, goatFailureMessage, lastGoatFailure } from "@/lib/nba-goat";
+import { goatQueueState } from "@/lib/cache";
+import { apiKey, goatEnabled, goatFailureMessage, lastGoatFailure, lastGoatRateLimit } from "@/lib/nba-goat";
 import { loadLiveDesk, loadLivePower } from "@/lib/nba-live";
 import { loadAnalytics } from "@/lib/analytics";
-import { nbaLatestSeason } from "@/lib/season";
+import { nbaLatestSeason, nbaSeasonLabel } from "@/lib/season";
 import { teamPowerRatings } from "@/lib/nba-power";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +16,15 @@ export async function GET() {
       hasKey: false,
       keyLength: 0,
       seasonUsed: desk.season ?? season,
+      activeSeason: desk.season ?? season,
+      activeSeasonLabel: nbaSeasonLabel(desk.season ?? season),
       teamsCount: teamPowerRatings().length,
       playersCount: desk.players.length,
       lastError: null,
       lastStatus: null,
       lastPath: null,
+      rateLimit: null,
+      queue: goatQueueState(),
     });
   }
   const [desk, power] = await Promise.all([
@@ -31,10 +36,14 @@ export async function GET() {
     hasKey: true,
     keyLength: key.length,
     seasonUsed: desk?.season ?? season,
+    activeSeason: desk?.season ?? season,
+    activeSeasonLabel: nbaSeasonLabel(desk?.season ?? season),
     teamsCount: power?.teams.length ?? 0,
     playersCount: desk?.players.length ?? 0,
     lastError: goatFailureMessage(failure),
     lastStatus: failure?.status ?? null,
     lastPath: failure?.path ?? null,
+    rateLimit: lastGoatRateLimit(),
+    queue: goatQueueState(),
   });
 }

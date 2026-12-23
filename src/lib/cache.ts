@@ -1,13 +1,39 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 type Entry<T> = { value: T; expires: number };
+type DiskEntry = { key: string; value: unknown; expires: number };
+
+export type GoatPriority = "core" | "normal" | "background";
+
+type Job = {
+  priority: GoatPriority;
+  run: () => Promise<unknown>;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+};
 
 const store = globalThis as unknown as {
   ppCache?: Map<string, Entry<unknown>>;
   ppHits?: number[];
   ppInflight?: Map<string, Promise<unknown>>;
+  ppQueue?: Job[];
+  ppInFlight?: number;
+  ppCoreBusy?: number;
+  ppLastStart?: number;
+  ppPumping?: boolean;
+  ppBackgroundPausedUntil?: number;
+  ppDiskReady?: boolean;
 };
+
+const MAX_IN_FLIGHT = 2;
+const MIN_START_GAP_MS = 150;
+const DISK_TTL_FLOOR = 6 * 60 * 60 * 1000;
 
 function cacheMap(): Map<string, Entry<unknown>> {
   store.ppCache ??= new Map();
+  hydrateDisk();
   return store.ppCache;
 }
 
@@ -16,38 +42,117 @@ function inflightMap(): Map<string, Promise<unknown>> {
   return store.ppInflight;
 }
 
-export function cacheGet<T>(key: string): T | undefined {
-  const hit = cacheMap().get(key);
-  if (!hit) return undefined;
-  if (Date.now() > hit.expires) {
-    cacheMap().delete(key);
+function queue(): Job[] {
+  store.ppQueue ??= [];
+  return store.ppQueue;
+}
+
+export function cacheDir(): string {
+  return process.env.PP_CACHE_DIR?.trim() || "/tmp/pace-and-pitch-cache";
+}
+
+function diskFile(key: string): string {
+  return join(cacheDir(), `${createHash("sha256").update(key).digest("hex")}.json`);
+}
+
+function persistable(key: string, ttlMs: number): boolean {
+  if (ttlMs >= DISK_TTL_FLOOR) return true;
+  return /^(desk:|power:|live:|queryboard:|goat:)/.test(key);
+}
+
+function writeDisk(key: string, value: unknown, expires: number): void {
+  if (typeof window !== "undefined") return;
+  try {
+    mkdirSync(cacheDir(), { recursive: true });
+    const target = diskFile(key);
+    const temp = `${target}.${process.pid}.tmp`;
+    const payload: DiskEntry = { key, value, expires };
+    writeFileSync(temp, JSON.stringify(payload));
+    renameSync(temp, target);
+  } catch {
+    // A read-only disk must not break live reads.
+  }
+}
+
+function removeDisk(key: string): void {
+  try {
+    unlinkSync(diskFile(key));
+  } catch {
+    // Missing files are already gone.
+  }
+}
+
+function readDisk(key: string): Entry<unknown> | undefined {
+  try {
+    const parsed = JSON.parse(readFileSync(diskFile(key), "utf8")) as DiskEntry;
+    if (!parsed || parsed.key !== key) return undefined;
+    return { value: parsed.value, expires: parsed.expires };
+  } catch {
     return undefined;
   }
+}
+
+function hydrateDisk(): void {
+  if (store.ppDiskReady || typeof window !== "undefined") return;
+  store.ppDiskReady = true;
+  try {
+    mkdirSync(cacheDir(), { recursive: true });
+    for (const name of readdirSync(cacheDir())) {
+      if (!name.endsWith(".json")) continue;
+      try {
+        const parsed = JSON.parse(readFileSync(join(cacheDir(), name), "utf8")) as DiskEntry;
+        if (!parsed?.key) continue;
+        store.ppCache!.set(parsed.key, { value: parsed.value, expires: parsed.expires });
+      } catch {
+        // Skip a corrupt cache file and keep serving the rest.
+      }
+    }
+  } catch {
+    // Memory cache still works when the disk cache cannot be read.
+  }
+}
+
+function lookup<T>(key: string): Entry<unknown> | undefined {
+  const memory = cacheMap().get(key);
+  if (memory) return memory;
+  const disk = readDisk(key);
+  if (!disk) return undefined;
+  cacheMap().set(key, disk);
+  return disk;
+}
+
+export function cacheGet<T>(key: string): T | undefined {
+  const hit = lookup<T>(key);
+  if (!hit) return undefined;
+  if (Date.now() > hit.expires) return undefined;
   return hit.value as T;
 }
 
 /** Return a cached value even after its TTL, so a page can render while a refresh runs. */
 export function cachePeek<T>(key: string): T | undefined {
-  const hit = cacheMap().get(key);
+  const hit = lookup<T>(key);
   return hit ? (hit.value as T) : undefined;
 }
 
 export function cacheFresh(key: string): boolean {
-  const hit = cacheMap().get(key);
+  const hit = lookup(key);
   return Boolean(hit && Date.now() <= hit.expires);
 }
 
 export function cacheSet<T>(key: string, value: T, ttlMs: number): void {
-  cacheMap().set(key, { value, expires: Date.now() + ttlMs });
+  const expires = Date.now() + ttlMs;
+  cacheMap().set(key, { value, expires });
+  if (persistable(key, ttlMs)) writeDisk(key, value, expires);
 }
 
 export function cacheDelete(key: string): void {
   cacheMap().delete(key);
+  removeDisk(key);
 }
 
 export function cacheDeletePrefix(prefix: string): void {
-  for (const key of cacheMap().keys()) {
-    if (key.startsWith(prefix)) cacheMap().delete(key);
+  for (const key of [...cacheMap().keys()]) {
+    if (key.startsWith(prefix)) cacheDelete(key);
   }
 }
 
@@ -66,9 +171,101 @@ export async function waitForUpstreamSlot(maxWaitMs = 12_000): Promise<boolean> 
   const started = Date.now();
   while (Date.now() - started < maxWaitMs) {
     if (takeUpstreamSlot()) return true;
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await sleep(200);
   }
   return false;
+}
+
+export function pauseBackground(ms = 60_000): void {
+  store.ppBackgroundPausedUntil = Math.max(store.ppBackgroundPausedUntil ?? 0, Date.now() + ms);
+}
+
+export function backgroundPausedUntil(): number {
+  return store.ppBackgroundPausedUntil ?? 0;
+}
+
+export function goatQueueState(): { inFlight: number; queued: number; backgroundPausedUntil: number } {
+  return {
+    inFlight: store.ppInFlight ?? 0,
+    queued: queue().length,
+    backgroundPausedUntil: backgroundPausedUntil(),
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function coreWaiting(): boolean {
+  return (store.ppCoreBusy ?? 0) > 0 || queue().some((job) => job.priority === "core");
+}
+
+function nextJob(): Job | undefined {
+  const jobs = queue();
+  const coreIndex = jobs.findIndex((job) => job.priority === "core");
+  if (coreIndex >= 0) return jobs.splice(coreIndex, 1)[0];
+  if (coreWaiting()) {
+    const normalIndex = jobs.findIndex((job) => job.priority === "normal");
+    if (normalIndex >= 0) return jobs.splice(normalIndex, 1)[0];
+    return undefined;
+  }
+  if (Date.now() < backgroundPausedUntil()) {
+    const normalIndex = jobs.findIndex((job) => job.priority === "normal");
+    if (normalIndex >= 0) return jobs.splice(normalIndex, 1)[0];
+    return undefined;
+  }
+  return jobs.shift();
+}
+
+async function pump(): Promise<void> {
+  if (store.ppPumping) return;
+  store.ppPumping = true;
+  try {
+    while ((store.ppInFlight ?? 0) < MAX_IN_FLIGHT) {
+      const job = nextJob();
+      if (!job) break;
+      const gap = MIN_START_GAP_MS - (Date.now() - (store.ppLastStart ?? 0));
+      if (gap > 0) await sleep(gap);
+      if ((store.ppInFlight ?? 0) >= MAX_IN_FLIGHT) {
+        queue().unshift(job);
+        break;
+      }
+      store.ppLastStart = Date.now();
+      store.ppInFlight = (store.ppInFlight ?? 0) + 1;
+      if (job.priority === "core") store.ppCoreBusy = (store.ppCoreBusy ?? 0) + 1;
+      void job.run().then(job.resolve, job.reject).finally(() => {
+        store.ppInFlight = Math.max(0, (store.ppInFlight ?? 1) - 1);
+        if (job.priority === "core") {
+          store.ppCoreBusy = Math.max(0, (store.ppCoreBusy ?? 1) - 1);
+          store.ppCoreBusy = Math.max(store.ppCoreBusy, 0);
+        }
+        void pump();
+      });
+    }
+  } finally {
+    store.ppPumping = false;
+    if ((store.ppInFlight ?? 0) < MAX_IN_FLIGHT && queue().length) {
+      const blockedOnBackground = queue().every((job) => job.priority === "background") && (coreWaiting() || Date.now() < backgroundPausedUntil());
+      if (!blockedOnBackground) void pump();
+      else if (Date.now() < backgroundPausedUntil()) {
+        const wait = Math.min(1000, backgroundPausedUntil() - Date.now());
+        setTimeout(() => void pump(), Math.max(50, wait));
+      }
+    }
+  }
+}
+
+/** Run one BALLDONTLIE call through the shared paced queue. */
+export function enqueueGoat<T>(priority: GoatPriority, work: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    queue().push({
+      priority,
+      run: work as () => Promise<unknown>,
+      resolve: resolve as (value: unknown) => void,
+      reject,
+    });
+    void pump();
+  });
 }
 
 /** Share one in-flight promise so public traffic never double-fetches the same key. */

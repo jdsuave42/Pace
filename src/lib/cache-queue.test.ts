@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { cachePeek, cacheSet, enqueueGoat, goatQueueState, pauseBackground, TTL } from "./cache";
+
+test("BALLDONTLIE queue keeps at most two requests in flight and spaces starts", async () => {
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const starts: number[] = [];
+  await Promise.all(Array.from({ length: 4 }, () => enqueueGoat("core", async () => {
+    starts.push(Date.now());
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    inFlight -= 1;
+  })));
+  assert.ok(maxInFlight <= 2, `max in flight ${maxInFlight}`);
+  const gaps = starts.slice(1).map((start, index) => start - starts[index]);
+  assert.ok(gaps.every((gap) => gap >= 140), `start gaps ${gaps.join(",")}`);
+  assert.equal(goatQueueState().inFlight, 0);
+});
+
+test("background jobs wait while a core read is queued or running", async () => {
+  const order: string[] = [];
+  const core = enqueueGoat("core", async () => {
+    order.push("core-start");
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    order.push("core-end");
+  });
+  const background = enqueueGoat("background", async () => {
+    order.push("background");
+  });
+  await Promise.all([core, background]);
+  assert.deepEqual(order, ["core-start", "core-end", "background"]);
+});
+
+test("disk cache returns the last snapshot after memory is cleared", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pp-cache-"));
+  process.env.PP_CACHE_DIR = dir;
+  const store = globalThis as unknown as { ppCache?: Map<string, unknown>; ppDiskReady?: boolean };
+  store.ppCache = undefined;
+  store.ppDiskReady = false;
+  cacheSet("desk:2026:rs", { season: 2026 }, TTL.averages);
+  store.ppCache = undefined;
+  store.ppDiskReady = false;
+  assert.deepEqual(cachePeek("desk:2026:rs"), { season: 2026 });
+});
+
+test("pausing background work records a future resume time", () => {
+  pauseBackground(60_000);
+  assert.ok(goatQueueState().backgroundPausedUntil > Date.now());
+});

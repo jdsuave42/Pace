@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import HomeSearch from "@/components/HomeSearch";
+import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
 import { mlbIsLocked } from "@/lib/launch";
 import { namedPlayers } from "@/lib/nba-roster";
+import { nbaSeasonLabel } from "@/lib/season";
 import type { AnalyticsPayload, NbaGame } from "@/lib/types";
 import type { TeamPower } from "@/lib/nba-power";
 import MetricTooltip from "@/components/MetricTooltip";
@@ -21,6 +23,7 @@ const HUB = [
 ];
 
 export default function TodayHub() {
+  const { season, seasons, setSeason, seasonQuery } = useNbaSeason();
   const [games, setGames] = useState<NbaGame[]>([]);
   const [gameNote, setGameNote] = useState("Reading the recent slate…");
   const [players, setPlayers] = useState<AnalyticsPayload | null>(null);
@@ -41,20 +44,20 @@ export default function TodayHub() {
         if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
       })
       .catch(() => setGameNote("The slate could not be loaded."));
-    fetch("/api/analytics?sport=nba")
+    fetch(`/api/analytics?sport=nba&${seasonQuery}`)
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
         setPlayers({ ...payload, players: namedPlayers(payload.players ?? []) });
         setLive(payload.mode === "live");
-        setModeLabel(payload.mode === "live" ? payload.modeLabel : "Sample Data · BALLDONTLIE-ready");
+        setModeLabel(payload.mode === "live" ? payload.modeLabel : `Sample ${nbaSeasonLabel(season)}`);
         if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
       })
       .catch(() => setPlayers(null));
-    fetch("/api/power")
+    fetch(`/api/power?${seasonQuery}`)
       .then((r) => r.json())
       .then((payload: { teams: TeamPower[] }) => setTeams([...payload.teams].sort((a, b) => b.net - a.net || a.name.localeCompare(b.name)).slice(0, 10)))
       .catch(() => setTeams([]));
-  }, []);
+  }, [season, seasonQuery]);
 
   const qualified = (players?.players ?? []).filter((player) => (player.values.min ?? 0) > 15);
   const standouts = [...qualified].sort((a, b) => (b.values.ts ?? 0) - (a.values.ts ?? 0)).slice(0, 5);
@@ -62,12 +65,12 @@ export default function TodayHub() {
 
   return (
     <main className="today">
-      <HomeSearch />
+      <HomeSearch seasonQuery={seasonQuery} />
       <div className="hero">
         <div>
           <p className="kicker">Hardwood desk</p>
           <h1>Today</h1>
-          <p>A first read of the NBA night: the slate, the standout rates, and the clubs at the top of the power board.</p>
+          <p>A first read of the {nbaSeasonLabel(season)} NBA night: the slate, the standout rates, and the clubs at the top of the power board.</p>
         </div>
         <div>
           <span className={`statusline ${live ? "live" : "sample"}`}>{modeLabel}</span>
@@ -84,9 +87,13 @@ export default function TodayHub() {
         </aside>
       )}
 
+      <div className="toolbar">
+        <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />
+      </div>
+
       <section className="hub-grid" aria-label="NBA hub">
         {HUB.map((card) => (
-          <Link className="card hub-card" key={card.href} href={card.href}>
+          <Link className="card hub-card" key={card.href} href={card.href.includes("?") ? `${card.href}&${seasonQuery}` : `${card.href}?${seasonQuery}`}>
             <strong>{card.label}</strong>
             <span>{card.blurb}</span>
           </Link>
@@ -115,7 +122,7 @@ export default function TodayHub() {
           <ol className="hub-list">
             {standouts.map((player) => (
               <li key={player.id}>
-                <Link href={`/player/nba/${player.id}`}>{player.name}</Link>
+                <Link href={`/player/nba/${player.id}?season=${nbaSeasonLabel(season)}`}>{player.name}</Link>
                 <span>{((player.values.ts ?? 0) * 100).toFixed(1)}%</span>
               </li>
             ))}
@@ -127,7 +134,7 @@ export default function TodayHub() {
           <ol className="hub-list">
             {scorers.map((player) => (
               <li key={player.id}>
-                <Link href={`/player/nba/${player.id}`}>{player.name}</Link>
+                <Link href={`/player/nba/${player.id}?season=${nbaSeasonLabel(season)}`}>{player.name}</Link>
                 <span>{(player.values.pts36 ?? 0).toFixed(1)}</span>
               </li>
             ))}
@@ -154,7 +161,7 @@ export default function TodayHub() {
               {teams.map((team) => (
                 <tr key={team.abbr}>
                   <td>{team.ranks.net}</td>
-                  <td className="left"><Link href={`/teams/${team.abbr}`}>{team.abbr} · {team.name}</Link></td>
+                  <td className="left"><Link href={`/teams/${team.abbr}?${seasonQuery}`}>{team.abbr} · {team.name}</Link></td>
                   <td>{team.record}</td>
                   <td className="stat">{team.net > 0 ? "+" : ""}{team.net.toFixed(1)}</td>
                   <td className="stat">{team.off.toFixed(1)}</td>

@@ -8,10 +8,13 @@ import MetricTooltip from "@/components/MetricTooltip";
 import { leagueSpan, showMetric } from "@/lib/display";
 import { percentileTier } from "@/lib/percentile";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
+import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
+import { nbaSeasonLabel } from "@/lib/season";
 
 export default function CompareView() {
   const [sport] = useSport();
   const params = useSearchParams();
+  const { season, seasons, setSeason } = useNbaSeason();
   const [role, setRole] = useState<MlbRole>("hitters");
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [a, setA] = useState(params.get("a") ?? "");
@@ -20,6 +23,7 @@ export default function CompareView() {
   useEffect(() => {
     const q = new URLSearchParams({ sport });
     if (sport === "mlb") q.set("role", role);
+    if (sport === "nba") q.set("season", nbaSeasonLabel(season));
     fetch(`/api/analytics?${q}`)
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
@@ -27,7 +31,7 @@ export default function CompareView() {
         setA((cur) => cur || payload.players[0]?.id || "");
         setB((cur) => cur || payload.players[1]?.id || "");
       });
-  }, [sport, role]);
+  }, [sport, role, season]);
 
   const left = data?.players.find((p) => p.id === a);
   const right = data?.players.find((p) => p.id === b);
@@ -42,6 +46,7 @@ export default function CompareView() {
         </div>
       </div>
       <div className="toolbar">
+        {sport === "nba" && <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />}
         {sport === "mlb" && (
           <>
             <button type="button" className={`chip ${role === "hitters" ? "on" : ""}`} aria-pressed={role === "hitters"} onClick={() => setRole("hitters")}>Hitters</button>

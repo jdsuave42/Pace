@@ -42,7 +42,7 @@ export default function PlayerView({ sport, id }: { sport: Sport; id: string }) 
         const found = payload.players.find((p) => p.id === id);
         if (found) {
           const seasons = found.seasons ?? [fallbackSeason];
-          if (!seasons.includes(season) && found.appeared === false) {
+          if (sport !== "nba" && !seasons.includes(season) && found.appeared === false) {
             writeFilters(seasons[seasons.length - 1] ?? fallbackSeason, split);
             return;
           }

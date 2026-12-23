@@ -1,6 +1,5 @@
 export type SeasonSplit = "rs" | "ps";
 
-export const NBA_DESK_SEASON = 2025;
 export const NBA_LINEUP_FIRST_SEASON = 2019;
 export const NBA_QUERY_FIRST_SEASON = 1996;
 export const MLB_DESK_SEASON = 2025;
@@ -14,13 +13,21 @@ export function nbaSeasonFromClock(now = new Date()): number {
   }).formatToParts(now);
   const year = Number(parts.find((part) => part.type === "year")?.value);
   const month = Number(parts.find((part) => part.type === "month")?.value);
-  if (!Number.isInteger(year) || !Number.isInteger(month)) return NBA_DESK_SEASON;
+  if (!Number.isInteger(year) || !Number.isInteger(month)) return 2026;
   return month >= 10 ? year : year - 1;
 }
 
-/** Latest season the live desk should try first. Sample data stays on NBA_DESK_SEASON. */
+/** Active NBA desk season, derived from the current date. December 2026 is 2026-27. */
+export const NBA_DESK_SEASON = nbaSeasonFromClock();
+
+/** Latest season the live desk should use. */
 export function nbaLatestSeason(now = new Date()): number {
-  return Math.max(NBA_DESK_SEASON, nbaSeasonFromClock(now));
+  return nbaSeasonFromClock(now);
+}
+
+/** Fall back a season only when the current season genuinely returned no rows. */
+export function seasonAfterEmptyCheck(latest: number, latestState: "yes" | "no" | "fail"): number {
+  return latestState === "no" ? latest - 1 : latest;
 }
 
 export function nbaSeasonYears(from = NBA_LINEUP_FIRST_SEASON, to = NBA_DESK_SEASON): number[] {

@@ -1,5 +1,13 @@
-import { cacheFresh, cacheGet, cachePeek, cacheSet, dedupe, TTL, waitForUpstreamSlot } from "./cache";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { cacheFresh, cacheGet, cachePeek, cacheSet, dedupe, enqueueGoat, pauseBackground, TTL, type GoatPriority } from "./cache";
 import { nbaLatestSeason, type SeasonSplit } from "./season";
+
+const goatPriorityStore = new AsyncLocalStorage<GoatPriority>();
+
+/** Force the next BALLDONTLIE calls onto one queue lane, used for background warming. */
+export function withGoatPriority<T>(priority: GoatPriority, work: () => Promise<T>): Promise<T> {
+  return goatPriorityStore.run(priority, work);
+}
 
 /**
  * Server-side BALLDONTLIE GOAT client.
@@ -44,7 +52,76 @@ export type GoatFailure = {
   at: string;
 };
 
-const goatState = globalThis as unknown as { ppGoatFailure?: GoatFailure | null };
+export type GoatRateLimit = {
+  limit: string | null;
+  remaining: string | null;
+  reset: string | null;
+  retryAfter: string | null;
+  status: number;
+  path: string;
+  at: string;
+};
+
+const goatState = globalThis as unknown as {
+  ppGoatFailure?: GoatFailure | null;
+  ppGoatRateLimit?: GoatRateLimit | null;
+};
+
+export function lastGoatRateLimit(): GoatRateLimit | null {
+  return goatState.ppGoatRateLimit ?? null;
+}
+
+function rememberRateLimit(res: Response, path: string): void {
+  const header = (name: string) => res.headers.get(name);
+  goatState.ppGoatRateLimit = {
+    limit: header("x-ratelimit-limit"),
+    remaining: header("x-ratelimit-remaining"),
+    reset: header("x-ratelimit-reset"),
+    retryAfter: header("retry-after"),
+    status: res.status,
+    path: path.split("?")[0] ?? path,
+    at: new Date().toISOString(),
+  };
+}
+
+export function goatPriority(path: string): GoatPriority {
+  const forced = goatPriorityStore.getStore();
+  if (forced) return forced;
+  const [clean, query = ""] = path.split("?");
+  const params = new URLSearchParams(query);
+  const season = Number(params.get("season") ?? params.get("seasons[]") ?? "");
+  const historical = Number.isInteger(season) && season > 0 && season < nbaLatestSeason();
+  if (/\/season_averages\/(tracking|playtype|hustle|defense|shooting|shotdashboard)\b/.test(clean ?? "")) return "background";
+  if (/\/season_averages\/general\b/.test(clean ?? "") && params.get("type") === "usage") return "background";
+  if (historical) return "normal";
+  if (
+    clean === "/v1/teams" ||
+    clean === "/nba/v1/teams" ||
+    clean === "/v1/standings" ||
+    clean === "/v1/players/active" ||
+    clean === "/v1/players" ||
+    /\/season_averages\/general\b/.test(clean ?? "") ||
+    /\/team_season_averages\/general\b/.test(clean ?? "")
+  ) {
+    return "core";
+  }
+  return "normal";
+}
+
+function retryDelayMs(res: Response, attempt: number): number {
+  const header = res.headers.get("retry-after");
+  if (header) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.min(30_000, Math.max(0, seconds * 1000));
+    const when = Date.parse(header);
+    if (Number.isFinite(when)) return Math.min(30_000, Math.max(0, when - Date.now()));
+  }
+  return [1500, 3000, 6000][Math.min(attempt, 2)] ?? 6000;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export function lastGoatFailure(): GoatFailure | null {
   return goatState.ppGoatFailure ?? null;
@@ -96,43 +173,68 @@ export function goatSeasonType(split: SeasonSplit): "regular" | "playoffs" {
 async function fetchGoatPath<T>(path: string, ttlMs: number): Promise<T | null> {
   const key = apiKey();
   if (!key) return null;
-  if (!(await waitForUpstreamSlot())) {
-    rememberFailure(429, path, "local rate limit wait expired");
-    return null;
-  }
-  try {
-    const res = await fetch(`https://api.balldontlie.io${path}`, {
-      headers: { Authorization: key },
-      cache: "no-store",
-      signal: AbortSignal.timeout(7000),
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      rememberFailure(res.status, path, body || res.statusText || "request failed");
-      return null;
+  const priority = goatPriority(path);
+  return enqueueGoat(priority, async () => {
+    const attempts = priority === "background" ? 1 : 4;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        const res = await fetch(`https://api.balldontlie.io${path}`, {
+          headers: { Authorization: key },
+          cache: "no-store",
+          signal: AbortSignal.timeout(7000),
+        });
+        rememberRateLimit(res, path);
+        if (res.status === 429) {
+          if (priority === "background") {
+            pauseBackground(60_000);
+            return null;
+          }
+          if (attempt < attempts - 1) {
+            await sleep(retryDelayMs(res, attempt));
+            continue;
+          }
+          rememberFailure(429, path, "rate limited after retries");
+          return null;
+        }
+        if (!res.ok) {
+          if (priority !== "background" && res.status >= 500 && attempt < attempts - 1) {
+            await sleep(retryDelayMs(res, attempt));
+            continue;
+          }
+          const body = await res.text().catch(() => "");
+          if (priority !== "background") rememberFailure(res.status, path, body || res.statusText || "request failed");
+          return null;
+        }
+        const body = (await res.json()) as T;
+        cacheSet(`goat:${path}`, body, ttlMs);
+        if (priority !== "background") clearFailure();
+        return body;
+      } catch (error) {
+        const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+        if (priority === "background") return null;
+        if (attempt < attempts - 1) {
+          await sleep([1500, 3000, 6000][Math.min(attempt, 2)] ?? 6000);
+          continue;
+        }
+        rememberFailure(0, path, timedOut ? "timed out" : error instanceof Error ? error.message : "network error");
+        return null;
+      }
     }
-    const body = (await res.json()) as T;
-    cacheSet(`goat:${path}`, body, ttlMs);
-    clearFailure();
-    return body;
-  } catch (error) {
-    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-    rememberFailure(0, path, timedOut ? "timed out" : error instanceof Error ? error.message : "network error");
     return null;
-  }
+  });
 }
 
-export async function goatGet<T>(path: string, ttlMs = TTL.averages): Promise<T | null> {
+export async function goatGet<T>(path: string, ttlMs = TTL.averages, fresh = false): Promise<T | null> {
   if (!goatEnabled()) return null;
   const cacheKey = `goat:${path}`;
-  if (cacheFresh(cacheKey)) return cacheGet<T>(cacheKey) ?? null;
-  const stale = cachePeek<T>(cacheKey);
+  if (!fresh && cacheFresh(cacheKey)) return cacheGet<T>(cacheKey) ?? null;
+  const stale = fresh ? undefined : cachePeek<T>(cacheKey);
   if (stale !== undefined) {
     void dedupe(cacheKey, () => fetchGoatPath<T>(path, ttlMs));
     return stale;
   }
-  return dedupe(cacheKey, async () => {
-    if (cacheFresh(cacheKey)) return cacheGet<T>(cacheKey) ?? null;
+  return dedupe(fresh ? `${cacheKey}:fresh` : cacheKey, async () => {
+    if (!fresh && cacheFresh(cacheKey)) return cacheGet<T>(cacheKey) ?? null;
     return fetchGoatPath<T>(path, ttlMs);
   });
 }
@@ -144,6 +246,9 @@ export async function goatPages(path: string, ttlMs = TTL.averages, maxPages = 2
   for (let page = 0; page < maxPages; page += 1) {
     const join = path.includes("?") ? "&" : "?";
     const cursorQ: string = cursor ? `${join}cursor=${encodeURIComponent(cursor)}` : "";
+    if (page > 0 && goatPriority(path) === "background") {
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
     const body: PageBody | null = await goatGet<PageBody>(`${path}${cursorQ}`, ttlMs);
     if (!body) return page === 0 ? null : rows;
     if (!Array.isArray(body.data)) {
@@ -285,9 +390,9 @@ export async function probeGoatSeason(season: number): Promise<"yes" | "no" | "f
     type: "base",
     per_page: "1",
   });
-  const body = await goatGet<PageBody>(`${GOAT_ENDPOINTS.seasonAverages}/general?${params}`, TTL.averages);
-  if (!body) return "fail";
-  return body.data?.length ? "yes" : "no";
+  const body = await goatGet<PageBody>(`${GOAT_ENDPOINTS.seasonAverages}/general?${params}`, TTL.averages, true);
+  if (!body || !Array.isArray(body.data)) return "fail";
+  return body.data.length ? "yes" : "no";
 }
 
 export async function fetchGoatStatsWindow(season: number, start: string, end: string): Promise<unknown[] | null> {

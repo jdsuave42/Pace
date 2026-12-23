@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSport } from "@/components/AppShell";
+import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
+import { nbaSeasonLabel } from "@/lib/season";
 import { PLAIN_LABELS } from "@/lib/labels";
 import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
 import MetricTooltip from "@/components/MetricTooltip";
@@ -20,7 +22,16 @@ function formatRate(key: string, value: number): string {
 const COLUMNS = ["ts", "efg", "pts36", "ast36", "reb36", "stl36", "blk36", "tovPct", "ftr", "tpar"] as const;
 
 export default function PlayersPage() {
+  return (
+    <Suspense fallback={<main><p className="muted">Opening Players…</p></main>}>
+      <PlayersBoard />
+    </Suspense>
+  );
+}
+
+function PlayersBoard() {
   const [sport] = useSport();
+  const { season, seasons, setSeason, seasonQuery } = useNbaSeason();
   const [players, setPlayers] = useState<PlayerRow[]>([]);
   const [q, setQ] = useState("");
   const [note, setNote] = useState("");
@@ -29,7 +40,7 @@ export default function PlayersPage() {
   const [loadNote, setLoadNote] = useState("");
 
   useEffect(() => {
-    fetch("/api/analytics?sport=nba")
+    fetch(`/api/analytics?sport=nba&${seasonQuery}`)
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => {
         setPlayers(namedPlayers(payload.players ?? []));
@@ -42,7 +53,7 @@ export default function PlayersPage() {
         setPlayers([]);
         setLoadNote("The player board could not be loaded. Refresh the page to try again.");
       });
-  }, [sport]);
+  }, [sport, seasonQuery]);
 
   const rows = useMemo(() => {
     return players
@@ -56,7 +67,7 @@ export default function PlayersPage() {
         <div>
           <p className="kicker">Hardwood desk</p>
           <h1>Players</h1>
-          <p>Rate and efficiency board. Open a name for the scouting card. Marks are initials, not photographs.</p>
+          <p>{nbaSeasonLabel(season)} rate and efficiency board. Open a name for the scouting card. Marks are initials, not photographs.</p>
         </div>
         <div>
           <span className={`statusline ${live ? "live" : "sample"}`}>{note || "Sample Analytics Dataset"}</span>
@@ -64,6 +75,7 @@ export default function PlayersPage() {
         </div>
       </div>
       <div className="toolbar">
+        <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a name" aria-label="Filter the player board" />
         <Link className="btn" href="/chart-lab">Plot two rates in Chart Lab</Link>
         <Link className="btn" href="/compare">Compare two players</Link>
@@ -85,7 +97,7 @@ export default function PlayersPage() {
               {rows.map((player) => (
                 <tr key={player.id}>
                   <td className="left">
-                    <Link className="who" href={`/player/nba/${player.id}`}>
+                    <Link className="who" href={`/player/nba/${player.id}?season=${nbaSeasonLabel(season)}`}>
                       <span className="mono">{initials(player.name)}</span>
                       {player.name}
                     </Link>

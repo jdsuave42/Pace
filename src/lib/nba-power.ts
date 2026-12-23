@@ -1,4 +1,5 @@
 import sample from "@/data/nba-sample.json";
+import { nbaLatestSeason } from "./season";
 
 export type TeamPower = {
   abbr: string;
@@ -54,12 +55,13 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-export function teamPowerRatings(): TeamPower[] {
+export function teamPowerRatings(season = nbaLatestSeason()): TeamPower[] {
   const rows = sample.teams.map((team) => {
-    const seed = hash(team.abbr);
+    const seed = hash(`${team.abbr}:${season}`);
     const swing = (seed % 17) - 8;
-    const off = round1(114.2 + swing * 0.55 + ((seed >> 2) % 8) / 10);
-    const def = round1(114.2 - swing * 0.55 + ((seed >> 5) % 8) / 10);
+    const drift = (season - 2026) * 0.35;
+    const off = round1(114.2 + swing * 0.55 + ((seed >> 2) % 8) / 10 + drift);
+    const def = round1(114.2 - swing * 0.55 + ((seed >> 5) % 8) / 10 - drift / 2);
     const net = round1(off - def);
     const wins = Math.max(14, Math.min(46, Math.round(25 + net * 1.5)));
     const losses = 50 - wins;
@@ -112,6 +114,6 @@ export function leagueAverage(rows: TeamPower[]): TeamPower {
   };
 }
 
-export function teamPower(abbr: string): TeamPower | undefined {
-  return teamPowerRatings().find((row) => row.abbr === abbr.toUpperCase());
+export function teamPower(abbr: string, season = nbaLatestSeason()): TeamPower | undefined {
+  return teamPowerRatings(season).find((row) => row.abbr === abbr.toUpperCase());
 }

@@ -17,7 +17,7 @@ import {
   type PitcherRaw,
 } from "./metrics";
 import { keyConfigured } from "./balldontlie";
-import { goatEnabled, goatFailureMessage } from "./nba-goat";
+import { goatEnabled, goatFailureMessage, withGoatPriority } from "./nba-goat";
 import { cachedCareerSeasons, liveQueryEligibility, loadLiveDesk, loadLiveQueryBoard, peekQueryBoard } from "./nba-live";
 import { keepEligibleRows } from "./query-eligibility";
 import { namedPlayers } from "./nba-roster";
@@ -261,9 +261,11 @@ function sampleEligibleIds(): Set<string> {
   );
 }
 
-async function warmCareerSeasons(seasons: number[], split: SeasonSplit): Promise<void> {
-  for (const season of seasons.slice(0, 2)) {
-    await loadLiveQueryBoard(season, split);
+async function warmCareerSeasons(seasons: number[], split: SeasonSplit, limit = 1): Promise<void> {
+  const ordered = [...seasons].sort((a, b) => b - a).slice(0, limit);
+  for (const season of ordered) {
+    await withGoatPriority("background", () => loadLiveQueryBoard(season, split));
+    await new Promise((resolve) => setTimeout(resolve, 750));
   }
 }
 
@@ -293,8 +295,8 @@ export async function loadNbaQueryDesk(from: number, to: number, split: SeasonSp
     missing.push(season);
   }
   if (live && missing.length) {
-    if (warm) await warmCareerSeasons(missing, split);
-    else void warmCareerSeasons(missing, split).catch((error: unknown) => {
+    if (warm) await warmCareerSeasons(missing, split, 1);
+    else void warmCareerSeasons(missing, split, missing.length).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "career warm failed";
       console.error(`[balldontlie] ${message}`);
     });

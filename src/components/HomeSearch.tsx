@@ -15,7 +15,7 @@ function previewMetric(metrics: MetricDef[], key: string): MetricDef {
   return metrics.find((metric) => metric.key === key) ?? { key, label: key, digits: 1, kind: "num", higherBetter: true };
 }
 
-export default function HomeSearch() {
+export default function HomeSearch({ seasonQuery = "" }: { seasonQuery?: string }) {
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
   const [players, setPlayers] = useState<PlayerRow[]>([]);
@@ -26,8 +26,8 @@ export default function HomeSearch() {
 
   useEffect(() => {
     Promise.all([
-      fetch("/api/analytics?sport=nba").then((response) => response.json() as Promise<AnalyticsPayload>),
-      fetch("/api/power").then((response) => response.json() as Promise<{ teams: TeamPower[] }>),
+      fetch(`/api/analytics?sport=nba${seasonQuery ? `&${seasonQuery}` : ""}`).then((response) => response.json() as Promise<AnalyticsPayload>),
+      fetch(`/api/power${seasonQuery ? `?${seasonQuery}` : ""}`).then((response) => response.json() as Promise<{ teams: TeamPower[] }>),
     ])
       .then(([analytics, power]) => {
         setPlayers(namedPlayers(analytics.players));
@@ -43,7 +43,7 @@ export default function HomeSearch() {
         setReady(true);
       })
       .catch(() => setReady(true));
-  }, []);
+  }, [seasonQuery]);
 
   const context = useMemo<SearchContext>(() => ({ players, teams, metrics }), [players, teams, metrics]);
   const answer: HomeAnswer = submitted && ready ? answerNbaSearch(submitted, context) : { kind: "idle" };

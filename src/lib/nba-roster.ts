@@ -1,4 +1,5 @@
 import { hasRealPlayerName } from "./nba-goat-map";
+import { isNbaDeskPlayer, nbaClub } from "./nba-teams";
 
 export type TeamStamp = {
   team: string;
@@ -20,7 +21,8 @@ const CLUB = /^[A-Z]{2,3}$/;
 
 export function realClub(abbr: string | null | undefined): string | null {
   const value = (abbr ?? "").trim().toUpperCase();
-  return CLUB.test(value) ? value : null;
+  if (!CLUB.test(value)) return null;
+  return nbaClub(value);
 }
 
 /**
@@ -44,8 +46,8 @@ export function onSeasonRoster(player: { team?: string; name?: string }, abbr: s
   return realClub(player.team) === realClub(abbr);
 }
 
-export function namedPlayers<T extends { name?: string }>(players: T[]): T[] {
-  return players.filter((player) => hasRealPlayerName(player.name));
+export function namedPlayers<T extends { name?: string; team?: string | null }>(players: T[]): T[] {
+  return players.filter((player) => hasRealPlayerName(player.name) && isNbaDeskPlayer(player));
 }
 
 export function rememberRecentTeam(

@@ -11,7 +11,7 @@ import { mlbIsLocked } from "@/lib/launch";
 import { initials } from "@/lib/format";
 import { parseNbaQuery, QUERY_EXAMPLES, type SearchTeam } from "@/lib/nba-search";
 import type { TeamPower } from "@/lib/nba-power";
-import { NBA_DESK_SEASON, NBA_QUERY_FIRST_SEASON, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
+import { NBA_DESK_SEASON, NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaSeasonLabel, nbaSeasonYears } from "@/lib/season";
 import {
   applyQuery,
   emptyRule,
@@ -42,8 +42,8 @@ const NBA_DEFAULT: QueryState = {
   dir: "desc",
   limit: "25",
   rules: [],
-  season: "2025",
-  seasonFrom: "2025",
+  season: String(nbaLatestSeason()),
+  seasonFrom: String(nbaLatestSeason()),
   split: "rs",
 };
 
@@ -179,8 +179,8 @@ export default function QueryLab({ sport }: { sport: Sport }) {
   const [searchTeams, setSearchTeams] = useState<SearchTeam[]>([]);
   const deskSeason = data?.deskSeason ?? NBA_DESK_SEASON;
   const seasons = nbaSeasonYears(NBA_QUERY_FIRST_SEASON, deskSeason).slice().reverse();
-  const seasonFrom = state.seasonFrom || state.season || "2025";
-  const seasonTo = state.season || "2025";
+  const seasonFrom = state.seasonFrom || state.season || String(nbaLatestSeason());
+  const seasonTo = state.season || String(nbaLatestSeason());
 
   const role: MlbRole = state.role === "pitchers" ? "pitchers" : "hitters";
   const metricLabel = (metric: { key: string; label: string; sample?: boolean }) => {
@@ -192,9 +192,9 @@ export default function QueryLab({ sport }: { sport: Sport }) {
     const next = new URLSearchParams({ sport });
     if (sport === "mlb") next.set("role", role);
     if (sport === "nba") {
-      next.set("season", state.season || "2025");
-      next.set("from", state.seasonFrom || state.season || "2025");
-      next.set("to", state.season || "2025");
+      next.set("season", state.season || String(nbaLatestSeason()));
+      next.set("from", state.seasonFrom || state.season || String(nbaLatestSeason()));
+      next.set("to", state.season || String(nbaLatestSeason()));
       next.set("split", state.split === "ps" ? "ps" : "rs");
     }
     setData(null);
@@ -221,9 +221,9 @@ export default function QueryLab({ sport }: { sport: Sport }) {
     const timer = window.setTimeout(() => {
       const next = new URLSearchParams({
         sport: "nba",
-        season: state.season || "2025",
-        from: state.seasonFrom || state.season || "2025",
-        to: state.season || "2025",
+        season: state.season || String(nbaLatestSeason()),
+        from: state.seasonFrom || state.season || String(nbaLatestSeason()),
+        to: state.season || String(nbaLatestSeason()),
         split: state.split === "ps" ? "ps" : "rs",
         warm: "1",
       });
@@ -237,7 +237,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
 
   useEffect(() => {
     if (sport !== "nba") return;
-    fetch("/api/power")
+    fetch(`/api/power?season=${nbaSeasonLabel(nbaLatestSeason())}`)
       .then((response) => response.json() as Promise<{ teams: TeamPower[] }>)
       .then((payload) => setSearchTeams(payload.teams.map((team) => ({
         abbr: team.abbr,
@@ -297,7 +297,7 @@ export default function QueryLab({ sport }: { sport: Sport }) {
     const query = text.trim();
     setNatural(query);
     if (!query || sport !== "nba") return;
-    const season = state.season || "2025";
+    const season = state.season || String(nbaLatestSeason());
     const from = state.seasonFrom || season;
     const split = state.split === "ps" ? "ps" : "rs";
     let payload = data;

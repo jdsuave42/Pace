@@ -389,7 +389,7 @@ function detectSeason(text: string): string | null {
   const full = text.match(/\b(20\d{2})\s*[-/]\s*(\d{2})\b/);
   if (full) return full[1];
   const year = text.match(/\b(20\d{2})\b/);
-  if (year && Number(year[1]) >= 1996 && Number(year[1]) <= NBA_DESK_SEASON) return year[1];
+  if (year && Number(year[1]) >= 1996 && Number(year[1]) <= Math.max(NBA_DESK_SEASON, new Date().getFullYear())) return year[1];
   return null;
 }
 

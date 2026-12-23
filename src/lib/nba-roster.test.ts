@@ -43,7 +43,7 @@ test("current team prefers the latest game and never falls back to a default clu
   assert.deepEqual(resolveCurrentTeam({}), { team: "—", teamName: "—" });
   assert.equal(onSeasonRoster({ name: "Bench Guard", team: "SAS" }, "SAS"), true);
   assert.equal(onSeasonRoster({ name: "Player 1028038474", team: "SAS" }, "SAS"), false);
-  assert.deepEqual(namedPlayers([{ name: "Player 9" }, { name: "Real Name" }]).map((row) => row.name), ["Real Name"]);
+  assert.deepEqual(namedPlayers([{ name: "Player 9", team: "SAS" }, { name: "Real Name", team: "SAS" }, { name: "Tour Guard", team: "BAR" }]).map((row) => row.name), ["Real Name"]);
 });
 
 test("Query Lab result columns include every active rule plus MPG", () => {

@@ -1,13 +1,14 @@
+import { isNbaTeamAbbr } from "./nba-teams";
+
 export type EligibilityInput = {
   id: string;
   activeTeam?: string | null;
   currentMinutes?: number;
 };
 
-/** Query Lab keeps a player who is on an active NBA roster or logged minutes this season. */
+/** Query Lab keeps a player on one of the 30 NBA clubs, including a club with official minutes. */
 export function isQueryEligible(player: EligibilityInput): boolean {
-  if (player.activeTeam && player.activeTeam !== "—") return true;
-  return (player.currentMinutes ?? 0) > 0;
+  return isNbaTeamAbbr(player.activeTeam);
 }
 
 export function eligibleIds(players: EligibilityInput[]): Set<string> {

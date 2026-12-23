@@ -1,39 +1,64 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
 import { initials } from "@/lib/format";
 import type { TeamPower } from "@/lib/nba-power";
 import { onSeasonRoster } from "@/lib/nba-roster";
+import { nbaSeasonLabel } from "@/lib/season";
 import type { AnalyticsPayload, PlayerRow } from "@/lib/types";
 import MetricTooltip from "@/components/MetricTooltip";
 import LastUpdated from "@/components/LastUpdated";
+import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
 
 export default function TeamPage() {
+  return (
+    <Suspense fallback={<main><p className="muted">Opening the team page…</p></main>}>
+      <TeamDesk />
+    </Suspense>
+  );
+}
+
+function TeamDesk() {
   const params = useParams<{ abbr: string }>();
   const abbr = String(params.abbr ?? "").toUpperCase();
+  const { season, seasons, setSeason, seasonQuery } = useNbaSeason();
   const [team, setTeam] = useState<TeamPower | null>(null);
   const [roster, setRoster] = useState<PlayerRow[]>([]);
   const [mode, setMode] = useState<"sample" | "live">("sample");
   const [modeLabel, setModeLabel] = useState("Sample Team Power Ratings");
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    fetch("/api/power")
+    setReady(false);
+    setTeam(null);
+    setRoster([]);
+    fetch(`/api/power?${seasonQuery}`)
       .then((r) => r.json())
       .then((payload: { teams: TeamPower[]; mode?: "sample" | "live"; modeLabel?: string; updatedAt?: string }) => {
         setTeam(payload.teams.find((row) => row.abbr === abbr) ?? null);
         setMode(payload.mode === "live" ? "live" : "sample");
         setModeLabel(payload.modeLabel ?? "Sample Team Power Ratings");
         setUpdatedAt(payload.updatedAt);
-      });
-    fetch("/api/analytics?sport=nba")
+        setReady(true);
+      })
+      .catch(() => setReady(true));
+    fetch(`/api/analytics?sport=nba&${seasonQuery}`)
       .then((r) => r.json())
       .then((payload: AnalyticsPayload) => setRoster(payload.players.filter((player) => onSeasonRoster(player, abbr))));
-  }, [abbr]);
+  }, [abbr, seasonQuery]);
 
-  if (!team) return <main><p className="muted">Opening the team page…</p></main>;
+  if (!ready) return <main><p className="muted">Opening the team page…</p></main>;
+  if (!team) {
+    return (
+      <main>
+        <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />
+        <p className="muted">No {nbaSeasonLabel(season)} ratings for {abbr}.</p>
+      </main>
+    );
+  }
 
   const factors = [
     ["teamOff", "Offense Rating", team.off, team.ranks.off],
@@ -50,7 +75,7 @@ export default function TeamPage() {
     <main>
       <div className="hero">
         <div>
-          <p className="kicker">{team.conference} · {team.abbr}</p>
+          <p className="kicker">{team.conference} · {team.abbr} · {nbaSeasonLabel(season)}</p>
           <h1>{team.name}</h1>
           <p>{mode === "live" ? `Record ${team.record}. Ratings come from BALLDONTLIE GOAT team figures.` : `Sample record ${team.record}. Ratings are illustrative and labeled sample.`}</p>
         </div>
@@ -60,8 +85,10 @@ export default function TeamPage() {
         </div>
       </div>
       <div className="actions">
-        <Link className="btn" href={`/nba/lineups?team=${team.abbr}`}>NBA Lineup Data</Link>
-        <Link className="btn" href={`/teams/compare?a=${team.abbr}`}>Team vs Team</Link>
+        <SeasonSelect season={season} seasons={seasons} onSeason={setSeason} />
+        <Link className="btn" href={`/nba/lineups?team=${team.abbr}&from=${nbaSeasonLabel(season)}&to=${nbaSeasonLabel(season)}`}>NBA Lineup Data</Link>
+        <Link className="btn" href={`/teams/compare?a=${team.abbr}&${seasonQuery}`}>Team vs Team</Link>
+        <Link className="btn" href={`/teams?${seasonQuery}`}>All teams</Link>
       </div>
       <section className="card">
         <h2>Offense and defense profile</h2>
@@ -91,7 +118,7 @@ export default function TeamPage() {
               {roster.map((player) => (
                 <tr key={player.id}>
                   <td className="left">
-                    <Link className="who" href={`/player/nba/${player.id}`}>
+                    <Link className="who" href={`/player/nba/${player.id}?season=${nbaSeasonLabel(season)}`}>
                       <span className="mono">{initials(player.name)}</span>
                       {player.name}
                     </Link>
