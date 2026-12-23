@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSport } from "./AppShell";
-import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
+import { PercentileBadge } from "@/components/PercentileBadge";
 import MetricTooltip from "@/components/MetricTooltip";
 import { leagueSpan, showMetric } from "@/lib/display";
-import { percentileTier } from "@/lib/percentile";
+import { metricTier } from "@/lib/percentile";
 import type { AnalyticsPayload, MetricDef, MlbRole, PlayerRow } from "@/lib/types";
 import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
 import { nbaSeasonLabel } from "@/lib/season";
@@ -65,17 +65,18 @@ export default function CompareView() {
           <section className="card" style={{ gridColumn: "1 / -1" }}>
             <h2 style={{ marginTop: 0 }}>Mirrored percentiles</h2>
             <p className="muted">Each bar is the league percentile. The gap is the rate difference, not a counting total.</p>
-            <PercentileLegend />
             {(data.rateMetrics ?? data.metrics).slice(0, 6).map((metric) => {
               const leftPct = left.percentiles[metric.key];
               const rightPct = right.percentiles[metric.key];
+              const leftTier = metricTier(metric.key, left.values[metric.key]);
+              const rightTier = metricTier(metric.key, right.values[metric.key]);
               return (
               <div className="mirror-row" key={metric.key}>
-                {leftPct == null ? <span className="num">—</span> : <PercentileBadge value={leftPct} />}
-                <div className="leftbar">{leftPct == null ? null : <div className={`fill ${percentileTier(leftPct)}`} style={{ width: `${leftPct}%` }} />}</div>
+                {leftPct == null ? <span className="num">—</span> : <PercentileBadge value={leftPct} metricKey={metric.key} metricValue={left.values[metric.key]} />}
+                <div className="leftbar">{leftPct == null ? null : <div className={`fill ${leftTier ?? ""}`} style={{ width: `${leftPct}%` }} />}</div>
                 <strong>{sport === "nba" ? <MetricTooltip id={metric.key} label={metric.label} /> : metric.label}</strong>
-                <div className="rightbar">{rightPct == null ? null : <div className={`fill ${percentileTier(rightPct)}`} style={{ width: `${rightPct}%` }} />}</div>
-                {rightPct == null ? <span className="num">—</span> : <PercentileBadge value={rightPct} />}
+                <div className="rightbar">{rightPct == null ? null : <div className={`fill ${rightTier ?? ""}`} style={{ width: `${rightPct}%` }} />}</div>
+                {rightPct == null ? <span className="num">—</span> : <PercentileBadge value={rightPct} metricKey={metric.key} metricValue={right.values[metric.key]} />}
               </div>
               );
             })}

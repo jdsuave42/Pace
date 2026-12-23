@@ -9,8 +9,8 @@ import { BRAND, socialLabel } from "@/lib/brand";
 import { showMetric } from "@/lib/display";
 import { GitCompare, Share2 } from "lucide-react";
 import Monogram from "@/components/Monogram";
-import { percentileOrdinal, percentileTier } from "@/lib/percentile";
-import { PercentileBadge, PercentileLegend } from "@/components/PercentileBadge";
+import { metricTier, percentileOrdinal } from "@/lib/percentile";
+import { PercentileBadge } from "@/components/PercentileBadge";
 import type { SeasonSplit } from "@/lib/season";
 import type { AnalyticsPayload, MetricDef, PlayerRow } from "@/lib/types";
 import LastUpdated from "@/components/LastUpdated";
@@ -133,7 +133,6 @@ export default function NbaScoutCard({
         <>
       <section className="card scout-panel">
         <p className="scout-takeaway">{player.name} is at {showMetric(metric("ts"), player.values.ts ?? 0)} TS% and {showMetric(metric("pts36"), player.values.pts36 ?? 0)} PTS/36, with {showMetric(metric("ast36"), player.values.ast36 ?? 0)} AST/36.</p>
-        <PercentileLegend />
         <div className="scout-row two scout-signature">
           <PercentGroup title="Scoring" keys={["ts", "pts36", "efg", "ftr"]} metric={metric} player={player} scope={scope} />
           <PercentGroup title="Playmaking" keys={["ast36", "astTo", "tovPct", "tovEcon"]} metric={metric} player={player} scope={scope} />
@@ -151,9 +150,12 @@ export default function NbaScoutCard({
               ["ftr", "Free throws", showMetric(metric("ftr"), player.values.ftr ?? 0)],
               ["rimPressure", "Rim pressure", player.values.rimDiff == null ? "—" : (50 + player.values.rimDiff * 100).toFixed(1)],
               ["drbPct", "Defensive glass", showMetric(metric("drbPct"), player.values.drbPct)],
-            ].map(([id, label, value]) => (
-              <div key={id}><span className="muted"><MetricTooltip id={id} label={label} /></span><strong>{value}</strong></div>
-            ))}
+            ].map(([id, label, value]) => {
+              const tier = id === "rimPressure" ? metricTier("rimDiff", player.values.rimDiff) : null;
+              return (
+                <div key={id}><span className="muted"><MetricTooltip id={id} label={label} /></span><strong className={tier ? `tier-${tier}` : undefined}>{value}</strong></div>
+              );
+            })}
           </div>
           <PanelHead title="Shot profile" />
           <p><MetricTooltip id="tpar" label="Three-point rate" /> {showMetric(metric("tpar"), player.values.tpar ?? 0)}. <MetricTooltip id="rimDiff" label="Rim difference" /> {showMetric(metric("rimDiff"), player.values.rimDiff)}. Rim difference appears only when BALLDONTLIE GOAT returns shot-defense figures.</p>
@@ -190,19 +192,21 @@ export default function NbaScoutCard({
           const rts = player.values[play.rts];
           const width = Math.min(50, (Math.abs(rts ?? 0) / 0.08) * 50);
           const side = rts == null || Math.abs(rts) < 0.005 ? "neutral" : rts > 0 ? "pos" : "neg";
+          const rtsTier = metricTier(play.rts, rts);
+          const freqTier = metricTier(play.freq, freq);
           return (
             <div
               className="playtype-row"
               key={play.name}
               aria-label={`${play.name} frequency ${showMetric(metric(play.freq), freq)}, relative true shooting ${showMetric(metric(play.rts), rts)}`}
             >
-              <div className="freq-track" aria-hidden="true"><i style={{ width: `${Math.max(4, (freq ?? 0) * 100)}%` }} /></div>
+              <div className="freq-track" aria-hidden="true"><i className={freqTier ?? ""} style={{ width: `${Math.max(4, (freq ?? 0) * 100)}%` }} /></div>
               <div className="playtype-name">
                 <MetricTooltip id={play.freq} label={play.name} />
                 <span className="num">{showMetric(metric(play.freq), freq)}</span>
               </div>
               <div className="rts-track" aria-hidden="true">
-                <i className={side} style={{ width: `${width}%` }} />
+                <i className={`${side}${rtsTier ? ` ${rtsTier}` : ""}`} style={{ width: `${width}%` }} />
               </div>
               <strong className="num"><MetricTooltip id={play.rts} label={showMetric(metric(play.rts), rts)} /></strong>
             </div>
@@ -280,12 +284,13 @@ function PercentGroup({
       <h3>{title}</h3>
       {keys.map((key) => {
         const pct = pctOf(player, key, scope);
+        const tier = metricTier(key, player.values[key]);
         return (
           <div className="scout-pct-row" key={key}>
             <MetricTooltip id={key} label={metric(key).label} />
             <strong className="num">{showMetric(metric(key), player.values[key])}</strong>
-            <div className="pct-track" aria-hidden="true">{pct == null ? null : <i className={percentileTier(pct)} style={{ width: `${Math.max(4, pct)}%` }} />}</div>
-            {pct == null ? <span className="num">—</span> : <PercentileBadge value={pct} />}
+            <div className="pct-track" aria-hidden="true">{pct == null ? null : <i className={tier ?? ""} style={{ width: `${Math.max(4, pct)}%` }} />}</div>
+            {pct == null ? <span className="num">—</span> : <PercentileBadge value={pct} metricKey={key} metricValue={player.values[key]} />}
           </div>
         );
       })}
@@ -332,12 +337,13 @@ function Panel({
 function StatCell({ metric, player, scope }: { metric: MetricDef; player: PlayerRow; scope: "league" | "position" }) {
   const value = player.values[metric.key];
   const pct = pctOf(player, metric.key, scope);
+  const tier = metricTier(metric.key, value);
   return (
     <div className="scout-cell">
       <MetricTooltip id={metric.key} label={metric.label} />
       <strong className="num">{showMetric(metric, value)}</strong>
-      <div className="pct-bar" aria-hidden="true">{pct == null ? null : <i className={percentileTier(pct)} style={{ width: `${pct}%` }} />}</div>
-      {pct == null ? <span className="num">—</span> : <PercentileBadge value={pct} />}
+      <div className="pct-bar" aria-hidden="true">{pct == null ? null : <i className={tier ?? ""} style={{ width: `${pct}%` }} />}</div>
+      {pct == null ? <span className="num">—</span> : <PercentileBadge value={pct} metricKey={metric.key} metricValue={value} />}
       <span className="visually-hidden">
         {metric.label} {showMetric(metric, value)}{pct == null ? ", percentile unavailable" : `, ${percentileOrdinal(pct)} ${scope === "league" ? "league" : "positional"} percentile`}
       </span>
