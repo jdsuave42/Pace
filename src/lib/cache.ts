@@ -211,7 +211,14 @@ async function syncMarks(): Promise<void> {
   });
 }
 
+/** A shared board without its list is damaged. Ignore it so the board is rebuilt. */
+function usable(key: string, value: unknown): boolean {
+  const list = /^(desk|queryboard):/.test(key) ? "players" : /^power:/.test(key) ? "teams" : null;
+  return !list || Array.isArray((value as Record<string, unknown> | null)?.[list]);
+}
+
 function adoptRemote(key: string, remote: RemoteEntry): void {
+  if (!usable(key, remote.value)) return;
   const local = cacheMap().get(key);
   if (local && (local.at ?? 0) > remote.at) return;
   cacheMap().set(key, applyMark(key, { value: remote.value, expires: remote.expires, at: remote.at }));

@@ -83,6 +83,7 @@ test("a new server instance still gets the last board after another one marks it
   try {
     newInstance();
     await cacheSetAndWait("desk:2099:rs", { players: [1] }, TTL.averages);
+    await cacheSetAndWait("desk:2098:rs", { season: 2098 }, TTL.averages);
     await cacheSetAndWait("desk:2001:rs", { players: [2] }, TTL.averages);
     await new Promise((resolve) => setTimeout(resolve, 5));
     await cacheExpirePrefixAsync("desk:");
@@ -90,6 +91,8 @@ test("a new server instance still gets the last board after another one marks it
     await cacheHydrate("desk:2099:rs");
     assert.deepEqual(cachePeek("desk:2099:rs"), { players: [1] });
     assert.equal(cacheFresh("desk:2099:rs"), false);
+    await cacheHydrate("desk:2098:rs");
+    assert.equal(cachePeek("desk:2098:rs"), undefined, "a damaged board is ignored");
     await cacheHydrate("desk:2001:rs");
     assert.equal(cacheFresh("desk:2001:rs"), true, "finished seasons stay current");
     await new Promise((resolve) => setTimeout(resolve, 5));
