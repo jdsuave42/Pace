@@ -12,6 +12,7 @@ import type { TeamPower } from "@/lib/nba-power";
 import MetricTooltip from "@/components/MetricTooltip";
 import LastUpdated from "@/components/LastUpdated";
 import Monogram from "@/components/Monogram";
+import { nbaRankFloor } from "@/lib/metrics";
 import { etDateStamp, formatTipoff, gameScoreLabel } from "@/lib/format";
 
 export default function TodayHub() {
@@ -69,7 +70,8 @@ export default function TodayHub() {
       });
   }, [season, seasonQuery]);
 
-  const qualified = (players?.players ?? []).filter((player) => (player.values.min ?? 0) > 15);
+  const rankFloor = nbaRankFloor(players?.players ?? []);
+  const qualified = (players?.players ?? []).filter((player) => (player.values.min ?? 0) > 15 && (player.values.gp ?? 0) >= rankFloor.gp);
   const standouts = [...qualified].sort((a, b) => (b.values.ts ?? 0) - (a.values.ts ?? 0)).slice(0, 5);
   const scorers = [...qualified].sort((a, b) => (b.values.pts36 ?? 0) - (a.values.pts36 ?? 0)).slice(0, 5);
   const teams = power.slice(0, 10);
@@ -148,7 +150,7 @@ export default function TodayHub() {
       {!(players && players.players.length === 0) && <div className="hub-split">
         <section className="card">
           <h2>Leaders</h2>
-          <p className="muted">Players averaging over 15 minutes a game.</p>
+          <p className="muted">Players averaging over 15 minutes a game, in at least {rankFloor.gp} games.</p>
           <h3><MetricTooltip id="ts" label="TS%" /></h3>
           <p className="muted hub-explain">Scoring efficiency, with threes and free throws counted.</p>
           <ol className="hub-list">

@@ -63,7 +63,13 @@ export default function StatsBoard() {
     const floor = Number(minMinutes);
     const list = scoped.filter((p) => playerMatchesQuery(p, q) && (!Number.isFinite(floor) || minMinutes === "" || (p.values.min ?? 0) > floor));
     const dir = sortDir === "asc" ? 1 : -1;
-    return [...list].sort((a, b) => ((a.values[sortKey] ?? 0) - (b.values[sortKey] ?? 0)) * dir);
+    // Players without the figure go last in either direction.
+    return [...list].sort((a, b) => {
+      const left = a.values[sortKey];
+      const right = b.values[sortKey];
+      if (left == null || right == null) return Number(left == null) - Number(right == null);
+      return (left - right) * dir;
+    });
   }, [scoped, q, sortKey, sortDir, minMinutes]);
 
   const callouts = useMemo(() => {

@@ -1,4 +1,4 @@
-import { cacheDeletePrefixAsync, cacheExpirePrefixAsync, cacheGet, cacheHydrateMany, cacheSet, dedupe, TTL } from "./cache";
+import { cacheExpirePrefixAsync, cacheGet, cacheHydrateMany, cacheSet, dedupe, TTL } from "./cache";
 import { upstashGet } from "./upstash-cache";
 import {
   fetchGoatBoxScore,
@@ -83,6 +83,8 @@ type SharedRefresh = {
   updatedAt: string;
   syncDone: Partial<Record<SyncSlot, string>>;
   backfillDone: boolean;
+  backfillCursor?: number;
+  lineupBackfillCursor?: number;
   seasonDirtyUntil: number;
   lastExpire: number;
 };
@@ -105,8 +107,10 @@ async function loadShared(): Promise<void> {
     if (date && (!local.syncDone[slot] || date > (local.syncDone[slot] ?? ""))) local.syncDone[slot] = date;
   }
   local.backfillDone ||= Boolean(shared.backfillDone);
+  local.backfillCursor = Math.max(local.backfillCursor, shared.backfillCursor ?? 0);
+  local.lineupBackfillCursor = Math.max(local.lineupBackfillCursor, shared.lineupBackfillCursor ?? 0);
   local.seasonDirtyUntil = Math.max(local.seasonDirtyUntil, shared.seasonDirtyUntil ?? 0);
-  local.lastExpire = Math.max(local.lastExpire, shared.lastExpire ?? 0);
+  local.lastExpire = shared.lastExpire ?? local.lastExpire;
 }
 
 function saveShared(): void {
@@ -116,6 +120,8 @@ function saveShared(): void {
     updatedAt: local.updatedAt,
     syncDone: local.syncDone,
     backfillDone: local.backfillDone,
+    backfillCursor: local.backfillCursor,
+    lineupBackfillCursor: local.lineupBackfillCursor,
     seasonDirtyUntil: local.seasonDirtyUntil,
     lastExpire: local.lastExpire,
   };
@@ -147,8 +153,8 @@ export function ingestedFinalIds(): number[] {
 }
 
 /**
- * Built boards are only marked stale, never deleted, so pages keep showing the last good
- * board while a new one is built. Raw BALLDONTLIE pages are deleted so the rebuild reads new data.
+ * Boards and raw BALLDONTLIE pages are only marked stale, never deleted, so pages keep showing the
+ * last good board while a new one is built from new data.
  */
 async function invalidateDerived(): Promise<void> {
   state().lastExpire = Date.now();
@@ -157,13 +163,13 @@ async function invalidateDerived(): Promise<void> {
     cacheExpirePrefixAsync("avg:"),
     cacheExpirePrefixAsync("power:"),
     cacheExpirePrefixAsync("lineup:"),
-    cacheDeletePrefixAsync("goat:/nba/v1/season_averages"),
-    cacheDeletePrefixAsync("goat:/nba/v1/team_season_averages"),
-    cacheDeletePrefixAsync("goat:/nba/v1/lineup_stats"),
-    cacheDeletePrefixAsync("goat:/nba/v1/lineups"),
-    cacheDeletePrefixAsync("goat:/v1/standings"),
-    cacheDeletePrefixAsync("goat:/v1/games"),
-    cacheDeletePrefixAsync("goat:/v1/stats"),
+    cacheExpirePrefixAsync("goat:/nba/v1/season_averages"),
+    cacheExpirePrefixAsync("goat:/nba/v1/team_season_averages"),
+    cacheExpirePrefixAsync("goat:/nba/v1/lineup_stats"),
+    cacheExpirePrefixAsync("goat:/nba/v1/lineups"),
+    cacheExpirePrefixAsync("goat:/v1/standings"),
+    cacheExpirePrefixAsync("goat:/v1/games"),
+    cacheExpirePrefixAsync("goat:/v1/stats"),
   ]);
 }
 
@@ -185,8 +191,8 @@ async function ingestFinal(gameId: number, homeId = 0, awayId = 0): Promise<void
 }
 
 async function syncSlowEndpoints(season: number): Promise<void> {
-  await cacheDeletePrefixAsync("goat:/nba/v1/season_averages");
-  await cacheDeletePrefixAsync("goat:/nba/v1/team_season_averages");
+  await cacheExpirePrefixAsync("goat:/nba/v1/season_averages");
+  await cacheExpirePrefixAsync("goat:/nba/v1/team_season_averages");
   for (const split of ["rs", "ps"] as const) {
     for (const item of SLOW_AVERAGES) {
       await fetchGoatSeasonAverages(season, split, item.category, item.type);
@@ -197,8 +203,16 @@ async function syncSlowEndpoints(season: number): Promise<void> {
   }
 }
 
-async function backfillHistory(): Promise<void> {
-  return withGoatPriority("background", () => backfillHistoryNow());
+/**
+ * Load the next slice of past seasons. Only the scheduled job calls this, so page visits never
+ * queue behind it, and the shared cursor lets each run carry on where the last one stopped.
+ */
+export async function advanceBackfill(): Promise<void> {
+  if (!goatEnabled()) return;
+  await loadShared();
+  if (state().backfillDone) return;
+  await dedupe("refresh:backfill", () => withGoatPriority("background", () => backfillHistoryNow()));
+  saveShared();
 }
 
 async function backfillHistoryNow(): Promise<void> {
@@ -233,18 +247,22 @@ async function backfillHistoryNow(): Promise<void> {
   }
 }
 
-export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: string; refreshed: number[] }> {
+/**
+ * Page visits run the light check. The twice-daily full reload takes minutes, longer than a visit
+ * keeps a Vercel function alive, so only the scheduled job runs it.
+ */
+export async function ensureFreshness(now = new Date(), scheduled = false): Promise<{ updatedAt: string; refreshed: number[] }> {
   if (!goatEnabled()) return { updatedAt: state().updatedAt, refreshed: [] };
   const current = state();
-  const slot = dueSyncSlot(now, current.syncDone);
-  if (Date.now() - current.lastPoll < TTL.games && current.updatedAt && !slot && current.backfillDone) {
+  const slot = scheduled ? dueSyncSlot(now, current.syncDone) : null;
+  if (Date.now() - current.lastPoll < TTL.games && current.updatedAt && !slot) {
     return { updatedAt: current.updatedAt, refreshed: [] };
   }
   return dedupe("refresh:poll", async () => {
     await loadShared();
     const latest = state();
-    const due = dueSyncSlot(now, latest.syncDone);
-    if (Date.now() - latest.lastPoll < TTL.games && latest.updatedAt && !due && latest.backfillDone) {
+    const due = scheduled ? dueSyncSlot(now, latest.syncDone) : null;
+    if (Date.now() - latest.lastPoll < TTL.games && latest.updatedAt && !due) {
       return { updatedAt: latest.updatedAt, refreshed: [] };
     }
     // Claim this poll right away so other instances skip it while it runs.
@@ -269,6 +287,13 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
       .filter((game) => isFinalGame(game))
       .map((game) => Number(game.id))
       .filter((id) => Number.isInteger(id) && latest.ingested.has(id) && !latest.lineupReady.has(id));
+    if (fresh.length) {
+      // Record this before the slow part. If the function stops halfway, the next poll still
+      // knows the boards are out of date.
+      latest.seasonDirtyUntil = Date.now() + 6 * 60 * 60 * 1000;
+      latest.lastExpire = 0;
+      saveShared();
+    }
     for (const id of [...fresh, ...retryLineups]) {
       const game = games.find((row) => Number(row.id) === id);
       await ingestFinal(
@@ -278,12 +303,12 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
       );
     }
     if (fresh.length) {
-      await cacheDeletePrefixAsync("goat:/nba/v1/season_averages");
-      await cacheDeletePrefixAsync("goat:/nba/v1/team_season_averages");
-      await cacheDeletePrefixAsync("goat:/nba/v1/lineup_stats");
-      await cacheDeletePrefixAsync("goat:/nba/v1/lineups");
-      await cacheDeletePrefixAsync("goat:/v1/games");
-      await cacheDeletePrefixAsync("goat:/v1/stats");
+      await cacheExpirePrefixAsync("goat:/nba/v1/season_averages");
+      await cacheExpirePrefixAsync("goat:/nba/v1/team_season_averages");
+      await cacheExpirePrefixAsync("goat:/nba/v1/lineup_stats");
+      await cacheExpirePrefixAsync("goat:/nba/v1/lineups");
+      await cacheExpirePrefixAsync("goat:/v1/games");
+      await cacheExpirePrefixAsync("goat:/v1/stats");
       for (const split of ["rs", "ps"] as const) {
         const season = nbaLatestSeason();
         await fetchGoatSeasonAverages(season, split, "general", "base");
@@ -297,16 +322,12 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
       await syncSlowEndpoints(nbaLatestSeason());
       latest.syncDone[due] = etToday(now);
     }
-    if (!latest.backfillDone) {
-      void dedupe("refresh:backfill", () => backfillHistory());
-    }
     // After games go final, BALLDONTLIE keeps correcting box scores for a while. Recheck every
     // 15 minutes in that window instead of on every 2.5-minute poll.
     const dirtyRecheck = Date.now() < latest.seasonDirtyUntil && Date.now() - latest.lastExpire >= DIRTY_RECHECK_MS;
     if (fresh.length || retryLineups.length || due || dirtyRecheck) {
       await invalidateDerived();
     }
-    if (fresh.length) latest.seasonDirtyUntil = Date.now() + 6 * 60 * 60 * 1000;
     latest.lastPoll = Date.now();
     latest.updatedAt = new Date().toISOString();
     cacheSet("refresh:updatedAt", latest.updatedAt, TTL.averages);
@@ -316,9 +337,9 @@ export async function ensureFreshness(now = new Date()): Promise<{ updatedAt: st
 }
 
 /** Start the freshness check without holding the page response. */
-export function kickFreshness(): void {
+export function kickFreshness(scheduled = false): void {
   if (!goatEnabled()) return;
-  void ensureFreshness().catch((error: unknown) => {
+  void ensureFreshness(new Date(), scheduled).catch((error: unknown) => {
     const message = error instanceof Error ? error.message : "refresh failed";
     console.error(`[balldontlie] freshness ${message}`);
   });

@@ -35,10 +35,10 @@ export function startWarmLoop(): void {
   if (process.env.VERCEL) return;
   if (warmState.ppWarmStarted || !goatEnabled()) return;
   warmState.ppWarmStarted = true;
-  const freshness = setInterval(() => kickFreshness(), FRESHNESS_EVERY_MS);
+  const freshness = setInterval(() => kickFreshness(true), FRESHNESS_EVERY_MS);
   const boards = setInterval(() => void warmMainBoards().catch(() => undefined), BOARDS_EVERY_MS);
   const first = setTimeout(() => {
-    kickFreshness();
+    kickFreshness(true);
     void warmMainBoards().catch(() => undefined);
   }, FIRST_RUN_DELAY_MS);
   // Timers must not keep the process alive on shutdown.

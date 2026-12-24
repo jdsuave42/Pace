@@ -18,7 +18,7 @@ import {
 } from "./metrics";
 import { keyConfigured } from "./balldontlie";
 import { goatEnabled, goatFailureMessage, withGoatPriority } from "./nba-goat";
-import { cachedCareerSeasons, liveQueryEligibility, loadLiveDesk, loadLiveQueryBoard, peekQueryBoard } from "./nba-live";
+import { cachedCareerSeasons, hydrateQueryBoards, liveQueryEligibility, loadLiveDesk, loadLiveQueryBoard, peekQueryBoard } from "./nba-live";
 import { keepEligibleRows } from "./query-eligibility";
 import { namedPlayers } from "./nba-roster";
 import { cachedUpdatedAt } from "./nba-refresh";
@@ -279,6 +279,7 @@ export async function loadNbaQueryDesk(from: number, to: number, split: SeasonSp
   const end = Math.min(deskSeason, Math.max(from, to));
   const seasons = nbaSeasonYears(start, end);
   const eligible = live ? await liveQueryEligibility() : sampleEligibleIds();
+  if (live) await hydrateQueryBoards(seasons.filter((season) => season < deskSeason), split);
   const boards: AnalyticsPayload[] = [];
   const missing: number[] = [];
   for (const season of seasons) {

@@ -1,5 +1,5 @@
 import { cacheHydrate, cachePeek } from "@/lib/cache";
-import { ensurePlayerSplits, loadLiveDesk, PLAYTYPE_VERSION } from "@/lib/nba-live";
+import { defensePoolReady, ensurePlayerSplits, loadLiveDesk, PLAYTYPE_VERSION } from "@/lib/nba-live";
 import type { AnalyticsPayload } from "@/lib/types";
 import { canonicalNbaPlayerId } from "@/lib/player-id";
 import { NBA_DESK_SEASON, parseSeason, parseSplit } from "@/lib/season";
@@ -17,8 +17,9 @@ export async function GET(request: Request) {
   const season = parseSeason(url.searchParams.get("season"), NBA_DESK_SEASON);
   const split = parseSplit(url.searchParams.get("split"));
   await cacheHydrate(`desk:${season}:${split}`);
-  const cached = cachePeek<AnalyticsPayload>(`desk:${season}:${split}`)?.players.find((row) => row.id === playerId);
-  if (cached?.percentiles.dfga36 != null && cached.values.dfga36 != null && cached.values.ptv === PLAYTYPE_VERSION) {
+  const board = cachePeek<AnalyticsPayload>(`desk:${season}:${split}`);
+  const cached = board?.players.find((row) => row.id === playerId);
+  if (cached && defensePoolReady(board) && cached.values.dfga36 != null && cached.values.ptv === PLAYTYPE_VERSION) {
     return Response.json({
       splitsStatus: "ready",
       values: cached.values,

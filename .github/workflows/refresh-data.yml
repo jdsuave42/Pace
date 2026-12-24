@@ -9,10 +9,14 @@ on:
 
 permissions: {}
 
+# One refresh at a time, so slow runs never pile up.
+concurrency:
+  group: refresh-nba-data
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - name: Call the refresh route
-        run: curl --silent --show-error --max-time 150 --retry 2 https://pace-and-pitch.vercel.app/api/sync
+        run: curl --silent --show-error --fail --max-time 310 https://pace-and-pitch.vercel.app/api/sync

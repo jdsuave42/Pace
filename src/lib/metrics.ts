@@ -142,37 +142,58 @@ export function percentileRank(values: number[], value: number, higherBetter: bo
   return Math.max(0, Math.min(99, Math.round(ranked)));
 }
 
+/** A missing rate stays missing. A player with no threes has no 3P%, not a 0% that ranks last. */
+function rate(n: number, d: number): number {
+  return d > 0 ? n / d : Number.NaN;
+}
+
+/** Fewer names than this is not a ranking. One player ranked alone would always read "50th". */
+export const MIN_LEAGUE_POOL = 20;
+const MIN_POSITION_POOL = 10;
+/** Shooting percentages also need real attempts per game before they are ranked. */
+const ATTEMPT_FLOOR: Record<string, string> = { fg3Pct: "fg3a", ftPct: "fta" };
+
+/** Ten minutes a game and about a seventh of the most games anyone has played so far. */
+export function nbaRankFloor(rows: Array<{ values: Record<string, number> }>): { gp: number; min: number } {
+  const most = rows.reduce((top, row) => Math.max(top, row.values.gp ?? 0), 0);
+  return { gp: Math.max(1, Math.floor(most * 0.15)), min: 10 };
+}
+
+function applyNbaPercentiles(rows: PlayerRow[]): void {
+  const floor = nbaRankFloor(rows);
+  const qualified = rows.filter((row) => (row.values.gp ?? 0) >= floor.gp && (row.values.min ?? 0) >= floor.min);
+  const rank = (group: PlayerRow[], target: "percentiles" | "positionalPercentiles", smallest: number) => {
+    for (const metric of NBA_RATE_METRICS) {
+      const attempts = ATTEMPT_FLOOR[metric.key];
+      const pool = group.filter((row) => Number.isFinite(row.values[metric.key]) && (!attempts || (row.values[attempts] ?? 0) >= 1));
+      if (pool.length < smallest) continue;
+      const values = pool.map((row) => row.values[metric.key]);
+      for (const row of pool) (row[target] ??= {})[metric.key] = percentileRank(values, row.values[metric.key], metric.higherBetter);
+    }
+  };
+  rank(qualified, "percentiles", MIN_LEAGUE_POOL);
+  for (const pos of new Set(qualified.map((row) => row.pos))) {
+    if (pos !== "—") rank(qualified.filter((row) => row.pos === pos), "positionalPercentiles", MIN_POSITION_POOL);
+  }
+}
+
 export function recomputeNbaPercentiles(rows: PlayerRow[]): void {
   for (const row of rows) {
     row.percentiles = {};
     row.positionalPercentiles = {};
   }
-  applyPercentiles(rows, NBA_RATE_METRICS);
-  applyPositionalPercentiles(rows, NBA_RATE_METRICS);
+  applyNbaPercentiles(rows);
 }
 
-function applyPercentiles(rows: PlayerRow[], metrics: MetricDef[], target: "percentiles" | "positionalPercentiles" = "percentiles"): void {
+function applyPercentiles(rows: PlayerRow[], metrics: MetricDef[]): void {
   for (const metric of metrics) {
     const vals = rows.map((r) => r.values[metric.key]).filter((value) => Number.isFinite(value));
     for (const row of rows) {
       const value = row.values[metric.key];
       if (!Number.isFinite(value) || !vals.length) continue;
-      if (["dfga36", "dfgDiff", "rimDfga36", "rimDiff"].includes(metric.key) && vals.length < 20) continue;
-      const bucket = target === "percentiles" ? row.percentiles : (row.positionalPercentiles ??= {});
-      bucket[metric.key] = percentileRank(vals, value, metric.higherBetter);
+      row.percentiles[metric.key] = percentileRank(vals, value, metric.higherBetter);
     }
   }
-}
-
-function applyPositionalPercentiles(rows: PlayerRow[], metrics: MetricDef[]): void {
-  const groups = new Map<string, PlayerRow[]>();
-  for (const row of rows) {
-    const key = row.pos || "—";
-    const list = groups.get(key) ?? [];
-    list.push(row);
-    groups.set(key, list);
-  }
-  for (const group of groups.values()) applyPercentiles(group, metrics, "positionalPercentiles");
 }
 
 export function buildNbaRows(
@@ -195,9 +216,9 @@ export function buildNbaRows(
   const leagueEfg = div(totals.fgm + 0.5 * totals.fg3m, totals.fga);
 
   const players: PlayerRow[] = raw.map((p) => {
-    const ts = div(p.pts, 2 * (p.fga + 0.44 * p.fta));
-    const efg = div(p.fgm + 0.5 * p.fg3m, p.fga);
-    const min = p.min || 1;
+    const ts = rate(p.pts, 2 * (p.fga + 0.44 * p.fta));
+    const efg = rate(p.fgm + 0.5 * p.fg3m, p.fga);
+    const min = p.min > 0 ? p.min : Number.NaN;
     const plays = p.fga + 0.44 * p.fta + p.tov;
     const values: Record<string, number> = {
       gp: p.gp,
@@ -219,20 +240,20 @@ export function buildNbaRows(
       ts,
       rts: ts - leagueTs,
       efg,
-      astTo: div(p.ast, p.tov),
+      astTo: rate(p.ast, p.tov),
       pts36: (p.pts / min) * 36,
       reb36: (p.reb / min) * 36,
       ast36: (p.ast / min) * 36,
       stl36: (p.stl / min) * 36,
       blk36: (p.blk / min) * 36,
       stocks36: ((p.stl + p.blk) / min) * 36,
-      tpar: div(p.fg3a, p.fga),
-      ftr: div(p.fta, p.fga),
-      tovPct: div(p.tov, plays),
-      tovEcon: 1 - div(p.tov, plays),
-      fgPct: div(p.fgm, p.fga),
-      fg3Pct: div(p.fg3m, p.fg3a),
-      ftPct: div(p.ftm, p.fta),
+      tpar: rate(p.fg3a, p.fga),
+      ftr: rate(p.fta, p.fga),
+      tovPct: rate(p.tov, plays),
+      tovEcon: 1 - rate(p.tov, plays),
+      fgPct: rate(p.fgm, p.fga),
+      fg3Pct: rate(p.fg3m, p.fg3a),
+      ftPct: rate(p.ftm, p.fta),
       fg3a36: (p.fg3a / min) * 36,
       fga36: (p.fga / min) * 36,
       fta36: (p.fta / min) * 36,
@@ -242,6 +263,9 @@ export function buildNbaRows(
       for (const [key, value] of Object.entries(extra)) {
         if (Number.isFinite(value)) values[key] = value;
       }
+    }
+    for (const key of Object.keys(values)) {
+      if (!Number.isFinite(values[key])) delete values[key];
     }
     void salt;
     void options.live;
@@ -257,8 +281,7 @@ export function buildNbaRows(
     };
   });
 
-  applyPercentiles(players, NBA_RATE_METRICS);
-  applyPositionalPercentiles(players, NBA_RATE_METRICS);
+  applyNbaPercentiles(players);
   return { players, league: { ts: leagueTs, efg: leagueEfg } };
 }
 

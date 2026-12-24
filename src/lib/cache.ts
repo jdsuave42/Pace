@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { externalCacheMode, upstashDelete, upstashDeletePrefix, upstashGet, upstashMGet, upstashSet } from "./upstash-cache";
+import { externalCacheMode, upstashDelete, upstashDeletePrefix, upstashGet, upstashMarkStale, upstashMGet, upstashSet, upstashStaleMarks, type RemoteEntry } from "./upstash-cache";
+import { nbaLatestSeason } from "./season";
 
 export { externalCacheMode };
 
-type Entry<T> = { value: T; expires: number };
-type DiskEntry = { key: string; value: unknown; expires: number };
+type Entry<T> = { value: T; expires: number; at?: number };
+type DiskEntry = { key: string; value: unknown; expires: number; at?: number };
 
 export type GoatPriority = "core" | "normal" | "background";
 
@@ -29,6 +30,8 @@ const store = globalThis as unknown as {
   ppBackgroundPausedUntil?: number;
   ppDiskReady?: boolean;
   ppBackground?: Set<Promise<unknown>>;
+  ppMarksAt?: number;
+  ppMarks?: Map<string, number>;
 };
 
 /** Four parallel reads with a 110 ms start gap stays under the per-minute ceiling below. */
@@ -67,13 +70,13 @@ function persistable(key: string, ttlMs: number): boolean {
   return /^(desk:|power:|live:|queryboard:|goat:|games:|meta:|refresh:)/.test(key);
 }
 
-function writeDisk(key: string, value: unknown, expires: number): void {
+function writeDisk(key: string, value: unknown, expires: number, at = Date.now()): void {
   if (typeof window !== "undefined") return;
   try {
     mkdirSync(cacheDir(), { recursive: true });
     const target = diskFile(key);
     const temp = `${target}.${process.pid}.tmp`;
-    const payload: DiskEntry = { key, value, expires };
+    const payload: DiskEntry = { key, value, expires, at };
     writeFileSync(temp, JSON.stringify(payload));
     renameSync(temp, target);
   } catch {
@@ -93,7 +96,7 @@ function readDisk(key: string): Entry<unknown> | undefined {
   try {
     const parsed = JSON.parse(readFileSync(diskFile(key), "utf8")) as DiskEntry;
     if (!parsed || parsed.key !== key) return undefined;
-    return { value: parsed.value, expires: parsed.expires };
+    return { value: parsed.value, expires: parsed.expires, at: parsed.at };
   } catch {
     return undefined;
   }
@@ -109,7 +112,7 @@ function hydrateDisk(): void {
       try {
         const parsed = JSON.parse(readFileSync(join(cacheDir(), name), "utf8")) as DiskEntry;
         if (!parsed?.key) continue;
-        store.ppCache!.set(parsed.key, { value: parsed.value, expires: parsed.expires });
+        store.ppCache!.set(parsed.key, { value: parsed.value, expires: parsed.expires, at: parsed.at });
       } catch {
         // Skip a corrupt cache file and keep serving the rest.
       }
@@ -148,21 +151,84 @@ export function cacheFresh(key: string): boolean {
 
 export function cacheSet<T>(key: string, value: T, ttlMs: number): void {
   const expires = Date.now() + ttlMs;
-  cacheMap().set(key, { value, expires });
+  cacheMap().set(key, { value, expires, at: Date.now() });
   if (persistable(key, ttlMs)) writeDisk(key, value, expires);
   if (persistable(key, ttlMs) || ttlMs >= TTL.finished) trackBackground(upstashSet(key, value, expires));
 }
 
-/** Pull one Upstash entry into memory when this process has not seen the key yet. */
+/** Prefixes that go out of date together when games finish. */
+const MARKED_PREFIXES = [
+  "desk:",
+  "avg:",
+  "power:",
+  "lineup:",
+  "goat:/nba/v1/season_averages",
+  "goat:/nba/v1/team_season_averages",
+  "goat:/nba/v1/lineup_stats",
+  "goat:/nba/v1/lineups",
+  "goat:/v1/standings",
+  "goat:/v1/games",
+  "goat:/v1/stats",
+] as const;
+const MARKS_EVERY_MS = 30 * 1000;
+
+function markFor(key: string): number {
+  let latest = 0;
+  for (const [prefix, at] of store.ppMarks ?? []) {
+    if (at > latest && key.startsWith(prefix)) latest = at;
+  }
+  return latest;
+}
+
+/** Finished seasons never change, so a refresh leaves their boards and raw pages alone. */
+function coversFinishedSeason(key: string): boolean {
+  const year = /^(?:desk|avg):(\d{4})|^power:dtov:(\d{4})|[?&]seasons?(?:%5B%5D|\[\])?=(\d{4})/.exec(key);
+  const season = Number(year?.[1] ?? year?.[2] ?? year?.[3]);
+  return Number.isInteger(season) && season > 0 && season < nbaLatestSeason();
+}
+
+function applyMark(key: string, entry: Entry<unknown>): Entry<unknown> {
+  const mark = markFor(key);
+  if (!mark || (entry.at ?? 0) > mark || entry.expires <= mark || coversFinishedSeason(key)) return entry;
+  return { ...entry, expires: mark };
+}
+
+/** Learn what other server instances marked out of date, at most twice a minute. */
+async function syncMarks(): Promise<void> {
+  if (Date.now() - (store.ppMarksAt ?? 0) < MARKS_EVERY_MS) return;
+  await dedupe("stale-marks", async () => {
+    const marks = await upstashStaleMarks(MARKED_PREFIXES);
+    if (!marks) return;
+    store.ppMarksAt = Date.now();
+    store.ppMarks ??= new Map();
+    for (const [prefix, at] of marks) {
+      if (at <= (store.ppMarks.get(prefix) ?? 0)) continue;
+      store.ppMarks.set(prefix, at);
+      for (const [key, entry] of cacheMap()) {
+        if (key.startsWith(prefix)) cacheMap().set(key, applyMark(key, entry));
+      }
+    }
+  });
+}
+
+function adoptRemote(key: string, remote: RemoteEntry): void {
+  const local = cacheMap().get(key);
+  if (local && (local.at ?? 0) > remote.at) return;
+  cacheMap().set(key, applyMark(key, { value: remote.value, expires: remote.expires, at: remote.at }));
+}
+
+/** Pull one Upstash entry into memory when this process has no fresh copy. */
 export async function cacheHydrate(key: string): Promise<void> {
-  if (cacheFresh(key) || externalCacheMode() !== "upstash") return;
+  if (externalCacheMode() !== "upstash") return;
+  await syncMarks();
+  if (cacheFresh(key)) return;
   const remote = await upstashGet(key);
-  if (!remote) return;
-  cacheMap().set(key, { value: remote.value, expires: remote.expires });
+  if (remote) adoptRemote(key, remote);
 }
 
 export async function cacheHydrateMany(keys: string[]): Promise<void> {
   if (externalCacheMode() !== "upstash" || !keys.length) return;
+  await syncMarks();
   for (let index = 0; index < keys.length; index += 8) {
     const slice = keys.slice(index, index + 8);
     let rows = await upstashMGet(slice);
@@ -170,17 +236,18 @@ export async function cacheHydrateMany(keys: string[]): Promise<void> {
     if (!rows) {
       for (const key of slice) {
         const remote = await upstashGet(key);
-        if (remote) cacheMap().set(key, { value: remote.value, expires: remote.expires });
+        if (remote) adoptRemote(key, remote);
       }
       continue;
     }
-    for (const row of rows) cacheMap().set(row.key, { value: row.value, expires: row.expires });
+    for (const row of rows) adoptRemote(row.key, row);
   }
 }
 
 export async function cacheSetAndWait<T>(key: string, value: T, ttlMs: number): Promise<void> {
-  cacheSet(key, value, ttlMs);
   const expires = Date.now() + ttlMs;
+  cacheMap().set(key, { value, expires, at: Date.now() });
+  if (persistable(key, ttlMs)) writeDisk(key, value, expires);
   if (persistable(key, ttlMs) || ttlMs >= TTL.finished) await upstashSet(key, value, expires);
 }
 
@@ -205,25 +272,19 @@ export function cacheExpire(key: string): void {
   const hit = cacheMap().get(key);
   if (!hit) return;
   const expires = Date.now() - 1;
-  cacheMap().set(key, { value: hit.value, expires });
-  if (readDisk(key)) writeDisk(key, hit.value, expires);
+  cacheMap().set(key, { ...hit, expires });
+  if (readDisk(key)) writeDisk(key, hit.value, expires, hit.at ?? 0);
 }
 
 export async function cacheExpirePrefixAsync(prefix: string): Promise<void> {
   for (const key of [...cacheMap().keys()]) {
-    if (key.startsWith(prefix)) cacheExpire(key);
+    if (key.startsWith(prefix) && !coversFinishedSeason(key)) cacheExpire(key);
   }
-  // Other server instances keep their own stale copy and rebuild it on their next read.
-  await upstashDeletePrefix(prefix);
-}
-
-export async function cacheDeletePrefixAsync(prefix: string): Promise<void> {
-  const keys = [...cacheMap().keys()].filter((key) => key.startsWith(prefix));
-  for (const key of keys) {
-    cacheMap().delete(key);
-    removeDisk(key);
-  }
-  await upstashDeletePrefix(prefix);
+  // The shared copy stays readable. Other instances see the mark, keep serving, and rebuild behind it.
+  const at = Date.now();
+  store.ppMarks ??= new Map();
+  store.ppMarks.set(prefix, at);
+  await upstashMarkStale(prefix, at);
 }
 
 /** Stay under BALLDONTLIE GOAT's 600 requests per minute. */

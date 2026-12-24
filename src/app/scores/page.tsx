@@ -10,7 +10,7 @@ import { TEAM_METRIC_IDS } from "@/lib/metricGlossary";
 import LastUpdated from "@/components/LastUpdated";
 import SeasonSelect, { useNbaSeason } from "@/components/SeasonSelect";
 import Monogram from "@/components/Monogram";
-import { etDateStamp, formatTipoff, gameScoreLabel } from "@/lib/format";
+import { etDateStamp, fmt, fmtPct, formatTipoff, gameScoreLabel } from "@/lib/format";
 
 function scoreTip(row: { status: string; time: string; date: string }): string {
   const underway = /final|live|progress|half|qtr|quarter/i.test(row.status);
@@ -168,7 +168,7 @@ function PlayerRates({ title, players }: { title: string; players: PlayerRow[] }
         <p key={player.id}>
           <Monogram name={player.name} team={player.team} />
           <Link href={`/player/nba/${player.id}`}>{player.name}</Link>
-          {" · "}<MetricTooltip id="ts" label="TS%" /> {((player.values.ts ?? 0) * 100).toFixed(1)}% · <MetricTooltip id="pts36" label="PTS/36" /> {(player.values.pts36 ?? 0).toFixed(1)} · <MetricTooltip id="min" label="MIN" /> {(player.values.min ?? 0).toFixed(1)}
+          {" · "}<MetricTooltip id="ts" label="TS%" /> {fmtPct(player.values.ts)} · <MetricTooltip id="pts36" label="PTS/36" /> {fmt(player.values.pts36)} · <MetricTooltip id="min" label="MIN" /> {(player.values.min ?? 0).toFixed(1)}
         </p>
       ))}
     </div>

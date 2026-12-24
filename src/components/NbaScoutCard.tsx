@@ -1,5 +1,7 @@
 "use client";
 
+import { fmtPct } from "@/lib/format";
+import { nbaRankFloor } from "@/lib/metrics";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import MetricTooltip from "@/components/MetricTooltip";
@@ -122,9 +124,10 @@ export default function NbaScoutCard({
     return () => window.removeEventListener("keydown", onKey);
   }, [share]);
 
-  const peers = data.players.filter((row) => row.pos === player.pos && row.appeared !== false).length;
+  const floor = nbaRankFloor(data.players);
+  const field = data.players.filter((row) => (row.values.gp ?? 0) >= floor.gp && (row.values.min ?? 0) >= floor.min);
+  const peers = field.filter((row) => row.pos === player.pos).length;
   const appeared = player.appeared !== false;
-  const field = data.players.filter((row) => row.appeared !== false);
   const live = data.mode === "live";
 
   async function exportShareCard(mode: "download" | "copy") {
@@ -229,7 +232,7 @@ export default function NbaScoutCard({
         ))}
       </section>
       <section className="card scout-panel">
-        <p className="scout-takeaway">{player.name} is at {showMetric(metric("ts"), player.values.ts ?? 0)} TS% and {showMetric(metric("pts36"), player.values.pts36 ?? 0)} PTS/36, with {showMetric(metric("ast36"), player.values.ast36 ?? 0)} AST/36.</p>
+        <p className="scout-takeaway">{player.name} is at {showMetric(metric("ts"), player.values.ts)} TS% and {showMetric(metric("pts36"), player.values.pts36)} PTS/36, with {showMetric(metric("ast36"), player.values.ast36)} AST/36.</p>
         <p className="scout-role">{roleLine(player)}</p>
         <div className="scout-row two scout-signature">
           <PercentGroup title="Scoring" keys={["ts", "pts36", "efg", "ftr", "fg3a36", "fga36", "fta36"]} metric={metric} player={player} scope={scope} />
@@ -245,10 +248,10 @@ export default function NbaScoutCard({
           ) : (
           <div className="factor-grid">
             {[
-              ["efg", "Shot making", showMetric(metric("efg"), player.values.efg ?? 0)],
-              ["ballSecurity", "Ball security", `${((player.values.tovEcon ?? (1 - (player.values.tovPct ?? 0))) * 100).toFixed(1)}%`],
+              ["efg", "Shot making", showMetric(metric("efg"), player.values.efg)],
+              ["ballSecurity", "Ball security", fmtPct(player.values.tovEcon)],
               ["orebPct", "Offensive glass", showMetric(metric("orebPct"), player.values.orebPct)],
-              ["ftr", "Free throws", showMetric(metric("ftr"), player.values.ftr ?? 0)],
+              ["ftr", "Free throws", showMetric(metric("ftr"), player.values.ftr)],
               ["rimPressure", "Rim pressure", player.values.rimDiff == null ? (data.splitsStatus === "warming" ? "Loading" : "Not available for this season.") : (50 + player.values.rimDiff * 100).toFixed(1)],
               ["drbPct", "Defensive glass", showMetric(metric("drbPct"), player.values.drbPct)],
             ].map(([id, label, value]) => {
@@ -264,8 +267,8 @@ export default function NbaScoutCard({
         </section>
       <p className="muted scout-scope">
         {scope === "league"
-          ? `League percentiles compare this player with all ${field.length} names who appeared in this split.`
-          : `Positional percentiles compare this player with the ${peers} listed ${player.pos} names who appeared in this split.`}
+          ? `League percentiles compare this player with the ${field.length} names with regular minutes in this split.`
+          : `Positional percentiles compare this player with the ${peers} listed ${player.pos} names with regular minutes in this split.`}
         {" "}A higher percentile is the better result, including where a lower raw rate is preferred.
       </p>
 
@@ -384,7 +387,7 @@ export default function NbaScoutCard({
 function roleLine(player: PlayerRow): string {
   const roles = [
     (player.values.ast36 ?? 0) >= 6 ? "Playmaking Hub" : (player.values.pts36 ?? 0) >= 22 ? "Primary Scorer" : (player.values.reb36 ?? 0) >= 10 ? "Glass Anchor" : "Rotation Wing",
-    (player.values.ts ?? 0) >= 0.6 ? "Elite Efficiency" : (player.values.ts ?? 0) >= 0.55 ? "Steady Efficiency" : "Developing Efficiency",
+    (player.values.ts ?? 0) >= 0.6 ? "Elite Efficiency" : (player.values.ts ?? 0) >= 0.55 ? "Steady Efficiency" : player.values.ts == null ? "No shots yet" : "Developing Efficiency",
   ];
   return roles.join(" · ");
 }

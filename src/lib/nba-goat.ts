@@ -176,7 +176,7 @@ async function fetchGoatPath<T>(path: string, ttlMs: number): Promise<T | null> 
   if (!key) return null;
   const priority = goatPriority(path);
   return enqueueGoat(priority, async () => {
-    const attempts = priority === "background" ? 1 : 4;
+    const attempts = priority === "background" ? 3 : 4;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       try {
         const res = await fetch(`https://api.balldontlie.io${path}`, {
@@ -188,7 +188,9 @@ async function fetchGoatPath<T>(path: string, ttlMs: number): Promise<T | null> 
         if (res.status === 429) {
           if (priority === "background") {
             pauseBackground(1_500);
-            return null;
+            if (attempt === attempts - 1) return null;
+            await sleep(retryDelayMs(res, attempt));
+            continue;
           }
           if (attempt < attempts - 1) {
             await sleep(retryDelayMs(res, attempt));
@@ -198,7 +200,7 @@ async function fetchGoatPath<T>(path: string, ttlMs: number): Promise<T | null> 
           return null;
         }
         if (!res.ok) {
-          if (priority !== "background" && res.status >= 500 && attempt < attempts - 1) {
+          if (res.status >= 500 && attempt < attempts - 1) {
             await sleep(retryDelayMs(res, attempt));
             continue;
           }
@@ -212,11 +214,11 @@ async function fetchGoatPath<T>(path: string, ttlMs: number): Promise<T | null> 
         return body;
       } catch (error) {
         const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-        if (priority === "background") return null;
         if (attempt < attempts - 1) {
           await sleep([1500, 3000, 6000][Math.min(attempt, 2)] ?? 6000);
           continue;
         }
+        if (priority === "background") return null;
         rememberFailure(0, path, timedOut ? "timed out" : error instanceof Error ? error.message : "network error");
         return null;
       }
@@ -225,12 +227,21 @@ async function fetchGoatPath<T>(path: string, ttlMs: number): Promise<T | null> 
   });
 }
 
+function feedsBoard(path: string): boolean {
+  return /^\/(nba\/v1\/(season_averages|team_season_averages|lineup_stats|lineups)|v1\/(standings|games|stats))\b/.test(path);
+}
+
 export async function goatGet<T>(path: string, ttlMs = TTL.averages, fresh = false): Promise<T | null> {
   if (!goatEnabled()) return null;
   const cacheKey = `goat:${path}`;
   if (!fresh) await cacheHydrate(cacheKey);
   if (!fresh && cacheFresh(cacheKey)) return cacheGet<T>(cacheKey) ?? null;
   const stale = fresh ? undefined : cachePeek<T>(cacheKey);
+  if (stale !== undefined && feedsBoard(path)) {
+    // Boards already serve their own last copy while they rebuild. Building from an old page here
+    // would store old figures as new for another six hours, so wait and keep the old page as a spare.
+    return (await dedupe(cacheKey, () => fetchGoatPath<T>(path, ttlMs))) ?? stale;
+  }
   if (stale !== undefined) {
     void dedupe(cacheKey, () => fetchGoatPath<T>(path, ttlMs));
     return stale;
@@ -241,7 +252,11 @@ export async function goatGet<T>(path: string, ttlMs = TTL.averages, fresh = fal
   });
 }
 
-/** Follow `meta.next_cursor` until it is absent. The page ceiling only stops a broken cursor loop. */
+/**
+ * Follow `meta.next_cursor` until it is absent. The page ceiling only stops a broken cursor loop.
+ * A list with a missing page returns null: a partial list would drop players without any warning.
+ * Pages that did arrive stay cached, so the next try only fetches what is missing.
+ */
 export async function goatPages(path: string, ttlMs = TTL.averages, maxPages = 200): Promise<unknown[] | null> {
   const rows: unknown[] = [];
   let cursor: string | null = null;
@@ -252,10 +267,10 @@ export async function goatPages(path: string, ttlMs = TTL.averages, maxPages = 2
       await new Promise((resolve) => setTimeout(resolve, 750));
     }
     const body: PageBody | null = await goatGet<PageBody>(`${path}${cursorQ}`, ttlMs);
-    if (!body) return page === 0 ? null : rows;
+    if (!body) return null;
     if (!Array.isArray(body.data)) {
       rememberFailure(200, path, "response was missing a data array");
-      return page === 0 ? null : rows;
+      return null;
     }
     rows.push(...body.data);
     const next = body.meta?.next_cursor;

@@ -1,5 +1,5 @@
-import { cacheFresh, cacheGet, cacheHydrate, cachePeek, cacheSet, cacheSetAndWait, dedupe, TTL } from "./cache";
-import { buildNbaRows, recomputeNbaPercentiles } from "./metrics";
+import { cacheFresh, cacheGet, cacheHydrate, cacheHydrateMany, cachePeek, cacheSet, cacheSetAndWait, dedupe, TTL } from "./cache";
+import { buildNbaRows, MIN_LEAGUE_POOL, recomputeNbaPercentiles } from "./metrics";
 import {
   fetchGoatActivePlayers,
   fetchGoatPlayersByIds,
@@ -37,7 +37,7 @@ import { isNbaMatchup, isNbaTeamAbbr, isNbaTeamId, isNbaTeamRow } from "./nba-te
 import { applyDtovInfluence, turnoverRatePct } from "./dtov";
 import { leagueAverage, rankTeamPower, type TeamPower } from "./nba-power";
 import { cachedUpdatedAt, kickFreshness, markUpdated } from "./nba-refresh";
-import { nbaLatestSeason, nbaSeasonYears, seasonAfterEmptyCheck, type SeasonSplit } from "./season";
+import { NBA_QUERY_FIRST_SEASON, nbaLatestSeason, nbaSeasonYears, seasonAfterEmptyCheck, type SeasonSplit } from "./season";
 import type { AnalyticsPayload, NbaRaw, PlayerRow } from "./types";
 import type { LineupPlayer } from "./nba-lineup-rosters";
 
@@ -190,7 +190,6 @@ function extrasFromBags(
   const rimFga = per36(num(bags.rim ?? {}, "fga_lt_06"), line.min);
   if (rimFga != null) extras.rimDfga36 = rimFga;
   const play = bags.playtypes ?? {};
-  if (bags.playtypes) extras.ptv = PLAYTYPE_VERSION;
   const freq = (keys: string[]) => {
     const values = keys.map((key) => num(play[key] ?? {}, "poss_pct", "freq", "frequency")).filter((value): value is number => value != null);
     if (!values.length) return undefined;
@@ -257,6 +256,7 @@ export async function liveClubAbbr(teamId: number): Promise<string | null> {
 }
 
 async function liveTeams(): Promise<LiveTeam[]> {
+  await cacheHydrate("live:teams");
   const cached = cacheGet<LiveTeam[]>("live:teams");
   if (cached) return cached.filter((team) => isNbaTeamRow(team));
   const rows = (await fetchGoatTeams()) as Array<{
@@ -299,6 +299,7 @@ function rememberPlayers(rows: ActivePlayer[]): void {
 }
 
 async function activeIndex(): Promise<Map<number, ActivePlayer>> {
+  await cacheHydrate("live:active");
   const cached = cacheGet<Array<[number, ActivePlayer]>>("live:active");
   if (cached) return new Map(cached);
   const rows = ((await fetchGoatActivePlayers()) ?? []) as ActivePlayer[];
@@ -318,6 +319,7 @@ async function activeIndex(): Promise<Map<number, ActivePlayer>> {
 
 async function playerDirectory(ids: number[]): Promise<Map<number, ActivePlayer>> {
   const active = await activeIndex();
+  await cacheHydrate("live:players");
   const map = new Map(cachePeek<Array<[number, ActivePlayer]>>("live:players") ?? []);
   for (const [id, player] of active) map.set(id, player);
   const missing = [...new Set(ids.filter((id) => {
@@ -337,6 +339,7 @@ async function playerDirectory(ids: number[]): Promise<Map<number, ActivePlayer>
 
 async function resolveLiveSeason(): Promise<number> {
   const latest = nbaLatestSeason();
+  await cacheHydrate("live:active-season");
   const cached = cacheGet<number>("live:active-season");
   if (cached && cached >= latest) return cached;
   return dedupe("live:active-season", async () => {
@@ -357,6 +360,7 @@ async function resolveLiveSeason(): Promise<number> {
 
 async function recentTeamIndex(season: number): Promise<Map<number, TeamStamp>> {
   const key = `live:recent-teams:${season}`;
+  await cacheHydrate(key);
   const cached = cacheGet<Array<[number, TeamStamp]>>(key);
   if (cached) return new Map(cached);
   return dedupe(key, async () => {
@@ -551,8 +555,7 @@ async function buildCoreDesk(season: number, split: SeasonSplit, rows: SeasonAve
 function hydrateDesk(season: number, split: SeasonSplit): Promise<void> {
   return dedupe(`desk-extra:${season}:${split}`, async () => {
     const key = `desk:${season}:${split}`;
-    const current = cachePeek<AnalyticsPayload>(key);
-    if (!current?.players.length) return;
+    if (!cachePeek<AnalyticsPayload>(key)?.players.length) return;
     const [usage, passing, hustle, defense, rim, possessions, isolation, spotup, transition, cut, roll, ballhandler, putback] = await Promise.all([
       fetchGoatSeasonAverages(season, split, "general", "usage"),
       fetchGoatSeasonAverages(season, split, "tracking", "passing"),
@@ -584,6 +587,12 @@ function hydrateDesk(season: number, split: SeasonSplit): Promise<void> {
       putback: indexByPlayer(putback),
     };
     const base = await fetchGoatSeasonAverages(season, split, "general", "base");
+    const playTypes = [isolation, spotup, transition, cut, roll, ballhandler, putback];
+    const playTypesReady = playTypes.every((rows) => rows != null);
+    const complete = playTypesReady && [usage, passing, hustle, defense, rim, possessions, base].every((rows) => rows != null);
+    // The fetches above take a while. Add to the board as it is now, not as it was when they started.
+    const current = cachePeek<AnalyticsPayload>(key);
+    if (!current?.players.length) return;
     const minutes = new Map<number, number>();
     for (const row of (base ?? []) as SeasonAverageRow[]) {
       const mapped = mapSeasonLine(row);
@@ -593,7 +602,7 @@ function hydrateDesk(season: number, split: SeasonSplit): Promise<void> {
       const id = parseLivePlayerId(player.id);
       if (!id) return player;
       const extra = extrasFromBags(
-        { min: minutes.get(id) ?? 0 },
+        { min: minutes.get(id) ?? player.values.min ?? 0 },
         {
           usage: maps.usage.get(id),
           passing: maps.passing.get(id),
@@ -601,7 +610,8 @@ function hydrateDesk(season: number, split: SeasonSplit): Promise<void> {
           defense: maps.defense.get(id),
           rim: maps.rim.get(id),
           possessions: maps.possessions.get(id),
-          playtypes: {
+          // A combined play-type figure with one type missing would be wrong, so wait for all of them.
+          playtypes: !playTypesReady ? undefined : {
             isolation: maps.isolation.get(id) ?? {},
             spotup: maps.spotup.get(id) ?? {},
             transition: maps.transition.get(id) ?? {},
@@ -613,12 +623,14 @@ function hydrateDesk(season: number, split: SeasonSplit): Promise<void> {
         },
         { ts: current.league.ts },
       );
+      if (playTypesReady) extra.ptv = PLAYTYPE_VERSION;
       return { ...player, values: { ...player.values, ...extra } };
     });
     recomputeNbaPercentiles(players);
     await cacheSetAndWait(key, { ...current, players }, TTL.averages);
-    await cacheSetAndWait(`desk-tracking-at:${season}:${split}`, Date.now(), TTL.averages);
-    void seasonIndex(split);
+    // Only a full pass counts as done. After a partial one, the next scheduled run fetches the rest.
+    if (complete) await cacheSetAndWait(`desk-tracking-at:${season}:${split}`, Date.now(), TTL.averages);
+    else console.error(`[balldontlie] tracking figures for ${season} ${split} are incomplete, will retry`);
   }).catch((error: unknown) => {
     const message = error instanceof Error ? error.message : "hydrate failed";
     console.error(`[balldontlie] desk hydrate ${message}`);
@@ -634,11 +646,15 @@ function hasAny(player: PlayerRow, keys: string[]): boolean {
   return keys.some((key) => player.values[key] != null && Number.isFinite(player.values[key]));
 }
 
+/** Enough of the league has contest figures for one player to be ranked against it. */
+export function defensePoolReady(desk: AnalyticsPayload | null | undefined): boolean {
+  return Boolean(desk?.players.some((player) => player.percentiles.dfga36 != null));
+}
+
 async function ensureContestingPool(season: number, split: SeasonSplit, deskKey: string): Promise<void> {
   const desk = cachePeek<AnalyticsPayload>(deskKey);
   if (!desk?.players.length) return;
-  const covered = desk.players.filter((player) => Number.isFinite(player.values.dfga36)).length;
-  if (covered >= 20 && desk.players.some((player) => player.percentiles.dfga36 != null)) return;
+  if (defensePoolReady(desk)) return;
   const [defense, rim] = await Promise.all([
     fetchGoatSeasonAverages(season, split, "defense", "overall"),
     fetchGoatSeasonAverages(season, split, "defense", "less_than_6ft"),
@@ -679,10 +695,10 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
   const pooled = cachePeek<AnalyticsPayload>(deskKey);
   const pooledPlayer = pooled?.players.find((player) => player.id === playerId);
   const current_ = (row?: PlayerRow) => row?.values.ptv === PLAYTYPE_VERSION;
-  if (pooledPlayer && current_(pooledPlayer) && hasAny(pooledPlayer, PLAYTYPE_KEYS) && hasAny(pooledPlayer, DEFENSE_KEYS) && pooledPlayer.percentiles.dfga36 != null) {
+  if (pooledPlayer && current_(pooledPlayer) && hasAny(pooledPlayer, PLAYTYPE_KEYS) && hasAny(pooledPlayer, DEFENSE_KEYS) && defensePoolReady(pooled)) {
     return "ready";
   }
-  if (current && current_(current) && hasAny(current, PLAYTYPE_KEYS) && hasAny(current, DEFENSE_KEYS) && current.percentiles.dfga36 != null) {
+  if (current && current_(current) && hasAny(current, PLAYTYPE_KEYS) && hasAny(current, DEFENSE_KEYS) && defensePoolReady(desk)) {
     return "ready";
   }
   if (marked === "unavailable" && current_(current) && current && !hasAny(current, PLAYTYPE_KEYS) && !hasAny(current, DEFENSE_KEYS)) return "unavailable";
@@ -736,6 +752,7 @@ export async function ensurePlayerSplits(season: number, split: SeasonSplit, pla
     },
     { ts: latest.league.ts },
   );
+  extra.ptv = PLAYTYPE_VERSION;
   const players = latest.players.map((row) => row.id === playerId ? { ...row, values: { ...row.values, ...extra } } : row);
   recomputeNbaPercentiles(players);
   await cacheSetAndWait(deskKey, { ...latest, players }, TTL.averages);
@@ -751,9 +768,10 @@ export async function loadLiveDesk(season: number, split: SeasonSplit, playerId?
   kickFreshness();
   const key = `desk:${season}:${split}`;
   await cacheHydrate(key);
+  if (playerId) await cacheHydrateMany([`live:seasons:${split}`, "live:active", "live:players"]);
   const cached = cachePeek<AnalyticsPayload>(key);
   if (cached && (cached.season == null || cached.season === season) && (cached.players.length || split === "ps")) {
-    if (cached.players.some((player) => DEFENSE_KEYS.some((metric) => player.values[metric] != null && player.percentiles[metric] == null))) {
+    if (!defensePoolReady(cached) && cached.players.filter((player) => player.values.dfga36 != null).length >= MIN_LEAGUE_POOL * 5) {
       recomputeNbaPercentiles(cached.players);
       await cacheSetAndWait(key, cached, TTL.averages);
     }
@@ -864,7 +882,13 @@ export function peekQueryBoard(season: number, split: SeasonSplit): AnalyticsPay
   return cachePeek<AnalyticsPayload>(`queryboard:${season}:${split}`) ?? cachePeek<AnalyticsPayload>(`desk:${season}:${split}`) ?? null;
 }
 
+export async function hydrateQueryBoards(seasons: number[], split: SeasonSplit): Promise<void> {
+  const missing = seasons.filter((season) => !peekQueryBoard(season, split)?.players.length);
+  await cacheHydrateMany(missing.map((season) => `queryboard:${season}:${split}`));
+}
+
 export async function loadLiveQueryBoard(season: number, split: SeasonSplit): Promise<AnalyticsPayload | null> {
+  await hydrateQueryBoards([season], split);
   const cached = peekQueryBoard(season, split);
   if (cached?.players.length) return cached;
   if (season >= nbaLatestSeason()) return loadLiveDesk(season, split);
@@ -881,7 +905,8 @@ export async function loadLiveQueryBoard(season: number, split: SeasonSplit): Pr
       if (!mapped) continue;
       applyIdentity(mapped, directory, null, false);
       if (!hasRealPlayerName(mapped.name)) continue;
-      if (!isNbaTeamAbbr(mapped.team)) continue;
+      // Past-season rows often carry no club. Only a named club outside the NBA rules a row out.
+      if (!isNbaTeamAbbr(mapped.team) && mapped.team !== "—") continue;
       raw.push(mapped);
     }
     if (!raw.length) return null;
@@ -902,13 +927,14 @@ export async function loadLiveQueryBoard(season: number, split: SeasonSplit): Pr
       updatedAt: new Date().toISOString(),
     };
     cacheSet(`queryboard:${season}:${split}`, payload, TTL.career);
-    rememberCareerSeason(payload, split);
+    await rememberCareerSeason(payload, split);
     return payload;
   });
 }
 
-function rememberCareerSeason(board: AnalyticsPayload, split: SeasonSplit): void {
+async function rememberCareerSeason(board: AnalyticsPayload, split: SeasonSplit): Promise<void> {
   const key = `live:seasons:${split}`;
+  await cacheHydrate(key);
   const map = new Map(cachePeek<Array<[string, number[]]>>(key) ?? []);
   const season = board.season;
   if (!season) return;
@@ -920,26 +946,28 @@ function rememberCareerSeason(board: AnalyticsPayload, split: SeasonSplit): void
   cacheSet(key, [...map.entries()], TTL.career);
 }
 
-async function seasonIndex(split: SeasonSplit): Promise<Map<string, number[]>> {
-  const key = `live:seasons:${split}`;
-  const cached = cachePeek<Array<[string, number[]]>>(key);
-  if (cached && cacheGet<string>(`live:seasons-done:${split}`)) return new Map(cached);
-  const map = new Map<string, number[]>(cached ?? []);
-  const seasons = nbaSeasonYears(1996, nbaLatestSeason() - 1).slice().reverse();
-  for (const season of seasons) {
-    const rows = await withGoatPriority("background", () => fetchGoatSeasonAverages(season, split, "general", "base", undefined, TTL.career));
-    await new Promise((resolve) => setTimeout(resolve, 750));
-    for (const row of (rows ?? []) as SeasonAverageRow[]) {
-      const mapped = mapSeasonLine(row);
-      if (!mapped || !isNbaTeamAbbr(mapped.team)) continue;
-      const list = map.get(mapped.id) ?? [];
-      if (!list.includes(season)) list.push(season);
-      map.set(mapped.id, list);
+/**
+ * Build past-season boards a few at a time, newest first, and save each one. Player pages list
+ * their seasons from these, and the Query Lab reads them. A finished season is only ever built once.
+ */
+export async function advancePastSeasons(budgetMs: number): Promise<void> {
+  if (!goatEnabled()) return;
+  const deadline = Date.now() + budgetMs;
+  const seasons = nbaSeasonYears(NBA_QUERY_FIRST_SEASON, nbaLatestSeason() - 1).reverse();
+  for (const split of ["rs", "ps"] as const) {
+    const doneKey = `live:past-boards:${split}`;
+    await cacheHydrate(doneKey);
+    const done = new Set(cachePeek<number[]>(doneKey) ?? []);
+    for (const season of seasons) {
+      if (done.has(season)) continue;
+      if (Date.now() >= deadline) return;
+      const board = await withGoatPriority("background", () => loadLiveQueryBoard(season, split));
+      if (!board?.players.length) continue;
+      await rememberCareerSeason(board, split);
+      done.add(season);
+      await cacheSetAndWait(doneKey, [...done], TTL.career);
     }
   }
-  cacheSet(key, [...map.entries()], TTL.career);
-  cacheSet(`live:seasons-done:${split}`, "done", TTL.career);
-  return map;
 }
 
 function cachedDirectoryPerson(playerId: number): ActivePlayer | undefined {

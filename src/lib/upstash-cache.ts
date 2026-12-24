@@ -2,7 +2,16 @@ import { gunzipSync, gzipSync } from "node:zlib";
 
 const TIMEOUT_MS = 8000;
 
-type Packed = { z: 1; d: string; expires: number };
+/** `at` is when the value was written. Entries written before it existed read as 0, the oldest. */
+type Packed = { z: 1; d: string; expires: number; at?: number };
+export type RemoteEntry = { value: unknown; expires: number; at: number };
+
+/** Built boards outlive their TTL here, so a new server instance can show the last one while it rebuilds. */
+const STALE_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
+function servesStale(key: string): boolean {
+  return /^(desk:|power:|lineup:)/.test(key);
+}
 
 function config(): { url: string; token: string } | null {
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim() ?? "";
@@ -46,48 +55,63 @@ export function packCacheValue(value: unknown, expires: number): string {
     z: 1,
     d: gzipSync(Buffer.from(JSON.stringify(value))).toString("base64"),
     expires,
+    at: Date.now(),
   };
   return JSON.stringify(packed);
 }
 
-export function unpackCacheValue(raw: string): { value: unknown; expires: number } | null {
+export function unpackCacheValue(raw: string): RemoteEntry | null {
   try {
     const packed = JSON.parse(raw) as Packed;
     if (!packed || packed.z !== 1 || typeof packed.d !== "string" || !Number.isFinite(packed.expires)) return null;
     const value = JSON.parse(gunzipSync(Buffer.from(packed.d, "base64")).toString("utf8")) as unknown;
-    return { value, expires: packed.expires };
+    return { value, expires: packed.expires, at: packed.at ?? 0 };
   } catch {
     return null;
   }
 }
 
-export async function upstashGet(key: string): Promise<{ value: unknown; expires: number } | null> {
+export async function upstashGet(key: string): Promise<RemoteEntry | null> {
   if (!config()) return null;
   const raw = await command(["GET", redisKey(key)]);
   if (typeof raw !== "string" || !raw) return null;
   const unpacked = unpackCacheValue(raw);
-  if (!unpacked || Date.now() > unpacked.expires) return null;
+  if (!unpacked || (Date.now() > unpacked.expires && !servesStale(key))) return null;
   return unpacked;
 }
 
-export async function upstashMGet(keys: string[]): Promise<Array<{ key: string; value: unknown; expires: number }> | null> {
+export async function upstashMGet(keys: string[]): Promise<Array<RemoteEntry & { key: string }> | null> {
   if (!config() || !keys.length) return [];
   const raw = await command(["MGET", ...keys.map(redisKey)]);
   if (!Array.isArray(raw)) return null;
-  const found: Array<{ key: string; value: unknown; expires: number }> = [];
+  const found: Array<RemoteEntry & { key: string }> = [];
   raw.forEach((item, index) => {
     if (typeof item !== "string" || !item) return;
     const unpacked = unpackCacheValue(item);
-    if (!unpacked || Date.now() > unpacked.expires) return;
-    found.push({ key: keys[index], value: unpacked.value, expires: unpacked.expires });
+    if (!unpacked || (Date.now() > unpacked.expires && !servesStale(keys[index]))) return;
+    found.push({ key: keys[index], ...unpacked });
   });
   return found;
 }
 
 export async function upstashSet(key: string, value: unknown, expires: number): Promise<void> {
   if (!config()) return;
-  const ttlMs = Math.max(1000, expires - Date.now());
+  const ttlMs = Math.max(1000, expires - Date.now()) + (servesStale(key) ? STALE_GRACE_MS : 0);
   await command(["SET", redisKey(key), packCacheValue(value, expires), "PX", ttlMs]);
+}
+
+/** Record that every entry under a prefix written before now is out of date. */
+export async function upstashMarkStale(prefix: string, at: number): Promise<void> {
+  if (!config()) return;
+  await command(["SET", redisKey(`stale:${prefix}`), at, "PX", 7 * 24 * 60 * 60 * 1000]);
+}
+
+/** When each prefix was last marked out of date. Null when the shared cache could not be read. */
+export async function upstashStaleMarks(prefixes: readonly string[]): Promise<Map<string, number> | null> {
+  if (!config()) return new Map();
+  const raw = await command(["MGET", ...prefixes.map((prefix) => redisKey(`stale:${prefix}`))]);
+  if (!Array.isArray(raw)) return null;
+  return new Map(prefixes.map((prefix, index) => [prefix, Number(raw[index]) || 0]));
 }
 
 export async function upstashDelete(key: string): Promise<void> {

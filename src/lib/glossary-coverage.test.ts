@@ -116,7 +116,7 @@ test("every displayed NBA metric has a glossary definition, formula when compute
 
   const turnover = metricEntry("tovEcon");
   assert.equal(turnover?.formula, "Turnover Economy = 1 − TOV / (FGA + 0.44 × FTA + TOV)");
-  assert.match(source("src/lib/metrics.ts"), /tovEcon: 1 - div\(p\.tov, plays\)/);
+  assert.match(source("src/lib/metrics.ts"), /tovEcon: 1 - rate\(p\.tov, plays\)/);
 
   const sample = metricEntry("lineupSample");
   assert.match(sample?.explanation ?? "", /minutes/);

@@ -1,5 +1,6 @@
 "use client";
 
+import { fmt } from "@/lib/format";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { showMetric } from "@/lib/display";
@@ -132,9 +133,9 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
                 <Link href={`/player/nba/${player.id}`}><strong>{player.name}</strong></Link>
                 <em>{player.team} · {player.pos}</em>
               </span>
-              <span className="num">{showMetric(previewMetric(metrics, "ts"), player.values.ts ?? 0)} <MetricTooltip id="ts" label="TS%" /></span>
-              <span className="num">{(player.values.pts36 ?? 0).toFixed(1)} <MetricTooltip id="pts36" label="PTS/36" /></span>
-              <span className="num">{(player.values.ast36 ?? 0).toFixed(1)} <MetricTooltip id="ast36" label="AST/36" /></span>
+              <span className="num">{showMetric(previewMetric(metrics, "ts"), player.values.ts)} <MetricTooltip id="ts" label="TS%" /></span>
+              <span className="num">{fmt(player.values.pts36)} <MetricTooltip id="pts36" label="PTS/36" /></span>
+              <span className="num">{fmt(player.values.ast36)} <MetricTooltip id="ast36" label="AST/36" /></span>
             </div>
           ))}
         </div>
@@ -161,7 +162,7 @@ export default function HomeSearch({ seasonQuery = "", initialQuery = "" }: { se
         <div className="search-results">
           <h3>{answer.title}</h3>
           {answer.players.map((player) => (
-            <p key={player.id}>{player.name} · {player.team} · {showMetric(previewMetric(metrics, "ts"), player.values.ts ?? 0)} <MetricTooltip id="ts" label="TS%" /> · {(player.values.pts36 ?? 0).toFixed(1)} <MetricTooltip id="pts36" label="PTS/36" /></p>
+            <p key={player.id}>{player.name} · {player.team} · {showMetric(previewMetric(metrics, "ts"), player.values.ts)} <MetricTooltip id="ts" label="TS%" /> · {fmt(player.values.pts36)} <MetricTooltip id="pts36" label="PTS/36" /></p>
           ))}
           <Link className="btn primary" href={answer.href}>Open Player Compare</Link>
         </div>
